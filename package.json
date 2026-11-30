@@ -46,7 +46,7 @@
 	"keywords": [],
 	"author": "",
 	"license": "ISC",
-	"packageManager": "pnpm@12.21.0",
+	"packageManager": "pnpm@12.23.0",
 	"engines": {
 		"node": ">=24.18.0 <25"
 	},
@@ -54,15 +54,15 @@
 		"@biomejs/biome": "2.4.4",
 		"@semantic-release/changelog": "^7.0.0",
 		"@semantic-release/git": "^11.0.1",
-		"@types/node": "^24.19.2",
-		"@vitest/coverage-v8": "^5.1.1",
-		"knip": "^6.45.1",
+		"@types/node": "^24.19.4",
+		"@vitest/coverage-v8": "^5.1.2",
+		"knip": "^6.49.0",
 		"semantic-release": "^25.0.9",
 		"simple-git-hooks": "^2.14.0",
 		"taze": "^21.3.0",
 		"tsx": "^4.23.15",
 		"typescript": "^6.0.3",
-		"vitest": "^5.1.1"
+		"vitest": "^5.1.2"
 	},
 	"simple-git-hooks": {
 		"pre-commit": "pnpm run lint:ci",
