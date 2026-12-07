@@ -63,7 +63,7 @@
 	"keywords": [],
 	"author": "",
 	"license": "ISC",
-	"packageManager": "pnpm@12.23.0",
+	"packageManager": "pnpm@12.26.0",
 	"dependencies": {
 		"@neondatabase/serverless": "^1.2.2",
 		"better-auth": "^1.7.29",
@@ -71,10 +71,10 @@
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@cloudflare/workers-types": "^5.20261129.1",
+		"@cloudflare/workers-types": "^5.20261203.1",
 		"@types/node": "^24.19.4",
 		"drizzle-kit": "^0.31.11",
-		"postgres": "^3.4.9",
+		"postgres": "^3.4.10",
 		"tsc-alias": "^1.9.12",
 		"tsx": "^4.23.15",
 		"typescript": "^6.0.3"
