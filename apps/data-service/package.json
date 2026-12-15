@@ -11,17 +11,17 @@
 		"test": "vitest run",
 		"test:watch": "vitest"
 	},
-	"packageManager": "pnpm@12.26.0",
+	"packageManager": "pnpm@12.29.0",
 	"devDependencies": {
-		"@cloudflare/vitest-plugin": "^1.10.3",
-		"@types/node": "^24.19.4",
+		"@cloudflare/vitest-plugin": "^1.11.3",
+		"@types/node": "^24.19.5",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2",
-		"wrangler": "^4.171.0"
+		"wrangler": "^4.173.1"
 	},
 	"dependencies": {
 		"@hono/zod-validator": "^0.9.1",
 		"@repo/data-ops": "workspace:*",
-		"hono": "^4.13.23"
+		"hono": "^4.13.26"
 	}
 }
