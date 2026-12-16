@@ -5,7 +5,9 @@
 | Layer | Pattern | Location |
 |-------|---------|----------|
 | DB | Drizzle wraps pg errors in `DrizzleQueryError` | data-ops |
-| API services | Return `Result<T>` | data-service `types/result.ts` |
+| Shared errors module | `ErrorCode`, `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `isUniqueViolation` | `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`, imports only zod) |
+| API services | Return `Result<T>`; handlers `unwrap` | data-service `hono/services/` |
+| API renderer | `onErrorHandler` writes every error body | data-service `hono/middleware/error-handler.ts` |
 | Frontend | Throw `AppError` from server fns + API client | user-application `core/errors.ts` |
 
 ## Drizzle Error Unwrapping
@@ -28,22 +30,34 @@ function isUniqueViolation(error: unknown): boolean {
 
 ## Result Pattern (data-service)
 
-Services return `Result<T>` — never throw `HTTPException`.
-`AppError` shape: `code`, `message`, `status`, optional `field`.
-Handlers unwrap via `resultToResponse`. Anything thrown reaches `onErrorHandler`.
+Services return `Result<T>` from `@repo/data-ops/errors` for failures their caller should expect, and never throw them (nor `HTTPException`).
+A failure is `new AppError(message, code, status, field?)`: `code` is an `ErrorCode`, e.g. `new AppError("Email already exists", "CONFLICT", 409, "email")`.
+Handlers answer `c.json(unwrap(await service.x()), status)`: `unwrap` returns the data or throws the `AppError`, which reaches `onErrorHandler`. A handler never writes error JSON.
+
+```ts
+clients.get("/:id", zValidator("param", IdParamSchema), async (c) => {
+  const { id } = c.req.valid("param")
+  return c.json(unwrap(await clientService.getClientById(id)), 200)
+})
+```
 
 ## Error Body (data-service → user-application)
 
 data-service writes every error body in the shape of `ErrorResponseSchema` from `@repo/data-ops/client`: `{ error, code?, requestId? }`.
 
-| Writer | When | Body |
-|--------|------|------|
-| `resultToResponse` | a service returned a failed `Result` | `{ error, code }` |
-| `onErrorHandler` | anything thrown, middleware included | `{ error, code, requestId }`, plus the JSON fields and headers of an `HTTPException`'s `res` (the 429 keeps `retryAfter`, `Retry-After`) |
+`onErrorHandler` is the only writer:
+
+| Thrown | Status | Body |
+|--------|--------|------|
+| `AppError` (a service's failed `Result`, via `unwrap`) | its `status` | `{ error, code, field?, requestId }` |
+| `HTTPException` | its status | `{ error, code: codeForStatus(status), requestId }`; built from a prepared JSON response, it keeps that response's fields, headers and `code` (the 429 keeps `retryAfter`, `Retry-After`) |
+| anything else, `InvariantError` included | 500 | `{ error: "Internal server error", code: "INTERNAL", requestId }` |
+
+`codeForStatus`: 400 `VALIDATION`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `CONFLICT`, 429 `RATE_LIMITED`, any other 4xx `BAD_REQUEST`, 5xx `INTERNAL`. Every 5xx is logged; a 4xx is not.
 
 - Middleware throws `HTTPException`; it never answers with `c.json`. The `no-middleware-json-response` Biome plugin enforces this everywhere in `middleware/` except `error-handler.ts`
 - A 500 answers `"Internal server error"`. The real message goes only to the log, because a Drizzle message carries the SQL and its parameters. Never write `err.message` into a response
-- Both writers are typed against `ErrorResponse`, so renaming a schema field fails the type-check in data-service
+- The renderer's body type extends `ErrorResponse`, so renaming a schema field fails the type-check in data-service
 - Exception: a `zValidator` failure answers with the validator's default 400 body, whose `error` is an object; consumers fall back to their generic message
 
 ## AppError (user-application)

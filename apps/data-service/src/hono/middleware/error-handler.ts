@@ -1,4 +1,5 @@
 import type { ErrorResponse } from "@repo/data-ops/client";
+import { AppError, codeForStatus } from "@repo/data-ops/errors";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -37,23 +38,20 @@ interface ErrorBody extends ErrorResponse {
 	requestId: string;
 }
 
-const STATUS_TEXT: Record<number, { error: string; code: string }> = {
-	400: { error: "Bad Request", code: "BAD_REQUEST" },
-	401: { error: "Unauthorized", code: "UNAUTHORIZED" },
-	403: { error: "Forbidden", code: "FORBIDDEN" },
-	404: { error: "Not Found", code: "NOT_FOUND" },
-	409: { error: "Conflict", code: "CONFLICT" },
-	429: { error: "Too Many Requests", code: "RATE_LIMITED" },
-	500: { error: "Internal server error", code: "INTERNAL_ERROR" },
+/** The `error` text of an `HTTPException` built with only a status. Its code comes from `codeForStatus`. */
+const STATUS_TEXT: Record<number, string> = {
+	400: "Bad Request",
+	401: "Unauthorized",
+	403: "Forbidden",
+	404: "Not Found",
+	409: "Conflict",
+	429: "Too Many Requests",
 };
 
-function statusText(status: number): { error: string; code: string } {
-	return (
-		STATUS_TEXT[status] ??
-		(status >= 500
-			? { error: "Internal server error", code: "INTERNAL_ERROR" }
-			: { error: "Error", code: "REQUEST_ERROR" })
-	);
+const INTERNAL_SERVER_ERROR = "Internal server error";
+
+function statusText(status: number): string {
+	return STATUS_TEXT[status] ?? (status >= 500 ? INTERNAL_SERVER_ERROR : "Error");
 }
 
 function toContentfulStatusCode(code: number): ContentfulStatusCode {
@@ -91,11 +89,19 @@ async function httpExceptionBody(
 	requestId: string,
 ): Promise<ErrorBody> {
 	const sent = await sentFields(err);
-	const fallback = statusText(status);
 	return {
 		...sent,
-		error: typeof sent.error === "string" ? sent.error : err.message || fallback.error,
-		code: typeof sent.code === "string" ? sent.code : fallback.code,
+		error: typeof sent.error === "string" ? sent.error : err.message || statusText(status),
+		code: typeof sent.code === "string" ? sent.code : codeForStatus(status),
+		requestId,
+	};
+}
+
+function appErrorBody(err: AppError, requestId: string): ErrorBody {
+	return {
+		error: err.message,
+		code: err.code,
+		...(err.field === undefined ? {} : { field: err.field }),
 		requestId,
 	};
 }
@@ -148,14 +154,20 @@ function logUnexpectedFailure(c: Context, err: Error, status: number, requestId:
 }
 
 /**
- * The one place an error body is written. Services answer expected failures
- * through `resultToResponse`; middleware and anything unexpected throw, and
- * land here. Hono hands `onError` only `Error` instances; anything else thrown
- * propagates past it.
+ * The one place an error body is written. A service's expected failure arrives
+ * as the `AppError` that `unwrap` threw; middleware throws `HTTPException`;
+ * anything else is unexpected. Hono hands `onError` only `Error` instances;
+ * anything else thrown propagates past it.
  */
 export async function onErrorHandler(err: Error, c: Context) {
 	const requestId = c.get("requestId") || "unknown";
 	c.header("x-request-id", requestId);
+
+	if (err instanceof AppError) {
+		const status = toContentfulStatusCode(err.status);
+		logUnexpectedFailure(c, err, status, requestId);
+		return c.json(appErrorBody(err, requestId), status);
+	}
 
 	if (err instanceof HTTPException) {
 		const status = toContentfulStatusCode(err.status);
@@ -166,5 +178,8 @@ export async function onErrorHandler(err: Error, c: Context) {
 
 	// The message stays in the log: a driver error carries SQL and its parameters.
 	logUnexpectedFailure(c, err, 500, requestId);
-	return c.json({ ...statusText(500), requestId } satisfies ErrorBody, 500);
+	return c.json(
+		{ error: INTERNAL_SERVER_ERROR, code: codeForStatus(500), requestId } satisfies ErrorBody,
+		500,
+	);
 }

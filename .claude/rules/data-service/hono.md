@@ -25,7 +25,7 @@ The order is fixed in `src/hono/app.ts` and listed in this app's `AGENTS.md`: re
 // hono/handlers/client-handlers.ts
 clients.get('/:id', zValidator('param', IdParamSchema), async (c) => {
   const { id } = c.req.valid('param')
-  return resultToResponse(c, await clientService.getClientById(id))
+  return c.json(unwrap(await clientService.getClientById(id)), 200)
 })
 ```
 
@@ -54,12 +54,13 @@ const data = ClientCreateRequestSchema.parse(body)
 
 ## Errors and Responses
 
-Services return `Result<T>` from `src/hono/types/result.ts` for expected failures; they don't throw `HTTPException`. Handlers unwrap the result with `resultToResponse` (see `error-handling.md`). Anything thrown reaches `onErrorHandler` in `middleware/error-handler.ts`, which logs 5xx and answers `{ error, code, requestId }`. An `HTTPException` built with `{ res }` keeps that response's JSON fields and headers.
+Services return `Result<T>` from `@repo/data-ops/errors` for expected failures, with an `AppError` as the error; they don't throw `HTTPException`. Handlers `unwrap` the result and answer the data; a failed result throws its `AppError`. `onErrorHandler` in `middleware/error-handler.ts` is the one function that writes error JSON (see `error-handling.md`): it logs 5xx and answers `{ error, code, field?, requestId }`. An `HTTPException` built with `{ res }` keeps that response's JSON fields, headers and `code`.
 
 ```ts
-// Success: the data itself, no envelope
-return c.json(result.data, successStatus)
+// Success: the data itself, no envelope. Failure: unwrap throws the AppError
+return c.json(unwrap(await clientService.createClient(data)), 201)
 
-// Expected failure: fields of the Result's AppError
-return c.json({ error: result.error.message, code: result.error.code }, result.error.status)
+// No body on success
+unwrap(await clientService.deleteClient(id))
+return c.body(null, 204)
 ```

@@ -17,8 +17,7 @@ src/
     ├── app.ts            # Hono app, middleware chain, routes
     ├── handlers/         # Route handlers (thin, delegate to services)
     ├── services/         # Business logic, calls data-ops queries
-    ├── middleware/       # request-id, cors, auth, rate-limiter, error-handler
-    └── types/            # Result<T> returned by services
+    └── middleware/       # request-id, cors, auth, rate-limiter, error-handler
 ```
 
 This Worker serves HTTP and nothing else. Adding a cron, queue, Durable Object,

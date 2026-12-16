@@ -20,10 +20,7 @@ Route definitions with validation.
 Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every thrown error as `{ error, code, requestId }`.
 
 ##### [`src/hono/services/`](./src/hono/services)
-Business logic layer.
-
-##### [`src/hono/types/`](./src/hono/types)
-`Result<T>`, which services return for expected failures.
+Business logic layer. Services return `Result<T>` from `@repo/data-ops/errors` for expected failures; handlers `unwrap` it, so a failure reaches `onErrorHandler` as an `AppError`.
 
 - **`app.ts`** - Main entrypoint
 

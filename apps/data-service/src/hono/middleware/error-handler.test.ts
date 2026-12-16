@@ -7,6 +7,7 @@
  */
 
 import { env } from "cloudflare:test";
+import { AppError, InvariantError } from "@repo/data-ops/errors";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -197,6 +198,82 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 		expect(res.headers.get("content-type")).toMatch(/^application\/json/);
 	});
 
+	it.each([
+		[400, "VALIDATION"],
+		[401, "UNAUTHORIZED"],
+		[403, "FORBIDDEN"],
+		[404, "NOT_FOUND"],
+		[409, "CONFLICT"],
+		[429, "RATE_LIMITED"],
+		[405, "BAD_REQUEST"],
+		[418, "BAD_REQUEST"],
+		[500, "INTERNAL"],
+		[503, "INTERNAL"],
+	] as const)("answers an HTTPException with status %i as code %s", async (status, code) => {
+		const { res, body } = await bodyOf(new HTTPException(status));
+
+		expect(res.status).toBe(status);
+		expect(body.code).toBe(code);
+		expect(body.requestId).toBe("req-7");
+	});
+
+	it("keeps the code of a prepared JSON body over the status table", async () => {
+		const { res, body } = await bodyOf(
+			new HTTPException(403, {
+				res: Response.json(
+					{ error: "Account pending approval", code: "NOT_APPROVED" },
+					{ status: 403 },
+				),
+			}),
+		);
+
+		expect(res.status).toBe(403);
+		expect(body).toEqual({
+			error: "Account pending approval",
+			code: "NOT_APPROVED",
+			requestId: "req-7",
+		});
+	});
+
+	it("answers an AppError with its message, code, field and status", async () => {
+		const { res, body } = await bodyOf(
+			new AppError("Email already exists", "CONFLICT", 409, "email"),
+		);
+
+		expect(res.status).toBe(409);
+		expect(body).toEqual({
+			error: "Email already exists",
+			code: "CONFLICT",
+			field: "email",
+			requestId: "req-7",
+		});
+		expect(res.headers.get("x-request-id")).toBe("req-7");
+		expect(logged, "an AppError is an answer, not a failure").toHaveLength(0);
+	});
+
+	it("leaves field out of the body when the AppError has none", async () => {
+		const { res, body } = await bodyOf(new AppError("Client not found", "NOT_FOUND", 404));
+
+		expect(res.status).toBe(404);
+		expect(body).toEqual({ error: "Client not found", code: "NOT_FOUND", requestId: "req-7" });
+	});
+
+	it("still logs an AppError that answers a server error", async () => {
+		const { res, body } = await bodyOf(new AppError("Upstream unavailable", "INTERNAL", 503));
+
+		expect(res.status).toBe(503);
+		expect(body).toEqual({ error: "Upstream unavailable", code: "INTERNAL", requestId: "req-7" });
+		expect(logged).toHaveLength(1);
+	});
+
+	it("answers an InvariantError like any unexpected error: a logged, generic 500", async () => {
+		const { res, body } = await bodyOf(new InvariantError("database not initialised"));
+
+		expect(res.status).toBe(500);
+		expect(body).toEqual({ error: "Internal server error", code: "INTERNAL", requestId: "req-7" });
+		expect(logged).toHaveLength(1);
+	});
+
 	it("answers an unexpected Error with a generic 500, keeping its message for the log", async () => {
 		// Drizzle's message carries the SQL and its parameters, which can be personal data.
 		const leaky =
@@ -206,7 +283,7 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 		expect(res.status).toBe(500);
 		expect(body).toEqual({
 			error: "Internal server error",
-			code: "INTERNAL_ERROR",
+			code: "INTERNAL",
 			requestId: "req-7",
 		});
 		expect(onlyRecord().error.message, "the log still has the detail").toBe(leaky);
