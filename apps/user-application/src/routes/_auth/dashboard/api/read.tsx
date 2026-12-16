@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { dataServiceUrl } from "@/lib/data-service-url";
 import { clientApiQueries } from "@/lib/query-keys";
 
 const searchSchema = z.object({
@@ -54,7 +55,7 @@ function ApiReadPage() {
     │
     │ 1. useQuery calls fetchClient(id)
     ▼
-fetch('${import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788"}/clients/:id')
+fetch('${dataServiceUrl()}/clients/:id')
     │
     │ 2. HTTP GET (crosses public internet)
     ▼

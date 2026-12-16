@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { fetchClient, updateClientApi } from "@/lib/api-client";
+import { dataServiceUrl } from "@/lib/data-service-url";
 import { clientKeys } from "@/lib/query-keys";
 
 const CLIENT_INPUTS = ["name", "surname", "email"] as const;
@@ -125,7 +126,7 @@ function ApiUpdatePage() {
     │ 1. Form submit → mutation.mutate()
     │    + Optimistic update to cache
     ▼
-fetch('${import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788"}/clients/:id', {
+fetch('${dataServiceUrl()}/clients/:id', {
   method: 'PUT',
   body: JSON.stringify(data)
 })

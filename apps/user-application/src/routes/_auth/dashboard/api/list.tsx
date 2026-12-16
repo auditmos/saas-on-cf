@@ -4,6 +4,7 @@ import { z } from "zod";
 import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { dataServiceUrl } from "@/lib/data-service-url";
 import { clientApiQueries } from "@/lib/query-keys";
 
 const paginationSchema = z.object({
@@ -36,7 +37,7 @@ function ApiListPage() {
     │
     │ 1. useQuery calls fetchClients(params)
     ▼
-fetch('${import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788"}/clients?limit=5&offset=0')
+fetch('${dataServiceUrl()}/clients?limit=5&offset=0')
     │
     │ 2. HTTP GET (crosses public internet)
     ▼

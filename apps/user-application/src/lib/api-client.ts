@@ -17,8 +17,9 @@ import type {
 	PaginationRequest,
 } from "@repo/data-ops/client/schema";
 import { toApiError } from "@/core/errors";
+import { dataServiceUrl } from "./data-service-url";
 
-const API_URL = import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788";
+const API_URL = dataServiceUrl();
 
 const JSON_HEADERS: HeadersInit = { "Content-Type": "application/json" };
 const CREDENTIALS: RequestCredentials = "include";

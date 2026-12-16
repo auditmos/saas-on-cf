@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { createClientApi } from "@/lib/api-client";
+import { dataServiceUrl } from "@/lib/data-service-url";
 import { clientKeys } from "@/lib/query-keys";
 
 export const Route = createFileRoute("/_auth/dashboard/api/create")({
@@ -48,7 +49,7 @@ function ApiCreatePage() {
     │
     │ 1. Client validation → mutation.mutate()
     ▼
-fetch('${import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788"}/clients', {
+fetch('${dataServiceUrl()}/clients', {
   method: 'POST',
   credentials: 'include', // Better Auth session cookie, no bearer token
   body: JSON.stringify(data)
