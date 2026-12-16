@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 import clients from "./handlers/client-handlers";
 import health from "./handlers/health-handlers";
@@ -14,6 +15,11 @@ export const App = new Hono<{ Bindings: Env }>();
 App.use("*", requestId({ generator: (c) => c.req.header("cf-ray") ?? crypto.randomUUID() }));
 App.use("*", createSecureHeadersMiddleware());
 App.onError(onErrorHandler);
+// Thrown, not answered: `onErrorHandler` stays the only writer of error bodies.
+// A wrong method on a known path lands here too: 404, not 405.
+App.notFound(() => {
+	throw new HTTPException(404);
+});
 App.use("*", createCorsMiddleware());
 // Ahead of every route, and ahead of the session check inside them: metering an
 // unauthenticated flood should not cost a session lookup per request. Which
