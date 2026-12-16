@@ -68,7 +68,9 @@ data-service writes the body of every thrown error in the shape of `ErrorRespons
 
 `codeForStatus`: 400 `VALIDATION`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `CONFLICT`, 429 `RATE_LIMITED`, any other 4xx `BAD_REQUEST`, 5xx `INTERNAL`. Every thrown error answered with a 5xx is logged; a 4xx is not.
 
-Error responses that do not pass through `onErrorHandler`, so carry no `code` or `requestId` in the body: an unmatched route (Hono's plain-text `404 Not Found`; `app.ts` registers no `notFound`), and the 503 body `GET /health/ready` writes itself, which is not logged.
+An unmatched route reaches it as a thrown error too: `App.notFound` in `app.ts` throws `HTTPException(404)`, answered 404 `{ error: "Not Found", code: "NOT_FOUND", requestId }` with the usual CORS and secure headers, unlogged. Every way of not matching counts: an unknown path, a known path with another method (404, not 405), a trailing slash. `HEAD` gets the 404 without a body. Middleware that answers first still answers first: a preflight `OPTIONS` (204), a missing session under `/clients` (401), the rate limiter.
+
+One error response does not pass through `onErrorHandler`, deliberately, so it carries no `code` or `requestId` in the body: the 503 readiness body `GET /health/ready` writes itself, which is not logged.
 
 - Middleware throws `HTTPException`; it never answers with `c.json`. The `no-middleware-json-response` Biome plugin enforces this everywhere in `middleware/` except `error-handler.ts`
 - A 500 answers `"Internal server error"`. The real message goes only to the log, because a Drizzle message carries the SQL and its parameters. Never write `err.message` into a response

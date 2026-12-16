@@ -7,7 +7,9 @@
 import { z } from "zod";
 
 /**
- * Every error body data-service answers, all written by its `onErrorHandler`.
+ * The error body data-service's `onErrorHandler` writes: every thrown error and
+ * every unmatched route. `GET /health/ready`'s 503 is a readiness report, not
+ * this shape.
  * `code` is a string rather than `ErrorCode`: a prepared `HTTPException` body
  * may carry its own. Other fields (a 429's `retryAfter`) pass through unread.
  */

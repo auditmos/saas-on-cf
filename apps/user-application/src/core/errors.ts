@@ -50,7 +50,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * gateway may answer with HTML or nothing, and then `fallback` becomes the
  * message while the real status is kept. The request id comes from the body,
  * else from the `X-Request-Id` header, which data-service sets on every
- * response, a plain-text 404 included.
+ * response.
  */
 export async function toApiError(res: Response, fallback: string): Promise<ApiError> {
 	const body: unknown = await res.json().catch(() => null);

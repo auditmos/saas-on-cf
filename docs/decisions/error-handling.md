@@ -24,7 +24,7 @@ saas-on-cf follows the error contract shared by the four Cloudflare templates (t
 | Points | State | Where |
 |---|---|---|
 | 1–4, 6 in data-service, for every thrown error | built (#73) | `packages/data-ops/src/errors.ts`, `apps/data-service/src/hono/middleware/error-handler.ts` |
-| 1, 4 for errors that are not thrown | open: an unmatched route answers Hono's plain-text `404 Not Found` (no issue yet); `GET /health/ready` writes its own 503 readiness body, unlogged | `apps/data-service/src/hono/app.ts`, `apps/data-service/src/hono/handlers/health-handlers.ts` |
+| 1, 4 for errors that are not thrown | built (#82): an unmatched route is thrown, `App.notFound` throws `HTTPException(404)` and `onErrorHandler` answers 404 `NOT_FOUND`. The one exception, deliberate: `GET /health/ready` writes its own 503 readiness body, unlogged (owner, 2026-12-16) | `apps/data-service/src/hono/app.ts`, `apps/data-service/src/hono/handlers/health-handlers.ts` |
 | 5 in data-service | built (#74) | `packages/data-ops/src/errors.ts` (`validationError`), `apps/data-service/src/hono/validation.ts` |
 | 5, 6 in user-application's server functions | built (#76) | `apps/user-application/src/core/middleware/server-fn-errors.ts` |
 | 7 in data-service | built (#75) | `apps/data-service/src/hono/app.ts` |
