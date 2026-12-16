@@ -287,18 +287,17 @@ describe("the session lookup throws: 500 INTERNAL, one unhandled_error record", 
 	});
 
 	it('auth is not initialised: InvariantError("Auth not initialized")', async () => {
+		// `DataService` always calls `setAuth`; a fresh module graph is the
+		// state before it, whichever tests ran first.
 		vi.resetModules();
 		const { App } = await import("./hono/app");
 		const queries = databaseWithSession(new Date(Date.now() + 7 * DAY));
 		const errors = captureErrors();
+		const cookie = await signedCookie(TOKEN, SECRET);
 
 		const res = await App.fetch(
 			new Request(`http://localhost/clients/${CLIENT_ID}`, {
-				headers: {
-					cookie: await signedCookie(TOKEN, SECRET),
-					"cf-connecting-ip": randIp(),
-					"x-request-id": "req-no-auth",
-				},
+				headers: { cookie, "cf-connecting-ip": randIp(), "x-request-id": "req-no-auth" },
 			}),
 			workerEnv,
 		);
@@ -313,5 +312,9 @@ describe("the session lookup throws: 500 INTERNAL, one unhandled_error record", 
 			name: "InvariantError",
 			message: "Auth not initialized",
 		});
+		const record = JSON.stringify(records[0]);
+		for (const leak of [TOKEN, encodeURIComponent(TOKEN), cookie]) {
+			expect(record, "the record carries no session token").not.toContain(leak);
+		}
 	});
 });
