@@ -224,7 +224,7 @@ From [`core/functions/clients/binding.ts`](./src/core/functions/clients/binding.
 const DeleteClientInput = z.object({ id: z.string().min(1) });
 
 export const deleteClientBinding = createServerFn({ method: "POST" })
-  .validator((data: unknown) => DeleteClientInput.parse(data))
+  .validator((data: unknown) => parseInput(DeleteClientInput, data))
   .handler(async (ctx): Promise<void> => {
     const response = await makeBindingRequest(`/clients/${ctx.data.id}`, {
       method: "DELETE",
@@ -283,9 +283,10 @@ export const ClientCreateRequestSchema = z.object({
 
 ```typescript
 import { ClientCreateRequestSchema, type ClientCreateInput } from "@repo/data-ops/client";
+import { parseInput } from "@/core/middleware/server-fn-errors";
 
 export const createClientDirect = createServerFn({ method: "POST" })
-  .validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+  .validator((data: unknown): ClientCreateInput => parseInput(ClientCreateRequestSchema, data))
   .handler(async (ctx) => {
     // ctx.data is typed and validated
   });
@@ -331,7 +332,7 @@ export const exampleMiddlewareWithContext = createMiddleware({
 const baseFunction = createServerFn().middleware([exampleMiddlewareWithContext]);
 
 export const examplefunction = baseFunction
-  .validator((data: ExampleInput) => ExampleInputSchema.parse(data))
+  .validator((data: ExampleInput) => parseInput(ExampleInputSchema, data))
   .handler(async (_ctx) => {
     return "Function executed successfully";
   });
@@ -401,13 +402,22 @@ through it:
 | Thrown | The browser receives | Logged |
 |--------|----------------------|--------|
 | `AppError` | the same `AppError` | no |
+| a validator's `parseInput` failure (an `AppError`) | `validationError(error)`: `VALIDATION`, 400, the first issue's message, `field` = its path joined by "." | no |
 | `ApiError` (a binding call's) | the same `ApiError` | no: data-service logged it |
 | `redirect()`, `notFound()` | the same value | no |
-| a validator's `ZodError` | `validationError(error)`: `VALIDATION`, 400, the first issue's message, `field` = its path joined by "." | no |
-| anything else | `AppError("Internal server error", "INTERNAL", 500)` | once, through `logUnhandledError`, with `route: "serverFn:<name>"` and the request's `cf-ray` (else a UUID) as `requestId` |
+| anything else, any other `ZodError` included | `AppError("Internal server error", "INTERNAL", 500)` | once, through `logUnhandledError`, with `route: "serverFn:<name>"` and the request's `cf-ray` (else a UUID) as `requestId` |
 
 The real message of an unexpected error goes only to the log, because a
 Drizzle message carries the SQL and its parameters.
+
+Only a validator's failure is the caller's mistake. A new server function's
+validator parses with `parseInput(schema, data)` from
+[`server-fn-errors.ts`](./src/core/middleware/server-fn-errors.ts), never
+`schema.parse(data)`. A `ZodError` from anywhere else is the server's: a
+handler's `ClientSchema.parse` of a stored row or a data-service body that does
+not fit arrives as the logged `INTERNAL` 500, never as "Invalid email address"
+the user did not type. So does a validator that calls `schema.parse` itself,
+so one that forgets `parseInput` fails safe.
 
 **HTTP boundaries** — [`binding.ts`](./src/core/functions/clients/binding.ts)
 and [`lib/api-client.ts`](./src/lib/api-client.ts) throw every failed
@@ -484,8 +494,8 @@ load fails with an `AppError`, which has none.
 
 Invalid input is caught twice: TanStack Form runs its own field validators in
 the browser before anything is sent (see [Field Validators](#field-validators)),
-and a server function's `validator` parses with Zod before the handler runs. A
-failure there arrives as `VALIDATION` with the first issue's message, e.g.
+and a server function's `validator` parses with Zod, through `parseInput`,
+before the handler runs. A failure there arrives as `VALIDATION` with the first issue's message, e.g.
 "Name must be at most 30 characters", never Zod's list of every issue.
 
 ---
@@ -508,7 +518,7 @@ failure there arrives as `VALIDATION` with the first issue's message, e.g.
 - [ ] Import schemas and types from `@repo/data-ops/<domain>`
 - [ ] Create the server function in `src/core/functions/`
 - [ ] Leave auth to the global middleware; add to `PUBLIC_SERVER_FNS` only if anonymous callers need it
-- [ ] Use `.validator()` with the imported Zod schema
+- [ ] Use `.validator()` with the imported Zod schema, parsed through `parseInput(schema, data)`, so bad input is `VALIDATION` 400 and not a logged 500
 - [ ] Throw `AppError` only for a failure the user can act on (`CONFLICT`, `NOT_FOUND`, …); let anything else propagate to `serverFnErrors`, which logs it and answers `INTERNAL` (see [Error Handling](#error-handling))
 - [ ] Use TanStack Query (`useQuery`/`useMutation`) in UI
 - [ ] Handle loading/error states in component

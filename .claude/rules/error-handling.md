@@ -100,10 +100,11 @@ Codes the `AppError`s carry:
 **The boundary.** `serverFnErrors` (`core/middleware/server-fn-errors.ts`) is the first global `functionMiddleware` in `start.tsx`, so the errors of the auth middleware, a function's `validator` and its handler all pass through it:
 
 - an `AppError`, an `ApiError` (data-service logged it), a `redirect()`, a `notFound()`: through unchanged, not logged
-- a `ZodError` (a validator's): `validationError(error)`, `VALIDATION` 400 with the first issue's message and path; not logged
-- anything else: logged once with `logUnhandledError` (`route: "serverFn:<name>"`, `requestId` the request's `cf-ray` or a UUID), then replaced by `AppError("Internal server error", "INTERNAL", 500)`
+- anything else, a `ZodError` included: logged once with `logUnhandledError` (`route: "serverFn:<name>"`, `requestId` the request's `cf-ray` or a UUID), then replaced by `AppError("Internal server error", "INTERNAL", 500)`
 
 So a server function never catches an unexpected error to wrap it: it handles only the failures a user can act on and rethrows the rest.
+
+**Only a validator's failure is the caller's mistake.** A validator parses with `parseInput(schema, data)` from `core/middleware/server-fn-errors.ts`, never `schema.parse(data)`: `.validator((data: unknown) => parseInput(UpdateClientInput, data))`. `parseInput` throws `validationError(error)`, an `AppError` that passes the boundary as `VALIDATION` 400 with the first issue's message and path, unlogged. Every other `ZodError` is a server error: a handler's (`ClientSchema.parse` of a stored row or of a data-service body that does not fit) and a validator's that calls `schema.parse` itself both arrive as the logged `INTERNAL` 500, so a new validator that forgets `parseInput` fails safe. Use `parseInput` in `.validator()` only; in a handler it would blame the caller for the server's data.
 
 **The browser.** `appErrorAdapter` and `apiErrorAdapter` (`core/errors.ts`), registered as `serializationAdapters` in `start.tsx`, carry an `AppError`'s `message`, `code`, `status` and `field`, and an `ApiError`'s five fields, across the server-function boundary; without them router-core's `ShallowErrorPlugin` keeps only the message.
 
