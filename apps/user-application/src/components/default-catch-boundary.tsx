@@ -2,6 +2,7 @@ import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Link, rootRouteId, useMatch, useRouter } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, Bug, ChevronDown, Home, Mail, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { errorAlert } from "@/components/form-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,16 +16,17 @@ export function DefaultCatchBoundary({ error }: ErrorComponentProps) {
 	});
 	const [showDetails, setShowDetails] = useState(false);
 
-	// Anything can be thrown, so the router types `error` as `unknown`.
-	const thrown = error instanceof Error ? error : undefined;
-	const errorMessage = thrown?.message || "An unexpected error occurred";
-	const errorStack = thrown?.stack || "";
+	// Anything can be thrown, so the router types `error` as `unknown`. A failed
+	// loader lands here, so its text follows the pages' whole-form alerts.
+	const alert = errorAlert(error);
+	const errorStack = (error instanceof Error && error.stack) || "";
 	const hasStack = errorStack.length > 0;
 
 	const handleReportError = () => {
 		const subject = encodeURIComponent("Error Report");
+		const reference = alert.reference ? `\n${alert.reference}` : "";
 		const body = encodeURIComponent(
-			`An error occurred in the application:\n\nError: ${errorMessage}\n\nStack Trace:\n${errorStack}\n\nPlease describe what you were doing when this error occurred:`,
+			`An error occurred in the application:\n\nError: ${alert.message}${reference}\n\nStack Trace:\n${errorStack}\n\nPlease describe what you were doing when this error occurred:`,
 		);
 		window.location.href = `mailto:support@example.com?subject=${subject}&body=${body}`;
 	};
@@ -50,7 +52,12 @@ export function DefaultCatchBoundary({ error }: ErrorComponentProps) {
 					{/* Error Alert */}
 					<Alert variant="destructive">
 						<AlertTriangle className="h-4 w-4" />
-						<AlertDescription className="font-medium">{errorMessage}</AlertDescription>
+						<AlertDescription className="font-medium">
+							<p>{alert.message}</p>
+							{alert.reference && (
+								<p className="select-all font-mono text-xs font-normal">{alert.reference}</p>
+							)}
+						</AlertDescription>
 					</Alert>
 
 					{/* Action Buttons */}

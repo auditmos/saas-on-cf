@@ -1,2 +1,2 @@
 export { FieldError, FormErrorAlert } from "./form-error";
-export { placeError } from "./place-error";
+export { errorAlert, placeError } from "./place-error";

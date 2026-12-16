@@ -1,6 +1,6 @@
 import { AppError } from "@repo/data-ops/errors";
 import { describe, expect, it } from "vitest";
-import { placeError } from "@/components/form-error";
+import { errorAlert, placeError } from "@/components/form-error";
 import { ApiError } from "@/core/errors";
 
 const INPUTS = ["name", "surname", "email"] as const;
@@ -107,5 +107,86 @@ describe("placeError — where a page shows a failed save (inputs name, surname,
 	it("shows nothing when there is no error", () => {
 		expect(placeError(null, INPUTS)).toEqual({ fields: {}, form: null });
 		expect(placeError(undefined, INPUTS)).toEqual({ fields: {}, form: null });
+	});
+});
+
+// The whole-form text for anything a page or a loader can throw. The catch
+// boundary's own fallback decides what a non-`Error` or an empty message shows.
+const UNEXPECTED = "An unexpected error occurred";
+
+const THROWN: Array<{
+	thrown: string;
+	error: unknown;
+	alert: { message: string; reference: string | null };
+}> = [
+	{
+		thrown: "ApiError with a request id",
+		error: new ApiError("Internal server error", 500, "INTERNAL", undefined, "r-1"),
+		alert: { message: "Internal server error", reference: "Request ID: r-1" },
+	},
+	{
+		thrown: "ApiError with a request id and a field no input has",
+		error: new ApiError("Invalid ID format", 400, "VALIDATION", "id", "r-2"),
+		alert: { message: "Invalid ID format", reference: "Request ID: r-2" },
+	},
+	{
+		thrown: "ApiError without a request id",
+		error: new ApiError("Failed to fetch clients", 502),
+		alert: { message: "Failed to fetch clients", reference: null },
+	},
+	{
+		thrown: "ApiError with an empty message",
+		error: new ApiError("", 502, undefined, undefined, "r-3"),
+		alert: { message: UNEXPECTED, reference: "Request ID: r-3" },
+	},
+	{
+		thrown: "AppError",
+		error: new AppError("Client not found", "NOT_FOUND", 404),
+		alert: { message: "Client not found", reference: null },
+	},
+	{
+		thrown: "AppError INTERNAL",
+		error: new AppError("Internal server error", "INTERNAL", 500),
+		alert: { message: "Internal server error", reference: null },
+	},
+	{
+		thrown: "plain Error",
+		error: new Error("Network down"),
+		alert: { message: "Network down", reference: null },
+	},
+	{
+		thrown: "Error with an empty message",
+		error: new Error(""),
+		alert: { message: UNEXPECTED, reference: null },
+	},
+	{ thrown: "a string", error: "boom", alert: { message: UNEXPECTED, reference: null } },
+	{ thrown: "a number", error: 42, alert: { message: UNEXPECTED, reference: null } },
+	{
+		thrown: "an object with message and requestId",
+		error: { message: "x", requestId: "r-9" },
+		alert: { message: UNEXPECTED, reference: null },
+	},
+];
+
+describe("errorAlert — the whole-form text for anything thrown", () => {
+	it.each(THROWN)("$thrown", ({ error, alert }) => {
+		expect(errorAlert(error)).toEqual(alert);
+	});
+
+	it.each([null, undefined])(
+		"%s gives the fallback (the boundary always shows something)",
+		(error) => {
+			expect(errorAlert(error)).toEqual({ message: UNEXPECTED, reference: null });
+		},
+	);
+});
+
+describe("placeError — a page's whole-form alert is errorAlert for every thrown form", () => {
+	it.each(THROWN)("$thrown, page without inputs", ({ error, alert }) => {
+		expect(placeError(error, [])).toEqual({ fields: {}, form: alert });
+	});
+
+	it.each(THROWN)("$thrown, page with inputs name, surname, email", ({ error, alert }) => {
+		expect(placeError(error, INPUTS)).toEqual({ fields: {}, form: alert });
 	});
 });

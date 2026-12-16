@@ -27,28 +27,40 @@ function inputNamed<Input extends string>(
 	return inputs.find((input) => input === unwrapped);
 }
 
+const UNEXPECTED = "An unexpected error occurred";
+
+/**
+ * The whole-form alert for anything thrown: the error's message (a fallback
+ * for a non-`Error` or an empty message), and "Request ID: <id>" when it is an
+ * `ApiError` with one. The page alerts and the root catch boundary both show it.
+ */
+export function errorAlert(error: unknown): FormAlert {
+	if (!(error instanceof Error)) return { message: UNEXPECTED, reference: null };
+	const requestId = error instanceof ApiError ? error.requestId : undefined;
+	return {
+		message: error.message || UNEXPECTED,
+		reference: requestId ? `Request ID: ${requestId}` : null,
+	};
+}
+
 /**
  * The one placement rule of every form: an error whose `field` names one of
  * `inputs` (or is `data.<input>`) goes under that input; anything else is a
- * whole-form alert, with the `ApiError`'s request id under it.
+ * whole-form alert (`errorAlert`). `null` or `undefined` is no error.
  */
 export function placeError<Input extends string>(
-	error: Error | null | undefined,
+	error: unknown,
 	inputs: readonly Input[],
 ): PlacedError<Input> {
-	if (!error) return { fields: {}, form: null };
+	if (error === null || error === undefined) return { fields: {}, form: null };
 
 	const field = error instanceof ApiError || error instanceof AppError ? error.field : undefined;
 	const input = inputNamed(field, inputs);
-	if (input !== undefined) {
+	if (input !== undefined && error instanceof Error) {
 		const fields: Partial<Record<Input, string>> = {};
 		fields[input] = error.message;
 		return { fields, form: null };
 	}
 
-	const requestId = error instanceof ApiError ? error.requestId : undefined;
-	return {
-		fields: {},
-		form: { message: error.message, reference: requestId ? `Request ID: ${requestId}` : null },
-	};
+	return { fields: {}, form: errorAlert(error) };
 }
