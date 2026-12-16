@@ -152,6 +152,20 @@ describe("#84 — who throws the ZodError decides what arrives", () => {
 		expectNothingReached();
 	});
 
+	it("a 30-character name passes the validator and reaches createClient as parsed", async () => {
+		const name = "a".repeat(30);
+		dbSpies.createClient.mockResolvedValue({ ...CLIENT, name });
+
+		const outcome = await invoke(await serverFn("direct", "createClientDirect"), {
+			...CREATE,
+			name,
+		});
+
+		expect(outcome.error).toBeUndefined();
+		expect(dbSpies.createClient).toHaveBeenCalledWith({ ...CREATE, name });
+		expect(consoleError).not.toHaveBeenCalled();
+	});
+
 	it.each([
 		{
 			module: "direct" as const,
