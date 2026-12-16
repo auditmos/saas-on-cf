@@ -9,12 +9,13 @@ import {
 	deleteClient,
 	getClient,
 	getClients,
+	IdParamSchema,
 	PaginationRequestSchema,
 	updateClient,
 } from "@repo/data-ops/client";
 import { AppError, isUniqueViolation } from "@repo/data-ops/errors";
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import type { z } from "zod";
 import { parseInput } from "@/core/middleware/server-fn-errors";
 
 const clientNotFound = (): AppError => new AppError("Client not found", "NOT_FOUND", 404);
@@ -32,10 +33,8 @@ async function rejectTakenEmail<T>(write: Promise<T>): Promise<T> {
 }
 
 // GET Client
-const GetClientInput = z.object({ id: z.string().min(1) });
-
 export const getClientDirect = createServerFn()
-	.validator((data: z.infer<typeof GetClientInput>) => parseInput(GetClientInput, data))
+	.validator((data: z.infer<typeof IdParamSchema>) => parseInput(IdParamSchema, data))
 	.handler(async (ctx): Promise<Client | null> => {
 		const client = await getClient(ctx.data.id);
 		return client ? ClientSchema.parse(client) : null;
@@ -59,8 +58,7 @@ export const createClientDirect = createServerFn({ method: "POST" })
 	});
 
 // UPDATE Client
-const UpdateClientInput = z.object({
-	id: z.string().min(1),
+const UpdateClientInput = IdParamSchema.extend({
 	data: ClientUpdateRequestSchema,
 });
 
@@ -79,10 +77,8 @@ export const updateClientDirect = createServerFn({ method: "POST" })
 	});
 
 // DELETE Client
-const DeleteClientInput = z.object({ id: z.string().min(1) });
-
 export const deleteClientDirect = createServerFn({ method: "POST" })
-	.validator((data: unknown) => parseInput(DeleteClientInput, data))
+	.validator((data: unknown) => parseInput(IdParamSchema, data))
 	.handler(async (ctx): Promise<void> => {
 		const { id } = ctx.data;
 

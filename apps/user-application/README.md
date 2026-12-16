@@ -221,10 +221,8 @@ For simple mutations (delete, toggle) call a server function from a TanStack Que
 From [`core/functions/clients/binding.ts`](./src/core/functions/clients/binding.ts), where `makeBindingRequest` calls the data-service over the `DATA_SERVICE` binding with `DATA_SERVICE_API_TOKEN`, and `toApiError` turns its error body into an `ApiError`:
 
 ```typescript
-const DeleteClientInput = z.object({ id: z.string().min(1) });
-
 export const deleteClientBinding = createServerFn({ method: "POST" })
-  .validator((data: unknown) => parseInput(DeleteClientInput, data))
+  .validator((data: unknown) => parseInput(IdParamSchema, data))
   .handler(async (ctx): Promise<void> => {
     const response = await makeBindingRequest(`/clients/${ctx.data.id}`, {
       method: "DELETE",

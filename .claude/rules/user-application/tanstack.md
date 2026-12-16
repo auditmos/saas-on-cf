@@ -10,17 +10,19 @@ paths:
 Server functions live in `core/functions/{domain}/`: `direct.ts` calls data-ops, `binding.ts` goes through the `DATA_SERVICE` binding. Validate input with a function that parses a Zod schema through `parseInput(schema, data)` from `core/middleware/server-fn-errors.ts`, as every existing one does:
 
 ```ts
-const GetClientInput = z.object({ id: z.string().min(1) })
+import { IdParamSchema } from '@repo/data-ops/client'
 
 export const getClientDirect = createServerFn()
-  .validator((data: z.infer<typeof GetClientInput>) => parseInput(GetClientInput, data))
+  .validator((data: z.infer<typeof IdParamSchema>) => parseInput(IdParamSchema, data))
   .handler(async (ctx) => getClient(ctx.data.id))
 
 // call site
 await getClientDirect({ data: { id } })
 ```
 
-Only `parseInput` makes bad input `VALIDATION` 400: it throws `validationError`, an `AppError`. A validator that calls `GetClientInput.parse(data)` itself throws a raw `ZodError`, which the boundary logs and answers as `INTERNAL` 500, the same as a handler's `ZodError` (`ClientSchema.parse` of a row that does not fit). Never call `parseInput` in a handler.
+A function that takes a client id checks it with `IdParamSchema`, data-service's own check (a UUID, else `"Invalid ID format"` on `id`), so a malformed id never reaches a query or a request path; the update functions extend it with `data`.
+
+Only `parseInput` makes bad input `VALIDATION` 400: it throws `validationError`, an `AppError`. A validator that calls `IdParamSchema.parse(data)` itself throws a raw `ZodError`, which the boundary logs and answers as `INTERNAL` 500, the same as a handler's `ZodError` (`ClientSchema.parse` of a row that does not fit). Never call `parseInput` in a handler.
 
 Auth runs as global middleware; don't add it per function (see `auth.md`).
 

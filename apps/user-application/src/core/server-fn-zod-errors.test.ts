@@ -222,13 +222,15 @@ describe("#84 — who throws the ZodError decides what arrives", () => {
 
 describe("#84 — every validator opts in, so bad input stays VALIDATION", () => {
 	const ID_TOO_SHORT = "Too small: expected string to have >=1 characters";
+	/** An id is checked by data-service's `IdParamSchema` (#85). */
+	const ID_FORMAT = "Invalid ID format";
 	const NAME_TOO_LONG = "Too big: expected string to have <=30 characters";
 
 	it.each([
 		...(["direct", "binding"] as const).flatMap((module) => {
 			const suffix = module === "direct" ? "Direct" : "Binding";
 			return [
-				{ module, fn: `getClient${suffix}`, data: { id: "" }, field: "id", message: ID_TOO_SHORT },
+				{ module, fn: `getClient${suffix}`, data: { id: "" }, field: "id", message: ID_FORMAT },
 				{
 					module,
 					fn: `getClients${suffix}`,
@@ -255,7 +257,7 @@ describe("#84 — every validator opts in, so bad input stays VALIDATION", () =>
 					fn: `deleteClient${suffix}`,
 					data: { id: "" },
 					field: "id",
-					message: ID_TOO_SHORT,
+					message: ID_FORMAT,
 				},
 			];
 		}),

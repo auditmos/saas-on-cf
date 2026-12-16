@@ -41,6 +41,9 @@ const APPROVED_SESSION = {
 	user: { id: "user_1", email: "approved@example.com", approved: true },
 };
 
+/** The id functions accept a UUID only (#85). */
+const CLIENT_ID = "5f0c7c1e-3b7a-4c55-9a8e-2f4b6d1c9e01";
+
 const EMPTY_LIST = {
 	data: [],
 	pagination: { total: 0, limit: 20, offset: 0, hasMore: false },
@@ -51,19 +54,19 @@ const EMPTY_LIST = {
 type Case = { name: string; kind: "read" | "mutation"; data: unknown };
 
 const DIRECT_CASES: Case[] = [
-	{ name: "getClientDirect", kind: "read", data: { id: "client_1" } },
+	{ name: "getClientDirect", kind: "read", data: { id: CLIENT_ID } },
 	{ name: "getClientsDirect", kind: "read", data: { limit: 20, offset: 0 } },
 	{ name: "createClientDirect", kind: "mutation", data: { name: "A", email: "a@example.com" } },
-	{ name: "updateClientDirect", kind: "mutation", data: { id: "client_1", data: { name: "B" } } },
-	{ name: "deleteClientDirect", kind: "mutation", data: { id: "client_1" } },
+	{ name: "updateClientDirect", kind: "mutation", data: { id: CLIENT_ID, data: { name: "B" } } },
+	{ name: "deleteClientDirect", kind: "mutation", data: { id: CLIENT_ID } },
 ];
 
 const BINDING_CASES: Case[] = [
-	{ name: "getClientBinding", kind: "read", data: { id: "client_1" } },
+	{ name: "getClientBinding", kind: "read", data: { id: CLIENT_ID } },
 	{ name: "getClientsBinding", kind: "read", data: { limit: 20, offset: 0 } },
 	{ name: "createClientBinding", kind: "mutation", data: { name: "A", email: "a@example.com" } },
-	{ name: "updateClientBinding", kind: "mutation", data: { id: "client_1", data: { name: "B" } } },
-	{ name: "deleteClientBinding", kind: "mutation", data: { id: "client_1" } },
+	{ name: "updateClientBinding", kind: "mutation", data: { id: CLIENT_ID, data: { name: "B" } } },
+	{ name: "deleteClientBinding", kind: "mutation", data: { id: CLIENT_ID } },
 ];
 
 async function loadDirect(name: string) {
@@ -176,7 +179,7 @@ describe("server-function boundary — an upstream error arrives in the browser 
 		},
 		{
 			name: "deleteClientBinding",
-			data: { id: "client_1" },
+			data: { id: CLIENT_ID },
 			status: 429,
 			body: { error: "Too many requests", code: "RATE_LIMITED", retryAfter: 60, requestId: "r-6" },
 			arrives: {
@@ -200,7 +203,7 @@ describe("server-function boundary — an upstream error arrives in the browser 
 	);
 
 	it.each([
-		{ name: "getClientBinding", data: { id: "client_1" }, fallback: "Failed to fetch client" },
+		{ name: "getClientBinding", data: { id: CLIENT_ID }, fallback: "Failed to fetch client" },
 		{
 			name: "getClientsBinding",
 			data: { limit: 20, offset: 0 },
@@ -213,10 +216,10 @@ describe("server-function boundary — an upstream error arrives in the browser 
 		},
 		{
 			name: "updateClientBinding",
-			data: { id: "client_1", data: { name: "B" } },
+			data: { id: CLIENT_ID, data: { name: "B" } },
 			fallback: "Failed to update client",
 		},
-		{ name: "deleteClientBinding", data: { id: "client_1" }, fallback: "Failed to delete client" },
+		{ name: "deleteClientBinding", data: { id: CLIENT_ID }, fallback: "Failed to delete client" },
 	])(
 		"$name: an HTML 502 arrives with '$fallback' and the header's request id",
 		async ({ name, data, fallback }) => {
@@ -339,7 +342,7 @@ describe("session read — a signed-out request, real Better Auth", () => {
 	});
 
 	it("a protected server function rejects the caller as unauthenticated", async () => {
-		const outcome = await invoke(await loadDirect("getClientDirect"), { id: "client_1" });
+		const outcome = await invoke(await loadDirect("getClientDirect"), { id: CLIENT_ID });
 
 		expect(errorOf(outcome).code, errorOf(outcome).message).toBe("UNAUTHORIZED");
 	});

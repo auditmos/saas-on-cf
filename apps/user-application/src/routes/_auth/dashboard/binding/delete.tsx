@@ -198,7 +198,7 @@ Response → Invalidate queries → UI refresh`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const deleteClientBinding = createServerFn({ method: 'POST' })
-  .validator((data: unknown) => parseInput(DeleteClientInput, data))
+  .validator((data: unknown) => parseInput(IdParamSchema, data))
   .handler(async (ctx): Promise<void> => {
     const response = await makeBindingRequest(\`/clients/\${ctx.data.id}\`, {
       method: 'DELETE',

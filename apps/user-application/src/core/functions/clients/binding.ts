@@ -7,10 +7,11 @@ import {
 	ClientListResponseSchema,
 	ClientSchema,
 	ClientUpdateRequestSchema,
+	IdParamSchema,
 	PaginationRequestSchema,
 } from "@repo/data-ops/client";
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import type { z } from "zod";
 import { toApiError } from "@/core/errors";
 import { parseInput } from "@/core/middleware/server-fn-errors";
 
@@ -28,10 +29,8 @@ const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
 };
 
 // GET Client
-const GetClientInput = z.object({ id: z.string().min(1) });
-
 export const getClientBinding = createServerFn()
-	.validator((data: z.infer<typeof GetClientInput>) => parseInput(GetClientInput, data))
+	.validator((data: z.infer<typeof IdParamSchema>) => parseInput(IdParamSchema, data))
 	.handler(async (ctx): Promise<Client | null> => {
 		const response = await makeBindingRequest(`/clients/${ctx.data.id}`);
 		if (response.status === 404) return null;
@@ -68,8 +67,7 @@ export const createClientBinding = createServerFn({ method: "POST" })
 	});
 
 // UPDATE Client
-const UpdateClientInput = z.object({
-	id: z.string().min(1),
+const UpdateClientInput = IdParamSchema.extend({
 	data: ClientUpdateRequestSchema,
 });
 
@@ -88,10 +86,8 @@ export const updateClientBinding = createServerFn({ method: "POST" })
 	});
 
 // DELETE Client
-const DeleteClientInput = z.object({ id: z.string().min(1) });
-
 export const deleteClientBinding = createServerFn({ method: "POST" })
-	.validator((data: unknown) => parseInput(DeleteClientInput, data))
+	.validator((data: unknown) => parseInput(IdParamSchema, data))
 	.handler(async (ctx): Promise<void> => {
 		const response = await makeBindingRequest(`/clients/${ctx.data.id}`, {
 			method: "DELETE",
