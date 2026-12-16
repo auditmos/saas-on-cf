@@ -44,6 +44,8 @@ Registered in [`app.ts`](./src/hono/app.ts). There are two routers and no others
 | DELETE | `/clients/:id` | 🔒 | Delete → 204 |
 
 🔒 = a Better Auth session cookie **or** `Authorization: Bearer <API_TOKEN>`.
+Without a valid bearer, a missing or invalid session answers 401 `UNAUTHORIZED`;
+a session lookup that fails (database down) answers the logged 500 `INTERNAL`.
 
 The guard is `clients.use("*", requireSession)`, so it covers reads as well as
 writes and applies to any route added to this router later — client names and

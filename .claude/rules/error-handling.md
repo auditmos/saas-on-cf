@@ -72,6 +72,8 @@ An unmatched route reaches it as a thrown error too: `App.notFound` in `app.ts` 
 
 One error response does not pass through `onErrorHandler`, deliberately, so it carries no `code` or `requestId` in the body: the 503 readiness body `GET /health/ready` writes itself, which is not logged.
 
+**The session check.** `sessionAuth` (`middleware/session-auth.ts`) answers 401 `UNAUTHORIZED` only when the session is absent or not valid: no cookie, or Better Auth's `getSession` returns `null` for a malformed, forged or expired one. A lookup that throws (database unreachable, `InvariantError("Auth not initialized")`) is not caught: it reaches `onErrorHandler`, which logs one `unhandled_error` record and answers 500 `INTERNAL`. Either way the request is denied and the handler never runs. A valid bearer skips the lookup. `apps/data-service/src/session-lookup.test.ts` runs each case through the Worker entry with the real Better Auth.
+
 - Middleware throws `HTTPException`; it never answers with `c.json`. The `no-middleware-json-response` Biome plugin enforces this everywhere in `middleware/` except `error-handler.ts`
 - A 500 answers `"Internal server error"`. The real message goes only to the log, because a Drizzle message carries the SQL and its parameters. Never write `err.message` into a response
 - The renderer's body type extends `ErrorResponse`, so renaming a schema field fails the type-check in data-service

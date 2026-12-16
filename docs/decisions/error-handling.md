@@ -87,6 +87,13 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 - **Not opting in fails safe.** A validator that calls `schema.parse(data)` itself throws a raw `ZodError`: a logged 500, never an unlogged one.
 - The tests: `apps/user-application/src/core/server-fn-zod-errors.test.ts` runs #84's table through the real server functions (validator → `VALIDATION`; `getClientDirect`, `createClientDirect`, `updateClientDirect` and `getClientBinding` given a row with email `not-an-email` → `INTERNAL`, logged once, `not-an-email` in neither payload nor log), every validator's bad input (`VALIDATION`, nothing reached), and a validator that calls `.parse` itself, on a data-ops schema and on one of the app's own (`INTERNAL`, logged).
 
+### A failed session lookup is a logged 500 (#87)
+
+- **Only an absent or invalid session is a 401.** `sessionAuth` no longer catches what `getSession` throws. No cookie, or a malformed, forged or expired one (Better Auth returns `null`), answers 401 `UNAUTHORIZED`, unlogged. A lookup that throws (database unreachable, `InvariantError("Auth not initialized")`) reaches `onErrorHandler`: 500 `INTERNAL`, one `unhandled_error` record. Before, a signed-in user got 401 with the database down, and nothing was logged.
+- **Still deny by default.** Commit `c3ed908` ("Auth-subsystem errors deny by default") turned a throwing lookup into a 401. A 500 denies the request too, and the handler never runs; only the answer and the log change (owner, 2026-12-16).
+- The tests: `apps/data-service/src/session-lookup.test.ts` runs every row through the Worker entry with the real Better Auth, `fetch` standing in for the Neon HTTP endpoint: no cookie, a malformed, a forged and an expired cookie (401, nothing logged, no handler), the same cookie while its session is valid and a valid bearer (the handler runs), an unreachable database and auth not initialised (500, one record, no SQL or token in the body, no token in the record). Tests that expected 401 without a session and got it from the catch now stub `getSession` to return `null`.
+- Better Auth logs a failed lookup itself as well, with the SQL and the token among its parameters; that is #88.
+
 ## Decisions
 
 - `ErrorResponseSchema` and `ErrorResponse` have one home, `@repo/data-ops/errors`. `@repo/data-ops/client` and `@repo/data-ops/client/schema` stop exporting them rather than re-exporting (`.claude/rules/deep-modules.md`: narrow interfaces).
