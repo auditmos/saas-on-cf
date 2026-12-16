@@ -473,8 +473,9 @@ request id:
 <FormErrorAlert title="Error" alert={placeError(error, []).form} />
 ```
 
-A failed load never reaches that alert. Where the route's loader awaits
-`ensureQueryData` (Direct and Binding list, read, update and delete), the error
+A failed load never reaches that alert. Where the route's loader awaits its
+query (`ensureQueryData`, or `queryClient.query` on Binding → List: Direct and
+Binding list, read, update and delete), the error
 is thrown before the page renders, and the root `errorComponent`,
 [`DefaultCatchBoundary`](./src/components/default-catch-boundary.tsx), shows it
 instead. Its text is `errorAlert(error)`, the function behind every whole-form
