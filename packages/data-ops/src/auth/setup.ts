@@ -1,4 +1,5 @@
 import { type BetterAuthOptions, betterAuth } from "better-auth";
+import { logAuthEvent } from "../errors";
 
 export const createBetterAuth = (config: {
 	database: BetterAuthOptions["database"];
@@ -10,6 +11,8 @@ export const createBetterAuth = (config: {
 		database: config.database,
 		secret: config.secret,
 		baseURL: config.baseURL,
+		// A failed query's message holds its parameters (a session token, an email).
+		logger: { log: logAuthEvent },
 		advanced: config.crossSubDomainCookieDomain
 			? {
 					crossSubDomainCookies: {

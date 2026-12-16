@@ -164,6 +164,30 @@ function captureErrors() {
 	};
 }
 
+/** A console argument as a reader of the log sees it: an `Error` with its stack and cause. */
+function rendered(value: unknown): string {
+	if (typeof value === "string") return value;
+	if (value instanceof Error) {
+		return [value.name, value.message, value.stack, rendered(value.cause)].join("\n");
+	}
+	try {
+		return JSON.stringify(value) ?? String(value);
+	} catch {
+		return String(value);
+	}
+}
+
+/** Every line written to any console method, its arguments rendered and joined. */
+function captureConsole(): string[] {
+	const lines: string[] = [];
+	for (const method of ["debug", "info", "log", "warn", "error"] as const) {
+		vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+			lines.push(args.map(rendered).join(" "));
+		});
+	}
+	return lines;
+}
+
 const reachedHandler = (queries: string[]) => queries.some((q) => q.includes('"clients"'));
 
 const UNAUTHORIZED = (requestId: string) => ({
@@ -284,6 +308,26 @@ describe("the session lookup throws: 500 INTERNAL, one unhandled_error record", 
 		for (const leak of [TOKEN, encodeURIComponent(TOKEN), cookie]) {
 			expect(record, "the record carries no session token").not.toContain(leak);
 		}
+	});
+
+	it("the database is unreachable: no console line carries the session token (#88)", async () => {
+		databaseUnreachable();
+		const lines = captureConsole();
+		const cookie = await signedCookie(TOKEN, SECRET);
+
+		const res = await send({ cookie, "x-request-id": "req-db-down-lines" });
+
+		expect(res.status).toBe(500);
+		for (const line of lines) {
+			for (const leak of [TOKEN, cookie]) {
+				expect(line, "no console line carries the token").not.toContain(leak);
+			}
+		}
+		const records = lines.map((line) => JSON.parse(line) as { message: string });
+		expect(
+			records.map((r) => r.message),
+			"Better Auth's own line, then the unhandled_error record",
+		).toEqual(["auth_log", "unhandled_error"]);
 	});
 
 	it('auth is not initialised: InvariantError("Auth not initialized")', async () => {

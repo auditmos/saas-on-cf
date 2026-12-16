@@ -340,6 +340,57 @@ export function logUnhandledError({
 	console.error(JSON.stringify(record));
 }
 
+/** `error.cause.code` when it is a string; nothing when reading it throws. */
+function causeCode(error: Error): string | undefined {
+	try {
+		const cause: unknown = error.cause;
+		if (typeof cause !== "object" || cause === null) return undefined;
+		const code: unknown = (cause as { code?: unknown }).code;
+		return typeof code === "string" ? code : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Better Auth's `logger.log` (`createBetterAuth`): one JSON line per event it
+ * publishes, `{ message: "auth_log", level, text, errorName?, errorCode? }`.
+ * `text` is the first line of its message, cut before `Failed query:`;
+ * `errorName` is the `name` of the first `Error` among the other arguments,
+ * `errorCode` that error's `cause.code` when it is a string. Every other
+ * argument is dropped: they carry a failed query's parameters (a session
+ * token, an email) and whatever else Better Auth passed along. Never throws.
+ */
+export function logAuthEvent(level: string, message: unknown, ...args: unknown[]): void {
+	const firstLine = toText(message).split(/[\r\n]/, 1)[0] ?? "";
+	const cut = firstLine.indexOf(FAILED_QUERY.trimEnd());
+	const error = args.find(isError);
+	const name = error ? readField(error, "name") : undefined;
+	const code = error ? causeCode(error) : undefined;
+	const line = JSON.stringify({
+		message: "auth_log",
+		level,
+		text: cut === -1 ? firstLine : firstLine.slice(0, cut),
+		...(error
+			? { errorName: redactLogged(name === UNREADABLE ? "[unreadable]" : toText(name), []) }
+			: {}),
+		...(code === undefined ? {} : { errorCode: redactLogged(code, []) }),
+	});
+	switch (level) {
+		case "error":
+			// biome-ignore lint/suspicious/noConsole: this function is Better Auth's log pipeline
+			console.error(line);
+			return;
+		case "warn":
+			// biome-ignore lint/suspicious/noConsole: this function is Better Auth's log pipeline
+			console.warn(line);
+			return;
+		default:
+			// biome-ignore lint/suspicious/noConsole: this function is Better Auth's log pipeline
+			console.log(line);
+	}
+}
+
 /** Postgres `23505`. Drizzle keeps it in `error.cause.code`; `error.message` holds only the SQL. */
 export function isUniqueViolation(error: unknown): boolean {
 	if (!(error instanceof Error)) return false;
