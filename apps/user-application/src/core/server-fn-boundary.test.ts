@@ -226,7 +226,7 @@ describe("server-function boundary — an upstream error keeps data-service's me
 			name: "createClientBinding",
 			data: { name: "A", surname: "B", email: "a@example.com" },
 			status: 409,
-			body: { error: "Email already exists", code: "CONFLICT" },
+			body: { error: "Email already exists", code: "CONFLICT", field: "email", requestId: "req-1" },
 		},
 		{
 			name: "deleteClientBinding",

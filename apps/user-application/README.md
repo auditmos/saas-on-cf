@@ -262,8 +262,10 @@ Schemas live with their domain in `@repo/data-ops` and are shared by both apps. 
 |------|---------|
 | Domain (what a record looks like) | `ClientSchema` |
 | Requests (what a caller sends) | `ClientCreateRequestSchema`, `ClientUpdateRequestSchema`, `PaginationRequestSchema`, `IdParamSchema` |
-| Responses | `ClientListResponseSchema`, `PaginationMetaSchema`, `ErrorResponseSchema` |
-| Inferred types | `Client`, `ClientCreateInput`, `ClientUpdateInput`, `PaginationRequest`, `ClientListResponse`, `ErrorResponse` |
+| Responses | `ClientListResponseSchema`, `PaginationMetaSchema` |
+| Inferred types | `Client`, `ClientCreateInput`, `ClientUpdateInput`, `PaginationRequest`, `ClientListResponse` |
+
+The error body's schema, `ErrorResponseSchema`, and its type `ErrorResponse` belong to no domain: they live in `@repo/data-ops/errors`.
 
 ```typescript
 export const ClientCreateRequestSchema = z.object({
@@ -393,7 +395,8 @@ try {
 **HTTP boundaries** — `throwOnError()` in
 [`binding.ts`](./src/core/functions/clients/binding.ts) and `handleResponse()`
 in [`lib/api-client.ts`](./src/lib/api-client.ts) both parse the
-data-service's `{ error, code, requestId? }` body with `ErrorResponseSchema` and
+data-service's `{ error, code, field?, requestId }` body with `ErrorResponseSchema`
+(from `@repo/data-ops/errors`) and
 re-raise it under the response status, so a failure upstream keeps its message
 ("Email already exists") instead of collapsing into "Request failed":
 

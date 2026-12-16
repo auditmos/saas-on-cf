@@ -43,7 +43,7 @@ clients.get("/:id", zValidator("param", IdParamSchema), async (c) => {
 
 ## Error Body (data-service → user-application)
 
-data-service writes every error body in the shape of `ErrorResponseSchema` from `@repo/data-ops/client`: `{ error, code?, requestId? }`.
+data-service writes every error body in the shape of `ErrorResponseSchema` from `@repo/data-ops/errors`: `{ error, code, field?, requestId }`. It is exported from that module only; `@repo/data-ops/client` does not re-export it.
 
 `onErrorHandler` is the only writer:
 

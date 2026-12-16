@@ -7,7 +7,7 @@
  */
 
 import { env } from "cloudflare:test";
-import { AppError, InvariantError } from "@repo/data-ops/errors";
+import { AppError, ErrorResponseSchema, InvariantError } from "@repo/data-ops/errors";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -272,6 +272,36 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 		expect(res.status).toBe(500);
 		expect(body).toEqual({ error: "Internal server error", code: "INTERNAL", requestId: "req-7" });
 		expect(logged).toHaveLength(1);
+	});
+
+	it("writes only bodies ErrorResponseSchema reads, whatever was thrown", async () => {
+		const statuses = [400, 401, 403, 404, 409, 429, 405, 418, 500, 503] as const;
+		const thrown: Error[] = [
+			new AppError("Client not found", "NOT_FOUND", 404),
+			new AppError("Email already exists", "CONFLICT", 409, "email"),
+			new InvariantError("database not initialised"),
+			...statuses.map((status) => new HTTPException(status)),
+			new HTTPException(403, {
+				res: Response.json(
+					{ error: "Account pending approval", code: "NOT_APPROVED" },
+					{ status: 403 },
+				),
+			}),
+			new HTTPException(429, {
+				res: Response.json(
+					{ error: "Too many requests", code: "RATE_LIMITED", retryAfter: 60 },
+					{ status: 429, headers: { "Retry-After": "60" } },
+				),
+			}),
+			new Error("Failed query: select * from clients\nparams: ada@example.com"),
+		];
+
+		for (const err of thrown) {
+			const { body } = await bodyOf(err);
+			const parsed = ErrorResponseSchema.safeParse(body);
+			expect(parsed.success, `${err.name}: ${JSON.stringify(body)}`).toBe(true);
+			expect(parsed.data?.requestId).toBe("req-7");
+		}
 	});
 
 	it("answers an unexpected Error with a generic 500, keeping its message for the log", async () => {

@@ -7,9 +7,9 @@ import {
 	ClientListResponseSchema,
 	ClientSchema,
 	ClientUpdateRequestSchema,
-	ErrorResponseSchema,
 	PaginationRequestSchema,
 } from "@repo/data-ops/client";
+import { ErrorResponseSchema } from "@repo/data-ops/errors";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { AppError } from "@/core/errors";

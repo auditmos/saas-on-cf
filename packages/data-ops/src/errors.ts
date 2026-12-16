@@ -4,6 +4,22 @@
  * nothing but zod.
  */
 
+import { z } from "zod";
+
+/**
+ * Every error body data-service answers, all written by its `onErrorHandler`.
+ * `code` is a string rather than `ErrorCode`: a prepared `HTTPException` body
+ * may carry its own. Other fields (a 429's `retryAfter`) pass through unread.
+ */
+export const ErrorResponseSchema = z.object({
+	error: z.string(),
+	code: z.string(),
+	field: z.string().optional(),
+	requestId: z.string(),
+});
+
+export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
+
 /** The contract's core codes, plus this template's domain code `NOT_APPROVED`. */
 const ERROR_CODES = [
 	"VALIDATION",

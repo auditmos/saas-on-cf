@@ -3,6 +3,7 @@ import {
 	AppError,
 	codeForStatus,
 	type ErrorCode,
+	ErrorResponseSchema,
 	InvariantError,
 	isUniqueViolation,
 	type Result,
@@ -100,7 +101,54 @@ describe("errors.ts dependencies", () => {
 			...source.matchAll(/^\s*import\s+["']([^"']+)["']/gm),
 		].map((m) => m[1]);
 
+		expect(specifiers.length, "the schema needs zod").toBeGreaterThan(0);
 		expect(specifiers.filter((s) => s !== "zod")).toEqual([]);
+	});
+});
+
+/** The body every data-service error answers (#72, point 1). */
+describe("ErrorResponseSchema", () => {
+	it("reads error, code and requestId", () => {
+		const body = { error: "Client not found", code: "NOT_FOUND", requestId: "req-1" };
+		expect(ErrorResponseSchema.parse(body)).toEqual(body);
+	});
+
+	it("reads the field at fault when there is one", () => {
+		const body = {
+			error: "Email already exists",
+			code: "CONFLICT",
+			field: "email",
+			requestId: "req-1",
+		};
+		expect(ErrorResponseSchema.parse(body)).toEqual(body);
+	});
+
+	it("accepts the extra fields of a prepared body, such as retryAfter", () => {
+		const body = {
+			error: "Too many requests",
+			code: "RATE_LIMITED",
+			retryAfter: 60,
+			requestId: "req-1",
+		};
+		expect(ErrorResponseSchema.safeParse(body).success).toBe(true);
+	});
+
+	it.each([
+		["error", { code: "NOT_FOUND", requestId: "req-1" }],
+		["code", { error: "Client not found", requestId: "req-1" }],
+		["requestId", { error: "Client not found", code: "NOT_FOUND" }],
+	])("rejects a body without %s", (_missing, body) => {
+		expect(ErrorResponseSchema.safeParse(body).success).toBe(false);
+	});
+
+	it("rejects a body whose error is not a string, like zValidator's default 400", () => {
+		const body = { error: { issues: [] }, code: "VALIDATION", requestId: "req-1" };
+		expect(ErrorResponseSchema.safeParse(body).success).toBe(false);
+	});
+
+	it("rejects a body that is not an object", () => {
+		expect(ErrorResponseSchema.safeParse("<html>Bad gateway</html>").success).toBe(false);
+		expect(ErrorResponseSchema.safeParse(null).success).toBe(false);
 	});
 });
 

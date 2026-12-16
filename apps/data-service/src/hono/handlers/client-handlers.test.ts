@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { createClient, deleteClient, getClient, updateClient } from "@repo/data-ops/client";
+import { ErrorResponseSchema } from "@repo/data-ops/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../app";
 import clients from "./client-handlers";
@@ -242,6 +243,27 @@ describe("a service's expected failure answers the contract body", () => {
 
 		expect(res.status).toBe(409);
 		expect(await res.json()).toEqual(TAKEN_EMAIL);
+	});
+
+	it("answers every failure of the table with a body ErrorResponseSchema reads", async () => {
+		vi.mocked(getClient).mockResolvedValue(null);
+		vi.mocked(updateClient).mockResolvedValueOnce(null).mockRejectedValueOnce(uniqueViolation());
+		vi.mocked(deleteClient).mockResolvedValue(false);
+		vi.mocked(createClient).mockRejectedValue(uniqueViolation());
+
+		const responses = [
+			await callApi("GET", `/${UNKNOWN_ID}`),
+			await callApi("PUT", `/${UNKNOWN_ID}`, { name: "Ada" }),
+			await callApi("DELETE", `/${UNKNOWN_ID}`),
+			await callApi("POST", "", { name: "Ada", surname: "Lovelace", email: "ada@example.com" }),
+			await callApi("PUT", `/${EXISTING_ID}`, { email: "ada@example.com" }),
+		];
+
+		expect(responses.map((r) => r.status)).toEqual([404, 404, 404, 409, 409]);
+		for (const res of responses) {
+			const body: unknown = await res.json();
+			expect(ErrorResponseSchema.safeParse(body).success, JSON.stringify(body)).toBe(true);
+		}
 	});
 
 	it("still answers a found client with 200 and a created one with 201", async () => {

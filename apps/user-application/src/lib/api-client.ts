@@ -9,14 +9,14 @@
 // (credentials: include, no Authorization header), and api-token-not-in-bundle.test.ts
 // pins the bundle-level guarantee.
 
-import {
-	type Client,
-	type ClientCreateInput,
-	type ClientListResponse,
-	type ClientUpdateInput,
-	ErrorResponseSchema,
-	type PaginationRequest,
+import type {
+	Client,
+	ClientCreateInput,
+	ClientListResponse,
+	ClientUpdateInput,
+	PaginationRequest,
 } from "@repo/data-ops/client/schema";
+import { ErrorResponseSchema } from "@repo/data-ops/errors";
 import { AppError } from "@/core/errors";
 
 const API_URL = import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788";

@@ -152,7 +152,10 @@ describe("api-client shows the message data-service sent", () => {
 
 	it("a service error's message reaches the caller", async () => {
 		mockFetch(() =>
-			Response.json({ error: "Email already exists", code: "CONFLICT" }, { status: 409 }),
+			Response.json(
+				{ error: "Email already exists", code: "CONFLICT", field: "email", requestId: "req-2" },
+				{ status: 409 },
+			),
 		);
 		await expect(createClientApi(input)).rejects.toMatchObject({
 			message: "Email already exists",
@@ -163,7 +166,10 @@ describe("api-client shows the message data-service sent", () => {
 
 	it("deleteClientApi passes the service error's message on too", async () => {
 		mockFetch(() =>
-			Response.json({ error: "Client not found", code: "NOT_FOUND" }, { status: 404 }),
+			Response.json(
+				{ error: "Client not found", code: "NOT_FOUND", requestId: "req-3" },
+				{ status: 404 },
+			),
 		);
 		await expect(deleteClientApi("x")).rejects.toMatchObject({
 			message: "Client not found",

@@ -48,7 +48,8 @@ src/
 
 ```ts
 import { getClient, ClientSchema, type Client } from "@repo/data-ops/client"
-import { ErrorResponseSchema } from "@repo/data-ops/client/schema" // browser-safe schemas
+import { ClientCreateRequestSchema } from "@repo/data-ops/client/schema" // browser-safe schemas
+import { AppError, ErrorResponseSchema, isUniqueViolation, unwrap } from "@repo/data-ops/errors" // browser-safe: imports only zod
 import { checkDatabase, type LivenessResponse } from "@repo/data-ops/health"
 import { enforceRateLimit, RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit"
 ```

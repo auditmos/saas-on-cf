@@ -1,7 +1,6 @@
 import {
 	ClientCreateRequestSchema,
 	ClientUpdateRequestSchema,
-	ErrorResponseSchema,
 	IdParamSchema,
 	PaginationRequestSchema,
 } from "./schema";
@@ -118,27 +117,6 @@ describe("IdParamSchema", () => {
 
 	it("rejects missing id", () => {
 		const result = IdParamSchema.safeParse({});
-		expect(result.success).toBe(false);
-	});
-});
-
-// The two error bodies data-service sends: resultToResponse writes { error, code },
-// onErrorHandler writes { error, code, requestId } for anything thrown.
-describe("ErrorResponseSchema", () => {
-	it("reads the message and code from a service error body", () => {
-		const body = { error: "Email already exists", code: "CONFLICT" };
-		const result = ErrorResponseSchema.safeParse(body);
-		expect(result.success && result.data).toEqual(body);
-	});
-
-	it("reads the request id from a thrown error body", () => {
-		const body = { error: "Unauthorized", code: "UNAUTHORIZED", requestId: "req-1" };
-		const result = ErrorResponseSchema.safeParse(body);
-		expect(result.success && result.data).toEqual(body);
-	});
-
-	it("rejects a body without an error message", () => {
-		const result = ErrorResponseSchema.safeParse({ message: "Unauthorized", code: "UNAUTHORIZED" });
 		expect(result.success).toBe(false);
 	});
 });
