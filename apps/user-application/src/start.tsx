@@ -1,4 +1,5 @@
 import { createStart } from "@tanstack/react-start";
+import { appErrorAdapter } from "@/core/errors";
 import { protectedFunctionMiddleware } from "@/core/middleware/auth";
 
 declare module "@tanstack/react-start" {
@@ -19,6 +20,7 @@ export const startInstance = createStart(() => {
 		// function is protected without its author writing any auth code, and the
 		// only opt-out is an entry in PUBLIC_SERVER_FNS.
 		functionMiddleware: [protectedFunctionMiddleware],
+		serializationAdapters: [appErrorAdapter],
 	};
 });
 

@@ -1,41 +1,11 @@
-import type { AsyncLocalStorage } from "node:async_hooks";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env, resetTestEnv } from "@/test/cloudflare-workers";
+import { errorOf, invoke } from "@/test/server-fn-harness";
 
-/**
- * The Vite compiler rewrites `.handler(impl)` into `.handler(rpcStub, impl)` for
- * the server build; only the second argument runs server-side. Vitest does not
- * run that transform, so without this shim every handler body would be a no-op
- * and "the database was never touched" would assert nothing. This mock supplies
- * the second argument so handler bodies really execute.
- */
+// Handler bodies run only through the compiler shim; see `compileLikeStart`.
 vi.mock("@tanstack/react-start", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@tanstack/react-start")>();
-	type ChainNode = Record<string, unknown>;
-	const CHAINING = new Set(["middleware", "validator"]);
-
-	const compileLike = (node: ChainNode): ChainNode =>
-		new Proxy(node, {
-			get(target, prop, receiver) {
-				const value = Reflect.get(target, prop, receiver);
-				if (typeof value !== "function") return value;
-				if (prop === "handler") {
-					return (impl: unknown) =>
-						(value as (...a: unknown[]) => unknown).call(target, impl, impl);
-				}
-				if (CHAINING.has(prop as string)) {
-					return (...args: unknown[]) =>
-						compileLike((value as (...a: unknown[]) => ChainNode).apply(target, args));
-				}
-				return value;
-			},
-		});
-
-	return {
-		...actual,
-		createServerFn: (...args: unknown[]) =>
-			compileLike((actual.createServerFn as unknown as (...a: unknown[]) => ChainNode)(...args)),
-	};
+	const { compileLikeStart } = await import("@/test/server-fn-harness");
+	return compileLikeStart(await importOriginal<typeof import("@tanstack/react-start")>());
 });
 
 const { mockGetSession } = vi.hoisted(() => ({ mockGetSession: vi.fn() }));
@@ -65,53 +35,6 @@ vi.mock("@repo/data-ops/client", async (importOriginal) => {
 	const actual = await importOriginal<Record<string, unknown>>();
 	return { ...actual, ...dbSpies };
 });
-
-// --- invocation harness -----------------------------------------------------
-
-const START_STORAGE_KEY = Symbol.for("tanstack-start:start-storage-context");
-
-type ServerFn = {
-	__executeServer: (opts: {
-		data: unknown;
-		context: Record<string, unknown>;
-		method: string;
-	}) => Promise<{ result?: unknown; error?: unknown }>;
-};
-
-/**
- * `asPublic` runs `fn` the way production runs a PUBLIC_SERVER_FNS entry. The
- * compiler's identity metadata is missing here, so the global middleware would
- * treat it as protected; for a public function it only adds
- * `{ auth: { status: "public" } }`, so leaving it out changes nothing else.
- */
-async function invoke(fn: unknown, data: unknown, { asPublic = false } = {}) {
-	const { startInstance } = await import("@/start");
-	const startOptions = await startInstance.getOptions();
-	const storage = (globalThis as unknown as Record<symbol, AsyncLocalStorage<unknown>>)[
-		START_STORAGE_KEY
-	];
-	if (!storage) throw new Error("TanStack Start storage context is not registered");
-
-	return storage.run(
-		{
-			startOptions: asPublic ? { ...startOptions, functionMiddleware: [] } : startOptions,
-			request: new Request("https://app.example.com/_serverFn/test"),
-			contextAfterGlobalMiddlewares: {},
-			executedRequestMiddlewares: new Set(),
-		},
-		() =>
-			(fn as ServerFn).__executeServer({
-				data,
-				context: {},
-				method: "POST",
-			}),
-	);
-}
-
-function errorOf(outcome: { error?: unknown }): { code?: string; message?: string } {
-	const error = outcome.error as { code?: string; message?: string } | undefined;
-	return error ?? {};
-}
 
 const APPROVED_SESSION = {
 	user: { id: "user_1", email: "approved@example.com", approved: true },
