@@ -54,18 +54,28 @@ describe("logUnhandledError redacts every character of every secret", () => {
 		],
 	];
 
+	/** Every place a logged text comes from: what is thrown, and where its text lands. */
+	const FIELDS: [string, (input: string) => unknown, (logged: LoggedError) => unknown][] = [
+		["error.message", (input) => new Error(input), (e) => e.message],
+		["error.name", (input) => Object.assign(new Error("x"), { name: input }), (e) => e.name],
+		["error.stack", (input) => Object.assign(new Error("x"), { stack: input }), (e) => e.stack],
+		["a thrown string", (input) => input, (e) => (e.name === "NonError" ? e.message : e)],
+	];
+
 	/** `DATABASE_PASSWORD` comes first in the secret list, `API_TOKEN` later. */
 	describe.each([
 		["A in DATABASE_PASSWORD, B in API_TOKEN", "DATABASE_PASSWORD", "API_TOKEN"],
 		["A in API_TOKEN, B in DATABASE_PASSWORD", "API_TOKEN", "DATABASE_PASSWORD"],
 	])("%s", (_order, keyA, keyB) => {
-		it.each(ROWS)("%s", (_case, a, b, input, expected) => {
-			const env = envOf([
-				[keyA, a],
-				[keyB, b],
-			]);
+		describe.each(FIELDS)("in %s", (_field, thrown, text) => {
+			it.each(ROWS)("%s", (_case, a, b, input, expected) => {
+				const env = envOf([
+					[keyA, a],
+					[keyB, b],
+				]);
 
-			expect(logAndRead(env, new Error(input)).message).toBe(expected);
+				expect(text(logAndRead(env, thrown(input)))).toBe(expected);
+			});
 		});
 	});
 });
