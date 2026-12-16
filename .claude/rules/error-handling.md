@@ -10,6 +10,12 @@
 | API renderer | `onErrorHandler` writes every error body | data-service `hono/middleware/error-handler.ts` |
 | Frontend | Throw `AppError` from server fns + API client | user-application `core/errors.ts` |
 
+The cross-template contract (#72), this template's adaptation and its decisions: `docs/decisions/error-handling.md`.
+
+## Unexpected errors
+
+`onErrorHandler` logs every 5xx it answers through `logUnhandledError({ error, requestId, method, route, env })` from `@repo/data-ops/errors`: one `console.error(JSON.stringify(record))`, record `{ message: "unhandled_error", requestId, method, route, error: { name, message, stack } }`. `route` is the matched pattern (`/clients/:id`), never the URL. Values of `DATABASE_PASSWORD`, `DATABASE_USERNAME`, `API_TOKEN` and `BETTER_AUTH_SECRET` of 8+ characters become `[redacted]`. A thrown non-`Error` is logged as `{ name: "NonError", message: String(value) }`.
+
 ## Drizzle Error Unwrapping
 
 `error.cause` holds original Postgres error, NOT `error.message`.

@@ -17,7 +17,7 @@ Hono Framework.
 Route definitions with validation.
 
 ##### [`src/hono/middleware/`](./src/hono/middleware)
-Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every thrown error as `{ error, code, requestId }`.
+Auth (bearer token), rate limiting, and `onErrorHandler`, the one function that writes error JSON: every error answers `{ error, code, field?, requestId }`, and every 5xx is logged once through `logUnhandledError`.
 
 ##### [`src/hono/services/`](./src/hono/services)
 Business logic layer. Services return `Result<T>` from `@repo/data-ops/errors` for expected failures; handlers `unwrap` it, so a failure reaches `onErrorHandler` as an `AppError`.

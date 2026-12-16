@@ -1,0 +1,64 @@
+# Error handling: the cross-template contract
+
+2026-12-16
+
+## Decision
+
+saas-on-cf follows the error contract shared by the four Cloudflare templates (tstack-on-cf, saas-on-cf, hono-on-cf, astro-on-cf), defined in [#72](https://github.com/auditmos/saas-on-cf/issues/72), so a client written against one template's errors works against the others.
+
+### The contract
+
+1. **One error body.** Every error an API route answers is JSON `{ error, code, field?, requestId }`: `error` is safe to show a user, clients branch on `code` and never on `error`, `field` is the dot path of the input at fault, and `requestId` equals the `X-Request-Id` header and the log record's id. Other fields appear only when an `HTTPException` was built from a prepared JSON response (the 429's `retryAfter`).
+2. **Codes.** `VALIDATION` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `RATE_LIMITED` 429, `BAD_REQUEST` any other 4xx, `INTERNAL` 5xx. A template may add domain codes; it never renames a core code. An `HTTPException` gets its code from its status unless its prepared JSON body carries one.
+3. **Error classes** in one errors module: `AppError(message, code, status, field?)` for expected failures; `InvariantError(message)` for wiring mistakes, which is not an `AppError` and becomes a logged, generic 500; `Result<T>` and `unwrap`; `isUniqueViolation` (Postgres `23505` from `error.cause.code`); where a frontend calls the API, `ApiError` and `toApiError`.
+4. **One renderer.** Services return `Result<T>` for failures their caller should expect. Handlers `unwrap`. Middleware throws. Exactly one function writes error bodies.
+5. **Validation** answers 400 `VALIDATION` with the first issue's message and its path as `field`.
+6. **Unexpected errors** are logged once as `console.error(JSON.stringify({ message: "unhandled_error", requestId, method, route, error: { name, message, stack } }))`, with `route` the matched pattern and secret env values (8+ characters) replaced by `[redacted]`. The answer is 500 `{ error: "Internal server error", code: "INTERNAL", requestId }`; `err.message` never reaches a response. An `HTTPException` with status ≥ 500 is logged the same way; a 4xx is not.
+7. **Request id** runs first: a caller's `X-Request-Id` is kept when valid, else `cf-ray`, else a random UUID.
+8. **Server functions** (TanStack Start) have one boundary that lets an `AppError` through and logs and replaces anything else.
+9. **Lint** plugins enforce `no-raw-throw`, `no-then-chains` and `no-middleware-json-response`.
+10. **Record**: this file, and `.claude/rules/` agree with it.
+
+### Where this template stands
+
+| Points | State | Where |
+|---|---|---|
+| 1–4, 6 in data-service | built (#73) | `packages/data-ops/src/errors.ts`, `apps/data-service/src/hono/middleware/error-handler.ts` |
+| 5 | open: `zValidator` still answers its default 400 body | #74 |
+| 7 | open: request id is the hand-written middleware | #75 |
+| 8, and user-application's codes | open: user-application keeps its own `AppError` in `apps/user-application/src/core/errors.ts` | #76 |
+| 3 (`ApiError`) | open | #77 |
+| 3 (`InvariantError` at the wiring sites) | the class exists; the per-site wiring classes remain | #78 |
+| 9 | built before this record | `biome.json` plugins |
+
+## Context
+
+data-service's `onErrorHandler` already had a generic 500, a redacted log record and `requestId`, and it kept the fields and headers of `HTTPException`s. But each handler file mapped a failed `Result` itself (`resultToResponse`), a second renderer whose bodies lacked `requestId`. `AppError` was only an interface. The codes differed from the contract: `INTERNAL_ERROR`, `BAD_REQUEST` for 400, `REQUEST_ERROR` for other 4xx.
+
+## This template's adaptation
+
+- **The errors module is `@repo/data-ops/errors`** (`packages/data-ops/src/errors.ts`), shared by data-service and user-application. The browser imports it too (`lib/api-client.ts` reads `ErrorResponseSchema`), so it imports nothing but `zod`; `errors.test.ts` reads its import lines to hold that.
+- It holds `ErrorCode` (the eight core codes plus the domain code `NOT_APPROVED`), `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `isUniqueViolation`, `ErrorResponseSchema` / `ErrorResponse`, and `logUnhandledError` with its redaction.
+- **data-service** renders in `onErrorHandler` only: an `AppError` as `{ error, code, field?, requestId }` under its status; an `HTTPException` with `codeForStatus` unless its prepared body has a `code`, keeping that body's fields and headers; anything else, `InvariantError` included, as the generic 500. Every 5xx it answers, an `AppError` with a 5xx status included, is logged through `logUnhandledError`.
+- `ApiError` and `toApiError` will live in user-application's `core/errors.ts` (#77). `zValidator` stays, with a hook that throws (#74).
+
+## Decisions
+
+- `ErrorResponseSchema` and `ErrorResponse` have one home, `@repo/data-ops/errors`. `@repo/data-ops/client` and `@repo/data-ops/client/schema` stop exporting them rather than re-exporting (`.claude/rules/deep-modules.md`: narrow interfaces).
+- `codeForStatus` is exported so that user-application (#76) can give a code to errors that arrive with only a status. The table exists once. A status outside 400–499 maps to `INTERNAL`: only a client error has a client-error code.
+- The log record is one `JSON.stringify`'d string (contract point 6), replacing the object argument data-service logged before.
+- `logUnhandledError` takes `error: unknown`, because a server function can throw anything. A non-`Error` is logged as `{ name: "NonError", message: String(value) }`; a value `String()` cannot convert (`Object.create(null)`) is logged by its object tag, so the logger never throws.
+- The `error` text of a status-only `HTTPException` stays what it was ("Bad Request", "Not Found", "Error" for other 4xx); only its `code` follows the table.
+- `ErrorResponseSchema.code` is a `string`, not `ErrorCode`: a prepared `HTTPException` body may carry its own code, and the schema reads every body data-service writes.
+- Commits are plain `feat` / `refactor`, with no `BREAKING CHANGE:` footer; their bodies list the code renames (`INTERNAL_ERROR` → `INTERNAL`, 400 `BAD_REQUEST` → `VALIDATION`, `REQUEST_ERROR` → `BAD_REQUEST`) and the now-required `code` and `requestId`. This follows tstack-on-cf, which shipped its version as a minor release (owner, 2026-12-16).
+
+## Alternatives considered
+
+- Keep `ErrorResponseSchema` in `@repo/data-ops/client` and re-export it from `errors`: two import paths for one schema, and the error body is not a client-domain type.
+- Keep the log record as an object argument: Workers observability indexes it, but the contract fixes one JSON string so all four templates log alike.
+- Log no `AppError` at all: an `AppError` with a 5xx status is still a server error someone should see, and the existing handler already logged every 5xx.
+
+## Trade-offs accepted
+
+- Callers that read `INTERNAL_ERROR`, `REQUEST_ERROR` or a 400 `BAD_REQUEST` must switch codes. Inside this repository nothing branched on them.
+- A body without `code` or `requestId` (a gateway's error page, a test fixture of the old shape) no longer parses as `ErrorResponse`; the frontend falls back to its generic message, as it does for any unparseable body.
