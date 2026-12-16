@@ -7,7 +7,7 @@ paths:
 
 ## Connection
 
-- `src/database/setup.ts`: `initDatabase({ host, username, password })` builds the connection string and caches one `drizzle-orm/neon-http` client per isolate; `getDb()` returns it and throws if init never ran
+- `src/database/setup.ts`: `initDatabase({ host, username, password })` builds the connection string and caches one `drizzle-orm/neon-http` client per isolate; `getDb()` returns it and throws `DatabaseNotInitializedError` if init never ran
 - Call `initDatabase()` once in each Worker entry (the data-service constructor, user-application `server.ts`) and `getDb()` everywhere else. Queries never take `db` as a parameter
 - The Neon HTTP driver needs no pool and no Hyperdrive. Moving to another Postgres provider: see the data-ops `AGENTS.md`
 

@@ -39,3 +39,17 @@ describe("setAuth", () => {
 		expect(second).toBe(first);
 	});
 });
+
+describe("getAuth", () => {
+	beforeEach(() => {
+		vi.resetModules();
+	});
+
+	it("throws an AuthNotInitializedError before setAuth() runs", async () => {
+		const { getAuth } = await import("./server");
+
+		expect(() => getAuth()).toThrow(
+			expect.objectContaining({ name: "AuthNotInitializedError", message: "Auth not initialized" }),
+		);
+	});
+});
