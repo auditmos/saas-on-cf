@@ -15,8 +15,15 @@ export function FormErrorAlert({ alert, title }: { alert: FormAlert | null; titl
 	);
 }
 
-/** The message `placeError` put under one input, or nothing. */
+/**
+ * The message `placeError` put under one input, or nothing. `role="alert"`
+ * makes a screen reader announce it, as it did the whole-form alert.
+ */
 export function FieldError({ message }: { message: string | undefined }) {
 	if (!message) return null;
-	return <p className="text-destructive text-sm">{message}</p>;
+	return (
+		<p role="alert" className="text-destructive text-sm">
+			{message}
+		</p>
+	);
 }
