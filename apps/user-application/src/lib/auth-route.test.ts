@@ -41,23 +41,22 @@ describe("/api/auth/$ catch-all route", () => {
 		{ method: "PUT", path: "/api/auth/user/update", status: 200 },
 		{ method: "DELETE", path: "/api/auth/sessions/abc123", status: 204 },
 		{ method: "OPTIONS", path: "/api/auth/sign-in/email", status: 204 },
-	])("forwards $method $path to Better Auth's handler (preserves the original Request)", async ({
-		method,
-		path,
-		status,
-	}) => {
-		const expected = new Response(null, { status });
-		mockBetterAuthHandler.mockResolvedValueOnce(expected);
+	])(
+		"forwards $method $path to Better Auth's handler (preserves the original Request)",
+		async ({ method, path, status }) => {
+			const expected = new Response(null, { status });
+			mockBetterAuthHandler.mockResolvedValueOnce(expected);
 
-		const route = await loadRoute();
-		const handler = getHandler(route, method);
-		const request = new Request(`http://localhost${path}`, { method });
+			const route = await loadRoute();
+			const handler = getHandler(route, method);
+			const request = new Request(`http://localhost${path}`, { method });
 
-		const response = await handler({ request });
+			const response = await handler({ request });
 
-		expect(mockBetterAuthHandler).toHaveBeenCalledTimes(1);
-		// Same Request reference — Better Auth reads the body stream; re-wrapping would break it.
-		expect(mockBetterAuthHandler.mock.calls[0]?.[0]).toBe(request);
-		expect(response).toBe(expected);
-	});
+			expect(mockBetterAuthHandler).toHaveBeenCalledTimes(1);
+			// Same Request reference — Better Auth reads the body stream; re-wrapping would break it.
+			expect(mockBetterAuthHandler.mock.calls[0]?.[0]).toBe(request);
+			expect(response).toBe(expected);
+		},
+	);
 });

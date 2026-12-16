@@ -109,20 +109,21 @@ describe("no client-facing route is anonymously reachable", () => {
 		]);
 	});
 
-	it.each(
-		declaredRoutes.map((r) => [r.method, r.path] as const),
-	)("returns 401 for anonymous %s %s", async (method, path) => {
-		const hasBody = method === "POST" || method === "PUT";
-		const res = await clients.fetch(
-			new Request(`http://localhost${path.replace(":id", "abc")}`, {
-				method,
-				headers: { "Content-Type": "application/json", "cf-connecting-ip": randIp() },
-				...(hasBody ? { body: jsonBody } : {}),
-			}),
-			env,
-		);
-		expect(res.status).toBe(401);
-	});
+	it.each(declaredRoutes.map((r) => [r.method, r.path] as const))(
+		"returns 401 for anonymous %s %s",
+		async (method, path) => {
+			const hasBody = method === "POST" || method === "PUT";
+			const res = await clients.fetch(
+				new Request(`http://localhost${path.replace(":id", "abc")}`, {
+					method,
+					headers: { "Content-Type": "application/json", "cf-connecting-ip": randIp() },
+					...(hasBody ? { body: jsonBody } : {}),
+				}),
+				env,
+			);
+			expect(res.status).toBe(401);
+		},
+	);
 });
 
 // Rate limiting moved to the app boundary when the policy module took ownership

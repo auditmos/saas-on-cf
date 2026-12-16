@@ -159,40 +159,36 @@ beforeEach(() => {
 });
 
 describe("server-function boundary — anonymous callers", () => {
-	it.each(
-		DIRECT_CASES,
-	)("$name ($kind, direct DB) rejects a request with no session and never touches the database", async ({
-		name,
-		data,
-	}) => {
-		const outcome = await invoke(await loadDirect(name), data);
+	it.each(DIRECT_CASES)(
+		"$name ($kind, direct DB) rejects a request with no session and never touches the database",
+		async ({ name, data }) => {
+			const outcome = await invoke(await loadDirect(name), data);
 
-		expect(errorOf(outcome).code, `${name} allowed an anonymous caller`).toBe("UNAUTHENTICATED");
-		for (const [query, spy] of Object.entries(dbSpies)) {
+			expect(errorOf(outcome).code, `${name} allowed an anonymous caller`).toBe("UNAUTHENTICATED");
+			for (const [query, spy] of Object.entries(dbSpies)) {
+				expect(
+					spy,
+					`${name}: anonymous request reached the database via ${query}()`,
+				).not.toHaveBeenCalled();
+			}
+		},
+	);
+
+	it.each(BINDING_CASES)(
+		"$name ($kind, service binding) rejects a request with no session before the privileged token is attached",
+		async ({ name, data }) => {
+			const upstream = vi.fn();
+			env.DATA_SERVICE = { fetch: upstream };
+
+			const outcome = await invoke(await loadBinding(name), data);
+
+			expect(errorOf(outcome).code, `${name} allowed an anonymous caller`).toBe("UNAUTHENTICATED");
 			expect(
-				spy,
-				`${name}: anonymous request reached the database via ${query}()`,
+				upstream,
+				`${name}: the upstream service received a request, so the privileged bearer token was attached to an unauthenticated call`,
 			).not.toHaveBeenCalled();
-		}
-	});
-
-	it.each(
-		BINDING_CASES,
-	)("$name ($kind, service binding) rejects a request with no session before the privileged token is attached", async ({
-		name,
-		data,
-	}) => {
-		const upstream = vi.fn();
-		env.DATA_SERVICE = { fetch: upstream };
-
-		const outcome = await invoke(await loadBinding(name), data);
-
-		expect(errorOf(outcome).code, `${name} allowed an anonymous caller`).toBe("UNAUTHENTICATED");
-		expect(
-			upstream,
-			`${name}: the upstream service received a request, so the privileged bearer token was attached to an unauthenticated call`,
-		).not.toHaveBeenCalled();
-	});
+		},
+	);
 });
 
 describe("server-function boundary — positive control", () => {
@@ -243,18 +239,16 @@ describe("server-function boundary — an upstream error keeps data-service's me
 				requestId: "req-1",
 			},
 		},
-	])("$name re-raises a $status with the message and code data-service sent", async ({
-		name,
-		data,
-		status,
-		body,
-	}) => {
-		env.DATA_SERVICE = { fetch: async () => Response.json(body, { status }) };
+	])(
+		"$name re-raises a $status with the message and code data-service sent",
+		async ({ name, data, status, body }) => {
+			env.DATA_SERVICE = { fetch: async () => Response.json(body, { status }) };
 
-		const outcome = await invoke(await loadBinding(name), data);
+			const outcome = await invoke(await loadBinding(name), data);
 
-		expect(outcome.error).toMatchObject({ message: body.error, code: body.code, status });
-	});
+			expect(outcome.error).toMatchObject({ message: body.error, code: body.code, status });
+		},
+	);
 
 	it("falls back to the function's own message when the body is not an error envelope", async () => {
 		env.DATA_SERVICE = {
@@ -280,37 +274,33 @@ describe("server-function boundary — an account awaiting approval", () => {
 		mockGetSession.mockResolvedValue(UNAPPROVED_SESSION);
 	});
 
-	it.each(
-		DIRECT_CASES,
-	)("$name (direct DB) rejects an unapproved account and never touches the database", async ({
-		name,
-		data,
-	}) => {
-		const outcome = await invoke(await loadDirect(name), data);
+	it.each(DIRECT_CASES)(
+		"$name (direct DB) rejects an unapproved account and never touches the database",
+		async ({ name, data }) => {
+			const outcome = await invoke(await loadDirect(name), data);
 
-		expect(errorOf(outcome).code).toBe("NOT_APPROVED");
-		for (const [query, spy] of Object.entries(dbSpies)) {
-			expect(
-				spy,
-				`${name}: unapproved request reached the database via ${query}()`,
-			).not.toHaveBeenCalled();
-		}
-	});
+			expect(errorOf(outcome).code).toBe("NOT_APPROVED");
+			for (const [query, spy] of Object.entries(dbSpies)) {
+				expect(
+					spy,
+					`${name}: unapproved request reached the database via ${query}()`,
+				).not.toHaveBeenCalled();
+			}
+		},
+	);
 
-	it.each(
-		BINDING_CASES,
-	)("$name (service binding) rejects an unapproved account before the privileged token is attached", async ({
-		name,
-		data,
-	}) => {
-		const upstream = vi.fn();
-		env.DATA_SERVICE = { fetch: upstream };
+	it.each(BINDING_CASES)(
+		"$name (service binding) rejects an unapproved account before the privileged token is attached",
+		async ({ name, data }) => {
+			const upstream = vi.fn();
+			env.DATA_SERVICE = { fetch: upstream };
 
-		const outcome = await invoke(await loadBinding(name), data);
+			const outcome = await invoke(await loadBinding(name), data);
 
-		expect(errorOf(outcome).code).toBe("NOT_APPROVED");
-		expect(upstream).not.toHaveBeenCalled();
-	});
+			expect(errorOf(outcome).code).toBe("NOT_APPROVED");
+			expect(upstream).not.toHaveBeenCalled();
+		},
+	);
 
 	it("is distinguishable from the unauthenticated case in both code and HTTP status", async () => {
 		const { setResponseStatus } = await import("@tanstack/react-start/server");

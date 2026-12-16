@@ -3,7 +3,7 @@ packages:
   - "apps/*"
 
 allowBuilds:
-  '@tailwindcss/oxide': true
+  "@tailwindcss/oxide": true
   better-sqlite3: true
   esbuild: true
   sharp: true
