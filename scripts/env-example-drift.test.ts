@@ -1,15 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+// The Pick<> in worker-configuration.d.ts is the canonical list of
+// placeholders an example env file must mirror.
+import { declaredEnvVars as extractRequiredEnvVars } from "./worker-env";
 
 const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
-
-// Wrangler-generated worker-configuration.d.ts contains a NodeJS.ProcessEnv
-// declaration that Picks only the env-var (string-typed) members of Cloudflare.Env,
-// excluding bindings like RateLimit, Fetcher, etc. That Pick<> is the canonical
-// list of placeholders an example env file must mirror.
-const PROCESS_ENV_PICK_RE =
-	/interface\s+ProcessEnv\s+extends\s+StringifyValues<Pick<Cloudflare\.Env,\s*([^>]+)>>/;
 
 function stripJsoncComments(text: string): string {
 	return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
@@ -31,19 +27,6 @@ function extractWranglerVars(wranglerFile: string): Set<string> {
 		for (const k of Object.keys(block?.vars ?? {})) keys.add(k);
 	}
 	return keys;
-}
-
-function extractRequiredEnvVars(typesFile: string): Set<string> {
-	const content = readFileSync(typesFile, "utf8");
-	const match = content.match(PROCESS_ENV_PICK_RE);
-	if (!match?.[1]) {
-		throw new Error(`No NodeJS.ProcessEnv Pick<Cloudflare.Env, ...> in ${typesFile}`);
-	}
-	const keys = match[1]
-		.split("|")
-		.map((raw) => raw.trim().replace(/^"|"$/g, ""))
-		.filter((k) => k.length > 0);
-	return new Set(keys);
 }
 
 function extractExampleKeys(exampleFile: string): Set<string> {
