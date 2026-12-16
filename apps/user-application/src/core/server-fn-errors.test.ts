@@ -1,6 +1,8 @@
 import { AppError } from "@repo/data-ops/errors";
+import { isNotFound, isRedirect, notFound, redirect } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetTestEnv } from "@/test/cloudflare-workers";
+import { env, resetTestEnv } from "@/test/cloudflare-workers";
 import { arrivesAs, arrivesWithoutAdapters, identify, invoke } from "@/test/server-fn-harness";
 
 vi.mock("@tanstack/react-start", async (importOriginal) => {
@@ -172,6 +174,7 @@ const CONFLICT: Arrival = {
 	message: "Email already exists",
 };
 const NOT_FOUND: Arrival = { code: "NOT_FOUND", status: 404, message: "Client not found" };
+const INTERNAL: Arrival = { code: "INTERNAL", status: 500, message: "Internal server error" };
 
 const ROWS: Row[] = [
 	{
@@ -230,6 +233,43 @@ const ROWS: Row[] = [
 		},
 		arrives: NOT_FOUND,
 		logged: 0,
+	},
+	{
+		fn: "createClientDirect",
+		situation: "a 31-character name",
+		data: { name: "a".repeat(31), surname: "Lovelace", email: "ada@example.com" },
+		arrange: () => {},
+		arrives: {
+			code: "VALIDATION",
+			status: 400,
+			field: "name",
+			message: "Name must be at most 30 characters",
+		},
+		logged: 0,
+	},
+	{
+		fn: "updateClientDirect",
+		situation: "{ id, data: { name: <31 characters> } }",
+		data: { id: CLIENT.id, data: { name: "a".repeat(31) } },
+		arrange: () => {},
+		arrives: {
+			code: "VALIDATION",
+			status: 400,
+			field: "data.name",
+			message: "Too big: expected string to have <=30 characters",
+		},
+		logged: 0,
+	},
+	{
+		fn: "createClientDirect",
+		situation: "createClient throws a query error",
+		data: { name: "Ada", surname: "Lovelace", email: "ada@example.com" },
+		arrange: () =>
+			dbSpies.createClient.mockRejectedValue(
+				new Error("Failed query: insert … params: ada@example.com"),
+			),
+		arrives: INTERNAL,
+		logged: 1,
 	},
 ];
 
@@ -306,4 +346,134 @@ describe("server-function errors — the auth middleware's failures", () => {
 			expect(consoleError).not.toHaveBeenCalled();
 		},
 	);
+
+	it.each(PROTECTED)(
+		"$fn, getSession throws → INTERNAL 500, logged once under its name",
+		async ({ module, fn, data }) => {
+			mockGetSession.mockRejectedValue(new Error("getaddrinfo ENOTFOUND db.internal.example"));
+
+			const outcome = await invoke(await serverFn(module, fn), data);
+
+			const payload = await expectArrival(outcome, INTERNAL);
+			expect(payload).not.toContain("ENOTFOUND");
+			expect(loggedRecord()).toMatchObject({
+				message: "unhandled_error",
+				route: `serverFn:${fn}`,
+				error: { message: "getaddrinfo ENOTFOUND db.internal.example" },
+			});
+		},
+	);
+});
+
+/** The one `console.error` call, parsed. */
+function loggedRecord(): Record<string, unknown> {
+	expect(consoleError).toHaveBeenCalledTimes(1);
+	return JSON.parse(String(consoleError.mock.calls[0]?.[0]));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+describe("serverFnErrors — an unexpected error", () => {
+	const QUERY_ERROR = "Failed query: insert … params: ada@example.com";
+	const CREATE = { name: "Ada", surname: "Lovelace", email: "ada@example.com" };
+
+	beforeEach(() => {
+		mockGetSession.mockResolvedValue(APPROVED_SESSION);
+		dbSpies.createClient.mockRejectedValue(new Error(QUERY_ERROR));
+	});
+
+	it("sends neither the SQL nor its parameters to the browser", async () => {
+		const outcome = await invoke(await serverFn("direct", "createClientDirect"), CREATE);
+
+		const payload = await expectArrival(outcome, INTERNAL);
+		expect(payload).not.toContain("Failed query");
+		expect(payload).not.toContain("insert");
+		expect(payload).not.toContain("ada@example.com");
+	});
+
+	it("logs the contract's record once, with the request's cf-ray as requestId", async () => {
+		request.headers = { "cf-ray": "8f1c2d3e4a5b6c7d-WAW" };
+
+		await invoke(await serverFn("direct", "createClientDirect"), CREATE);
+
+		const record = loggedRecord();
+		expect(record).toEqual({
+			message: "unhandled_error",
+			requestId: "8f1c2d3e4a5b6c7d-WAW",
+			method: "POST",
+			route: "serverFn:createClientDirect",
+			error: { name: "Error", message: QUERY_ERROR, stack: expect.any(String) },
+		});
+	});
+
+	it("logs a fresh UUID as requestId when the request has no cf-ray", async () => {
+		await invoke(await serverFn("direct", "createClientDirect"), CREATE);
+
+		expect(loggedRecord().requestId).toMatch(UUID);
+	});
+
+	it("logs serverFn:unknown when the function has no name", async () => {
+		const anonymous = createServerFn().handler(async () => {
+			throw new Error("boom");
+		});
+
+		const outcome = await invoke(anonymous, undefined);
+
+		await expectArrival(outcome, INTERNAL);
+		expect(loggedRecord().route).toBe("serverFn:unknown");
+	});
+
+	it("redacts the Worker's secrets from the log", async () => {
+		env.DATABASE_PASSWORD = "npg_s3cretPassw0rd";
+		dbSpies.createClient.mockRejectedValue(new Error("password npg_s3cretPassw0rd rejected"));
+
+		await invoke(await serverFn("direct", "createClientDirect"), CREATE);
+
+		expect(loggedRecord().error).toMatchObject({ message: "password [redacted] rejected" });
+	});
+});
+
+describe("serverFnErrors — what it lets through", () => {
+	beforeEach(() => {
+		mockGetSession.mockResolvedValue(APPROVED_SESSION);
+	});
+
+	it("gives back a handler's redirect() unchanged, and logs nothing", async () => {
+		const thrown = redirect({ to: "/signin" });
+		const fn = createServerFn().handler(async () => {
+			throw thrown;
+		});
+
+		const outcome = await invoke(fn, undefined);
+
+		expect(outcome.error).toBe(thrown);
+		expect(isRedirect(outcome.error)).toBe(true);
+		expect(outcome.error).not.toBeInstanceOf(AppError);
+		expect(consoleError).not.toHaveBeenCalled();
+	});
+
+	it("gives back a handler's notFound() unchanged, and logs nothing", async () => {
+		const thrown = notFound();
+		const fn = createServerFn().handler(async () => {
+			throw thrown;
+		});
+
+		const outcome = await invoke(fn, undefined);
+
+		expect(outcome.error).toBe(thrown);
+		expect(isNotFound(outcome.error)).toBe(true);
+		expect(consoleError).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ fn: "createClientDirect", data: { name: "a".repeat(31), surname: "B", email: "a@x.io" } },
+		{ fn: "updateClientDirect", data: { id: CLIENT.id, data: { name: "a".repeat(31) } } },
+	])("$fn rejects invalid input before the database", async ({ fn, data }) => {
+		const outcome = await invoke(await serverFn("direct", fn), data);
+
+		expect(outcome.error).toMatchObject({ code: "VALIDATION" });
+		for (const [query, spy] of Object.entries(dbSpies)) {
+			expect(spy, `invalid input reached ${query}()`).not.toHaveBeenCalled();
+		}
+	});
 });
