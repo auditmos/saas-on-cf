@@ -1,5 +1,5 @@
+import { AppError, codeForStatus } from "@repo/data-ops/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppError } from "@/core/errors";
 import {
 	createClientApi,
 	deleteClientApi,
@@ -204,7 +204,7 @@ describe("api-client shows the message data-service sent", () => {
 		mockFetch(() => new Response("<html>Bad gateway</html>", { status: 502 }));
 		await expect(createClientApi(input)).rejects.toMatchObject({
 			message: "Request failed",
-			code: "API_ERROR",
+			code: codeForStatus(502),
 			status: 502,
 		});
 	});

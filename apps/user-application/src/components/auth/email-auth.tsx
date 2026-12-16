@@ -1,3 +1,4 @@
+import { AppError, codeForStatus } from "@repo/data-ops/errors";
 import { useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -6,7 +7,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { AppError } from "@/core/errors";
 import { authClient } from "@/lib/auth-client";
 
 interface EmailAuthProps {
@@ -15,6 +15,12 @@ interface EmailAuthProps {
 
 interface AuthError {
 	message: string;
+}
+
+/** Better Auth's message; the code is the contract's for its status, not Better Auth's own. */
+function authError(error: { message?: string; status?: number }, fallback: string): AppError {
+	const status = error.status ?? 400;
+	return new AppError(error.message ?? fallback, codeForStatus(status), status);
 }
 
 export function EmailAuth({ mode }: EmailAuthProps) {
@@ -30,11 +36,7 @@ export function EmailAuth({ mode }: EmailAuthProps) {
 					password: data.password,
 				});
 				if (result.error) {
-					throw new AppError(
-						result.error.message ?? "Sign up failed",
-						result.error.code ?? "AUTH_ERROR",
-						result.error.status,
-					);
+					throw authError(result.error, "Sign up failed");
 				}
 				return { mode: "signup" as const };
 			}
@@ -43,11 +45,7 @@ export function EmailAuth({ mode }: EmailAuthProps) {
 				password: data.password,
 			});
 			if (result.error) {
-				throw new AppError(
-					result.error.message ?? "Sign in failed",
-					result.error.code ?? "AUTH_ERROR",
-					result.error.status,
-				);
+				throw authError(result.error, "Sign in failed");
 			}
 			return { mode: "signin" as const };
 		},

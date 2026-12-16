@@ -1,17 +1,5 @@
-import { AppError as ContractAppError, type ErrorCode } from "@repo/data-ops/errors";
+import { AppError, type ErrorCode } from "@repo/data-ops/errors";
 import { createSerializationAdapter } from "@tanstack/react-router";
-
-export class AppError extends Error {
-	constructor(
-		message: string,
-		public code: string,
-		public status?: number,
-		public field?: string,
-	) {
-		super(message);
-		this.name = "AppError";
-	}
-}
 
 interface SerializedAppError {
 	message: string;
@@ -27,9 +15,9 @@ interface SerializedAppError {
  */
 export const appErrorAdapter = createSerializationAdapter({
 	key: "AppError",
-	test: (value: unknown): value is ContractAppError => value instanceof ContractAppError,
-	toSerializable: ({ message, code, status, field }: ContractAppError): SerializedAppError =>
+	test: (value: unknown): value is AppError => value instanceof AppError,
+	toSerializable: ({ message, code, status, field }: AppError): SerializedAppError =>
 		field === undefined ? { message, code, status } : { message, code, status, field },
 	fromSerializable: ({ message, code, status, field }: SerializedAppError) =>
-		new ContractAppError(message, code, status, field),
+		new AppError(message, code, status, field),
 });

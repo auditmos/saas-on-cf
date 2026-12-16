@@ -16,8 +16,7 @@ import type {
 	ClientUpdateInput,
 	PaginationRequest,
 } from "@repo/data-ops/client/schema";
-import { ErrorResponseSchema } from "@repo/data-ops/errors";
-import { AppError } from "@/core/errors";
+import { AppError, codeForStatus, ErrorResponseSchema } from "@repo/data-ops/errors";
 
 const API_URL = import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788";
 
@@ -31,7 +30,7 @@ const handleResponse = async <T>(response: Response): Promise<T> => {
 		const errorData = parsed.success ? parsed.data : undefined;
 		throw new AppError(
 			errorData?.error || "Request failed",
-			errorData?.code || "API_ERROR",
+			codeForStatus(response.status),
 			response.status,
 		);
 	}
@@ -103,7 +102,7 @@ export async function deleteClientApi(id: string): Promise<void> {
 		const errorData = parsed.success ? parsed.data : undefined;
 		throw new AppError(
 			errorData?.error || "Failed to delete client",
-			errorData?.code || "API_ERROR",
+			codeForStatus(response.status),
 			response.status,
 		);
 	}

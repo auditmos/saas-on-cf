@@ -9,10 +9,9 @@ import {
 	ClientUpdateRequestSchema,
 	PaginationRequestSchema,
 } from "@repo/data-ops/client";
-import { ErrorResponseSchema } from "@repo/data-ops/errors";
+import { AppError, codeForStatus, ErrorResponseSchema } from "@repo/data-ops/errors";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { AppError } from "@/core/errors";
 
 const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
 	return env.DATA_SERVICE.fetch(
@@ -30,7 +29,11 @@ const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
 async function throwOnError(response: Response, fallbackMessage: string): Promise<never> {
 	const parsed = ErrorResponseSchema.safeParse(await response.json().catch(() => null));
 	const body = parsed.success ? parsed.data : undefined;
-	throw new AppError(body?.error || fallbackMessage, body?.code || "API_ERROR", response.status);
+	throw new AppError(
+		body?.error || fallbackMessage,
+		codeForStatus(response.status),
+		response.status,
+	);
 }
 
 // GET Client

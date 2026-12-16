@@ -1,10 +1,10 @@
+import { AppError } from "@repo/data-ops/errors";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AppError } from "@/core/errors";
 import { clientApiQueries } from "@/lib/query-keys";
 
 const paginationSchema = z.object({

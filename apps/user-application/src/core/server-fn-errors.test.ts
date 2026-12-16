@@ -1,7 +1,7 @@
 import { AppError } from "@repo/data-ops/errors";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetTestEnv } from "@/test/cloudflare-workers";
-import { arrivesAs, arrivesWithoutAdapters } from "@/test/server-fn-harness";
+import { arrivesAs, arrivesWithoutAdapters, identify, invoke } from "@/test/server-fn-harness";
 
 vi.mock("@tanstack/react-start", async (importOriginal) => {
 	const { compileLikeStart } = await import("@/test/server-fn-harness");
@@ -14,11 +14,111 @@ vi.mock("@repo/data-ops/auth/server", () => ({
 	getAuth: () => ({ api: { getSession: mockGetSession } }),
 }));
 
+/** Headers of the request every server function runs under; reset before each test. */
+const request = vi.hoisted(() => ({ headers: {} as Record<string, string> }));
+
+vi.mock("@tanstack/react-start/server", async (importOriginal) => {
+	const actual = await importOriginal<Record<string, unknown>>();
+	return {
+		...actual,
+		getRequest: () =>
+			new Request("https://app.example.com/_serverFn/test", {
+				method: "POST",
+				headers: request.headers,
+			}),
+		setResponseStatus: vi.fn(),
+	};
+});
+
+const dbSpies = vi.hoisted(() => ({
+	getClient: vi.fn(),
+	getClients: vi.fn(),
+	createClient: vi.fn(),
+	updateClient: vi.fn(),
+	deleteClient: vi.fn(),
+}));
+
+// Only the queries: the schemas the validators parse with stay real.
+vi.mock("@repo/data-ops/client", async (importOriginal) => {
+	const actual = await importOriginal<Record<string, unknown>>();
+	return { ...actual, ...dbSpies };
+});
+
+const APPROVED_SESSION = {
+	user: { id: "user_1", email: "approved@example.com", approved: true },
+};
+const UNAPPROVED_SESSION = {
+	user: { id: "user_2", email: "pending@example.com", approved: false },
+};
+
+const CLIENT = {
+	id: "5f0c7c1e-3b7a-4c55-9a8e-2f4b6d1c9e01",
+	name: "Ada",
+	surname: "Lovelace",
+	email: "ada@example.com",
+};
+
+const MODULES = {
+	direct: {
+		filename: "src/core/functions/clients/direct.ts",
+		load: () => import("@/core/functions/clients/direct"),
+	},
+	binding: {
+		filename: "src/core/functions/clients/binding.ts",
+		load: () => import("@/core/functions/clients/binding"),
+	},
+} as const;
+
+/** The exported server function `name`, with the identity the compiler gives it. */
+async function serverFn(module: keyof typeof MODULES, name: string): Promise<unknown> {
+	const { filename, load } = MODULES[module];
+	const fn = ((await load()) as Record<string, unknown>)[name];
+	return identify(fn, { name, filename });
+}
+
+/** A Drizzle error for a taken email: Postgres `23505` in `cause`, the SQL in `message`. */
+function uniqueViolation(): Error {
+	return new Error('Failed query: insert into "clients" … params: ada@example.com', {
+		cause: Object.assign(new Error("duplicate key value violates unique constraint"), {
+			code: "23505",
+		}),
+	});
+}
+
+let consoleError: ReturnType<typeof vi.spyOn>;
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	resetTestEnv();
+	request.headers = {};
 	mockGetSession.mockResolvedValue(null);
+	consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 });
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
+
+interface Arrival {
+	code: string;
+	status: number;
+	field?: string;
+	message: string;
+}
+
+/** The outcome's error as the browser gets it is an `AppError` with exactly these fields. */
+async function expectArrival(outcome: { error?: unknown }, expected: Arrival): Promise<string> {
+	const { payload, error } = await arrivesAs(outcome.error);
+	expect(error).toBeInstanceOf(AppError);
+	expect(error).toMatchObject({
+		code: expected.code,
+		status: expected.status,
+		message: expected.message,
+	});
+	if (expected.field === undefined) expect(Object.hasOwn(error as object, "field")).toBe(false);
+	else expect((error as AppError).field).toBe(expected.field);
+	return payload;
+}
 
 describe("appErrorAdapter — an AppError crosses the server-function boundary whole", () => {
 	it("takes precedence over router-core's ShallowErrorPlugin", async () => {
@@ -52,4 +152,158 @@ describe("appErrorAdapter — an AppError crosses the server-function boundary w
 		expect(arrived).toBeInstanceOf(Error);
 		expect(arrived).not.toHaveProperty("code");
 	});
+});
+
+// --- the acceptance table: an approved caller -------------------------------
+
+interface Row {
+	fn: string;
+	situation: string;
+	data: unknown;
+	arrange: () => void;
+	arrives: Arrival;
+	logged: 0 | 1;
+}
+
+const CONFLICT: Arrival = {
+	code: "CONFLICT",
+	status: 409,
+	field: "email",
+	message: "Email already exists",
+};
+const NOT_FOUND: Arrival = { code: "NOT_FOUND", status: 404, message: "Client not found" };
+
+const ROWS: Row[] = [
+	{
+		fn: "createClientDirect",
+		situation: "taken email",
+		data: { name: "Ada", surname: "Lovelace", email: "ada@example.com" },
+		arrange: () => dbSpies.createClient.mockRejectedValue(uniqueViolation()),
+		arrives: CONFLICT,
+		logged: 0,
+	},
+	{
+		fn: "updateClientDirect",
+		situation: "taken email",
+		data: { id: CLIENT.id, data: { email: "ada@example.com" } },
+		arrange: () => {
+			dbSpies.getClient.mockResolvedValue(CLIENT);
+			dbSpies.updateClient.mockRejectedValue(uniqueViolation());
+		},
+		arrives: CONFLICT,
+		logged: 0,
+	},
+	{
+		fn: "updateClientDirect",
+		situation: "unknown id",
+		data: { id: CLIENT.id, data: { name: "Grace" } },
+		arrange: () => dbSpies.getClient.mockResolvedValue(null),
+		arrives: NOT_FOUND,
+		logged: 0,
+	},
+	{
+		fn: "updateClientDirect",
+		situation: "getClient finds the row, updateClient returns nothing",
+		data: { id: CLIENT.id, data: { name: "Grace" } },
+		arrange: () => {
+			dbSpies.getClient.mockResolvedValue(CLIENT);
+			dbSpies.updateClient.mockResolvedValue(null);
+		},
+		arrives: NOT_FOUND,
+		logged: 0,
+	},
+	{
+		fn: "deleteClientDirect",
+		situation: "unknown id",
+		data: { id: CLIENT.id },
+		arrange: () => dbSpies.getClient.mockResolvedValue(null),
+		arrives: NOT_FOUND,
+		logged: 0,
+	},
+	{
+		fn: "deleteClientDirect",
+		situation: "getClient finds the row, deleteClient returns false",
+		data: { id: CLIENT.id },
+		arrange: () => {
+			dbSpies.getClient.mockResolvedValue(CLIENT);
+			dbSpies.deleteClient.mockResolvedValue(false);
+		},
+		arrives: NOT_FOUND,
+		logged: 0,
+	},
+];
+
+describe("server-function errors — what the browser receives", () => {
+	beforeEach(() => {
+		mockGetSession.mockResolvedValue(APPROVED_SESSION);
+	});
+
+	it.each(ROWS)(
+		"$fn, $situation → $arrives.code $arrives.status (logged: $logged)",
+		async ({ fn, data, arrange, arrives, logged }) => {
+			arrange();
+
+			const outcome = await invoke(await serverFn("direct", fn), data);
+
+			await expectArrival(outcome, arrives);
+			expect(consoleError).toHaveBeenCalledTimes(logged);
+		},
+	);
+});
+
+// --- the acceptance table: any protected function ----------------------------
+
+const PROTECTED: Array<{ module: keyof typeof MODULES; fn: string; data: unknown }> = [
+	{ module: "direct", fn: "getClientDirect", data: { id: CLIENT.id } },
+	{ module: "direct", fn: "getClientsDirect", data: { limit: 20, offset: 0 } },
+	{
+		module: "direct",
+		fn: "createClientDirect",
+		data: { name: "A", surname: "B", email: "a@x.io" },
+	},
+	{ module: "direct", fn: "updateClientDirect", data: { id: CLIENT.id, data: { name: "B" } } },
+	{ module: "direct", fn: "deleteClientDirect", data: { id: CLIENT.id } },
+	{ module: "binding", fn: "getClientBinding", data: { id: CLIENT.id } },
+	{ module: "binding", fn: "getClientsBinding", data: { limit: 20, offset: 0 } },
+	{
+		module: "binding",
+		fn: "createClientBinding",
+		data: { name: "A", surname: "B", email: "a@x.io" },
+	},
+	{ module: "binding", fn: "updateClientBinding", data: { id: CLIENT.id, data: { name: "B" } } },
+	{ module: "binding", fn: "deleteClientBinding", data: { id: CLIENT.id } },
+];
+
+describe("server-function errors — the auth middleware's failures", () => {
+	it.each(PROTECTED)(
+		"$fn, signed out → UNAUTHORIZED 401, not logged",
+		async ({ module, fn, data }) => {
+			mockGetSession.mockResolvedValue(null);
+
+			const outcome = await invoke(await serverFn(module, fn), data);
+
+			await expectArrival(outcome, {
+				code: "UNAUTHORIZED",
+				status: 401,
+				message: "Authentication required",
+			});
+			expect(consoleError).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each(PROTECTED)(
+		"$fn, awaiting approval → NOT_APPROVED 403, not logged",
+		async ({ module, fn, data }) => {
+			mockGetSession.mockResolvedValue(UNAPPROVED_SESSION);
+
+			const outcome = await invoke(await serverFn(module, fn), data);
+
+			await expectArrival(outcome, {
+				code: "NOT_APPROVED",
+				status: 403,
+				message: "Account pending approval",
+			});
+			expect(consoleError).not.toHaveBeenCalled();
+		},
+	);
 });

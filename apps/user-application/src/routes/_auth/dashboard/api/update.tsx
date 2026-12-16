@@ -1,4 +1,5 @@
 import type { Client } from "@repo/data-ops/client";
+import { AppError } from "@repo/data-ops/errors";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -7,7 +8,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { AppError } from "@/core/errors";
 import { fetchClient, updateClientApi } from "@/lib/api-client";
 import { clientKeys } from "@/lib/query-keys";
 

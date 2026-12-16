@@ -98,7 +98,7 @@ describe("default-closed on newly written code", () => {
 
 		const outcome = await invoke(newlyAddedFn);
 
-		expect((outcome.error as { code?: string } | undefined)?.code).toBe("UNAUTHENTICATED");
+		expect((outcome.error as { code?: string } | undefined)?.code).toBe("UNAUTHORIZED");
 		expect(handlerRan).not.toHaveBeenCalled();
 		expect(outcome.result).toBeUndefined();
 	});
@@ -112,7 +112,7 @@ describe("default-closed on newly written code", () => {
 
 		const outcome = await invoke(unidentifiedFn);
 
-		expect((outcome.error as { code?: string } | undefined)?.code).toBe("UNAUTHENTICATED");
+		expect((outcome.error as { code?: string } | undefined)?.code).toBe("UNAUTHORIZED");
 		expect(handlerRan).not.toHaveBeenCalled();
 	});
 });
@@ -143,7 +143,7 @@ describe("the public marker is the only opt-out", () => {
 
 		const outcome = await invoke(impostor);
 
-		expect((outcome.error as { code?: string } | undefined)?.code).toBe("UNAUTHENTICATED");
+		expect((outcome.error as { code?: string } | undefined)?.code).toBe("UNAUTHORIZED");
 	});
 });
 

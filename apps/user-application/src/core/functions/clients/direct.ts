@@ -12,10 +12,23 @@ import {
 	PaginationRequestSchema,
 	updateClient,
 } from "@repo/data-ops/client";
-import { isUniqueViolation } from "@repo/data-ops/errors";
+import { AppError, isUniqueViolation } from "@repo/data-ops/errors";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { AppError } from "@/core/errors";
+
+const clientNotFound = (): AppError => new AppError("Client not found", "NOT_FOUND", 404);
+
+/** `write`'s result; a taken email becomes `CONFLICT`, anything else propagates to `serverFnErrors`. */
+async function rejectTakenEmail<T>(write: Promise<T>): Promise<T> {
+	try {
+		return await write;
+	} catch (error) {
+		if (isUniqueViolation(error)) {
+			throw new AppError("Email already exists", "CONFLICT", 409, "email");
+		}
+		throw error;
+	}
+}
 
 // GET Client
 const GetClientInput = z.object({ id: z.string().min(1) });
@@ -38,15 +51,8 @@ export const getClientsDirect = createServerFn()
 export const createClientDirect = createServerFn({ method: "POST" })
 	.validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
 	.handler(async (ctx): Promise<Client> => {
-		try {
-			const client = await createClient(ctx.data);
-			return ClientSchema.parse(client);
-		} catch (error) {
-			if (isUniqueViolation(error)) {
-				throw new AppError("Email already exists", "EMAIL_EXISTS", 409, "email");
-			}
-			throw new AppError("Failed to create client", "UNKNOWN", 500);
-		}
+		const client = await rejectTakenEmail(createClient(ctx.data));
+		return ClientSchema.parse(client);
 	});
 
 // UPDATE Client
@@ -60,25 +66,13 @@ export const updateClientDirect = createServerFn({ method: "POST" })
 	.handler(async (ctx): Promise<Client> => {
 		const { id, data: updateData } = ctx.data;
 
-		try {
-			const targetClient = await getClient(id);
-			if (!targetClient) {
-				throw new AppError("Client not found", "NOT_FOUND", 404);
-			}
+		if (!(await getClient(id))) throw clientNotFound();
 
-			const updated = await updateClient(id, updateData);
-			if (!updated) {
-				throw new AppError("Failed to update client", "UPDATE_FAILED", 500);
-			}
+		// Nothing back: the row went between the check and the write.
+		const updated = await rejectTakenEmail(updateClient(id, updateData));
+		if (!updated) throw clientNotFound();
 
-			return ClientSchema.parse(updated);
-		} catch (error) {
-			if (error instanceof AppError) throw error;
-			if (isUniqueViolation(error)) {
-				throw new AppError("Email already in use", "EMAIL_EXISTS", 409, "email");
-			}
-			throw new AppError("Failed to update client", "UNKNOWN", 500);
-		}
+		return ClientSchema.parse(updated);
 	});
 
 // DELETE Client
@@ -89,13 +83,8 @@ export const deleteClientDirect = createServerFn({ method: "POST" })
 	.handler(async (ctx): Promise<void> => {
 		const { id } = ctx.data;
 
-		const targetClient = await getClient(id);
-		if (!targetClient) {
-			throw new AppError("Client not found", "NOT_FOUND", 404);
-		}
+		if (!(await getClient(id))) throw clientNotFound();
 
-		const deleted = await deleteClient(id);
-		if (!deleted) {
-			throw new AppError("Failed to delete client", "DELETE_FAILED", 500);
-		}
+		// False: the row went between the check and the delete.
+		if (!(await deleteClient(id))) throw clientNotFound();
 	});

@@ -1,3 +1,4 @@
+import { codeForStatus } from "@repo/data-ops/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env, resetTestEnv } from "@/test/cloudflare-workers";
 import { errorOf, invoke } from "@/test/server-fn-harness";
@@ -87,7 +88,7 @@ describe("server-function boundary — anonymous callers", () => {
 		async ({ name, data }) => {
 			const outcome = await invoke(await loadDirect(name), data);
 
-			expect(errorOf(outcome).code, `${name} allowed an anonymous caller`).toBe("UNAUTHENTICATED");
+			expect(errorOf(outcome).code, `${name} allowed an anonymous caller`).toBe("UNAUTHORIZED");
 			for (const [query, spy] of Object.entries(dbSpies)) {
 				expect(
 					spy,
@@ -105,7 +106,7 @@ describe("server-function boundary — anonymous callers", () => {
 
 			const outcome = await invoke(await loadBinding(name), data);
 
-			expect(errorOf(outcome).code, `${name} allowed an anonymous caller`).toBe("UNAUTHENTICATED");
+			expect(errorOf(outcome).code, `${name} allowed an anonymous caller`).toBe("UNAUTHORIZED");
 			expect(
 				upstream,
 				`${name}: the upstream service received a request, so the privileged bearer token was attached to an unauthenticated call`,
@@ -182,7 +183,7 @@ describe("server-function boundary — an upstream error keeps data-service's me
 
 		expect(outcome.error).toMatchObject({
 			message: "Failed to delete client",
-			code: "API_ERROR",
+			code: codeForStatus(502),
 			status: 502,
 		});
 	});
@@ -237,7 +238,7 @@ describe("server-function boundary — an account awaiting approval", () => {
 		const pending = await invoke(await loadDirect("getClientsDirect"), { limit: 20, offset: 0 });
 		const pendingStatus = statusSpy.mock.calls.at(-1)?.[0];
 
-		expect(errorOf(anonymous).code).toBe("UNAUTHENTICATED");
+		expect(errorOf(anonymous).code).toBe("UNAUTHORIZED");
 		expect(anonymousStatus).toBe(401);
 
 		expect(errorOf(pending).code).toBe("NOT_APPROVED");
@@ -287,6 +288,6 @@ describe("session read — a signed-out request, real Better Auth", () => {
 	it("a protected server function rejects the caller as unauthenticated", async () => {
 		const outcome = await invoke(await loadDirect("getClientDirect"), { id: "client_1" });
 
-		expect(errorOf(outcome).code, errorOf(outcome).message).toBe("UNAUTHENTICATED");
+		expect(errorOf(outcome).code, errorOf(outcome).message).toBe("UNAUTHORIZED");
 	});
 });

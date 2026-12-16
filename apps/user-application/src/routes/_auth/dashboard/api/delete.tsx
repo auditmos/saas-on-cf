@@ -1,3 +1,4 @@
+import { AppError } from "@repo/data-ops/errors";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -12,7 +13,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { AppError } from "@/core/errors";
 import { deleteClientApi, fetchClients } from "@/lib/api-client";
 import { clientKeys } from "@/lib/query-keys";
 

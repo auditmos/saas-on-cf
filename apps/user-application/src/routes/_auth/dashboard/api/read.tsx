@@ -1,3 +1,4 @@
+import { AppError } from "@repo/data-ops/errors";
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -6,7 +7,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { AppError } from "@/core/errors";
 import { clientApiQueries } from "@/lib/query-keys";
 
 const searchSchema = z.object({
