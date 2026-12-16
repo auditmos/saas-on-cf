@@ -60,27 +60,27 @@ interface Section {
 	lines: string[];
 }
 
-function sectionsOf(page: string): Section[] {
-	const sections: Section[] = [];
-	for (const [, raw] of read(`${DASHBOARD}/${page}`).matchAll(KEY_CODE)) {
-		let current: Section | null = null;
-		for (const line of displayed(raw ?? "").split("\n")) {
-			const text = line.trim();
-			if (text === "") {
-				current = null;
-				continue;
-			}
-			if (!current) {
-				const header = FILE_HEADER.exec(text);
-				current = { page, file: header?.[1] ?? `${DASHBOARD}/${page}`, lines: [] };
-				sections.push(current);
-				if (header) continue;
-			}
-			if (!text.startsWith("//")) current.lines.push(asCode(line));
-		}
-	}
-	return sections.filter((section) => section.lines.length > 0);
-}
+/** A snippet's blank-line-separated blocks, each as its non-blank lines, trimmed. */
+const blocksOf = (snippet: string) =>
+	snippet.split(/\n\s*\n/).map((block) =>
+		block
+			.split("\n")
+			.map((line) => line.trim())
+			.filter(Boolean),
+	);
+
+/** A block shows the file its first line names, else the page; comments claim nothing. */
+const sectionOf = (page: string, block: string[]): Section => ({
+	page,
+	file: FILE_HEADER.exec(block[0] ?? "")?.[1] ?? `${DASHBOARD}/${page}`,
+	lines: block.filter((line) => !line.startsWith("//")).map(asCode),
+});
+
+const sectionsOf = (page: string): Section[] =>
+	[...read(`${DASHBOARD}/${page}`).matchAll(KEY_CODE)]
+		.flatMap(([, raw]) => blocksOf(displayed(raw ?? "")))
+		.map((block) => sectionOf(page, block))
+		.filter((section) => section.lines.length > 0);
 
 const sections = PAGES.flatMap(sectionsOf);
 const label = ({ page, file }: Section) =>
