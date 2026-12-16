@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { exampleMiddlewareWithContext } from "@/core/middleware/example-middleware";
+import { parseInput } from "@/core/middleware/server-fn-errors";
 
 // import { env } from "cloudflare:workers";
 
@@ -13,7 +14,7 @@ const ExampleInputSchema = z.object({
 type ExampleInput = z.infer<typeof ExampleInputSchema>;
 
 export const examplefunction = baseFunction
-	.validator((data: ExampleInput) => ExampleInputSchema.parse(data))
+	.validator((data: ExampleInput) => parseInput(ExampleInputSchema, data))
 	.handler(async (_ctx) => {
 		// console.log(`The Cloudflare Worker Environment: ${JSON.stringify(env)}`);
 		return "Function executed successfully";

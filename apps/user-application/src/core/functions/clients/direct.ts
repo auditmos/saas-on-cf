@@ -15,6 +15,7 @@ import {
 import { AppError, isUniqueViolation } from "@repo/data-ops/errors";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { parseInput } from "@/core/middleware/server-fn-errors";
 
 const clientNotFound = (): AppError => new AppError("Client not found", "NOT_FOUND", 404);
 
@@ -34,7 +35,7 @@ async function rejectTakenEmail<T>(write: Promise<T>): Promise<T> {
 const GetClientInput = z.object({ id: z.string().min(1) });
 
 export const getClientDirect = createServerFn()
-	.validator((data: z.infer<typeof GetClientInput>) => GetClientInput.parse(data))
+	.validator((data: z.infer<typeof GetClientInput>) => parseInput(GetClientInput, data))
 	.handler(async (ctx): Promise<Client | null> => {
 		const client = await getClient(ctx.data.id);
 		return client ? ClientSchema.parse(client) : null;
@@ -42,14 +43,16 @@ export const getClientDirect = createServerFn()
 
 // GET Clients (paginated)
 export const getClientsDirect = createServerFn()
-	.validator((data: z.infer<typeof PaginationRequestSchema>) => PaginationRequestSchema.parse(data))
+	.validator((data: z.infer<typeof PaginationRequestSchema>) =>
+		parseInput(PaginationRequestSchema, data),
+	)
 	.handler(async (ctx): Promise<ClientListResponse> => {
 		return getClients(ctx.data);
 	});
 
 // CREATE Client
 export const createClientDirect = createServerFn({ method: "POST" })
-	.validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+	.validator((data: unknown): ClientCreateInput => parseInput(ClientCreateRequestSchema, data))
 	.handler(async (ctx): Promise<Client> => {
 		const client = await rejectTakenEmail(createClient(ctx.data));
 		return ClientSchema.parse(client);
@@ -62,7 +65,7 @@ const UpdateClientInput = z.object({
 });
 
 export const updateClientDirect = createServerFn({ method: "POST" })
-	.validator((data: unknown) => UpdateClientInput.parse(data))
+	.validator((data: unknown) => parseInput(UpdateClientInput, data))
 	.handler(async (ctx): Promise<Client> => {
 		const { id, data: updateData } = ctx.data;
 
@@ -79,7 +82,7 @@ export const updateClientDirect = createServerFn({ method: "POST" })
 const DeleteClientInput = z.object({ id: z.string().min(1) });
 
 export const deleteClientDirect = createServerFn({ method: "POST" })
-	.validator((data: unknown) => DeleteClientInput.parse(data))
+	.validator((data: unknown) => parseInput(DeleteClientInput, data))
 	.handler(async (ctx): Promise<void> => {
 		const { id } = ctx.data;
 

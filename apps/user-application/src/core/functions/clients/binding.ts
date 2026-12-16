@@ -12,6 +12,7 @@ import {
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { toApiError } from "@/core/errors";
+import { parseInput } from "@/core/middleware/server-fn-errors";
 
 const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
 	return env.DATA_SERVICE.fetch(
@@ -30,7 +31,7 @@ const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
 const GetClientInput = z.object({ id: z.string().min(1) });
 
 export const getClientBinding = createServerFn()
-	.validator((data: z.infer<typeof GetClientInput>) => GetClientInput.parse(data))
+	.validator((data: z.infer<typeof GetClientInput>) => parseInput(GetClientInput, data))
 	.handler(async (ctx): Promise<Client | null> => {
 		const response = await makeBindingRequest(`/clients/${ctx.data.id}`);
 		if (response.status === 404) return null;
@@ -40,7 +41,9 @@ export const getClientBinding = createServerFn()
 
 // GET Clients (paginated)
 export const getClientsBinding = createServerFn()
-	.validator((data: z.infer<typeof PaginationRequestSchema>) => PaginationRequestSchema.parse(data))
+	.validator((data: z.infer<typeof PaginationRequestSchema>) =>
+		parseInput(PaginationRequestSchema, data),
+	)
 	.handler(async (ctx): Promise<ClientListResponse> => {
 		const params = new URLSearchParams({
 			limit: String(ctx.data.limit),
@@ -53,7 +56,7 @@ export const getClientsBinding = createServerFn()
 
 // CREATE Client
 export const createClientBinding = createServerFn({ method: "POST" })
-	.validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+	.validator((data: unknown): ClientCreateInput => parseInput(ClientCreateRequestSchema, data))
 	.handler(async (ctx): Promise<Client> => {
 		const response = await makeBindingRequest("/clients", {
 			method: "POST",
@@ -71,7 +74,7 @@ const UpdateClientInput = z.object({
 });
 
 export const updateClientBinding = createServerFn({ method: "POST" })
-	.validator((data: unknown) => UpdateClientInput.parse(data))
+	.validator((data: unknown) => parseInput(UpdateClientInput, data))
 	.handler(async (ctx): Promise<Client> => {
 		const { id, data: updateData } = ctx.data;
 
@@ -88,7 +91,7 @@ export const updateClientBinding = createServerFn({ method: "POST" })
 const DeleteClientInput = z.object({ id: z.string().min(1) });
 
 export const deleteClientBinding = createServerFn({ method: "POST" })
-	.validator((data: unknown) => DeleteClientInput.parse(data))
+	.validator((data: unknown) => parseInput(DeleteClientInput, data))
 	.handler(async (ctx): Promise<void> => {
 		const response = await makeBindingRequest(`/clients/${ctx.data.id}`, {
 			method: "DELETE",
