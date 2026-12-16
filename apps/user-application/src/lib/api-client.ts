@@ -28,10 +28,10 @@ const handleResponse = async <T>(response: Response): Promise<T> => {
 	if (!response.ok) {
 		const body = await response.json().catch(() => ({}));
 		const parsed = ErrorResponseSchema.safeParse(body);
-		const errorData = parsed.success ? parsed.data : {};
+		const errorData = parsed.success ? parsed.data : undefined;
 		throw new AppError(
-			errorData.message || "Request failed",
-			errorData.code || "API_ERROR",
+			errorData?.error || "Request failed",
+			errorData?.code || "API_ERROR",
 			response.status,
 		);
 	}
@@ -100,10 +100,10 @@ export async function deleteClientApi(id: string): Promise<void> {
 	if (!response.ok) {
 		const body = await response.json().catch(() => ({}));
 		const parsed = ErrorResponseSchema.safeParse(body);
-		const errorData = parsed.success ? parsed.data : {};
+		const errorData = parsed.success ? parsed.data : undefined;
 		throw new AppError(
-			errorData.message || "Failed to delete client",
-			errorData.code || "API_ERROR",
+			errorData?.error || "Failed to delete client",
+			errorData?.code || "API_ERROR",
 			response.status,
 		);
 	}

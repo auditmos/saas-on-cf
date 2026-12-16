@@ -220,6 +220,57 @@ describe("server-function boundary — positive control", () => {
 	});
 });
 
+describe("server-function boundary — an upstream error keeps data-service's message", () => {
+	beforeEach(() => {
+		mockGetSession.mockResolvedValue(APPROVED_SESSION);
+	});
+
+	it.each([
+		{
+			name: "createClientBinding",
+			data: { name: "A", surname: "B", email: "a@example.com" },
+			status: 409,
+			body: { error: "Email already exists", code: "CONFLICT" },
+		},
+		{
+			name: "deleteClientBinding",
+			data: { id: "client_1" },
+			status: 429,
+			body: {
+				error: "Too many requests",
+				code: "RATE_LIMITED",
+				retryAfter: 60,
+				requestId: "req-1",
+			},
+		},
+	])("$name re-raises a $status with the message and code data-service sent", async ({
+		name,
+		data,
+		status,
+		body,
+	}) => {
+		env.DATA_SERVICE = { fetch: async () => Response.json(body, { status }) };
+
+		const outcome = await invoke(await loadBinding(name), data);
+
+		expect(outcome.error).toMatchObject({ message: body.error, code: body.code, status });
+	});
+
+	it("falls back to the function's own message when the body is not an error envelope", async () => {
+		env.DATA_SERVICE = {
+			fetch: async () => new Response("<html>Bad gateway</html>", { status: 502 }),
+		};
+
+		const outcome = await invoke(await loadBinding("deleteClientBinding"), { id: "client_1" });
+
+		expect(outcome.error).toMatchObject({
+			message: "Failed to delete client",
+			code: "API_ERROR",
+			status: 502,
+		});
+	});
+});
+
 describe("server-function boundary — an account awaiting approval", () => {
 	const UNAPPROVED_SESSION = {
 		user: { id: "user_2", email: "pending@example.com", approved: false },

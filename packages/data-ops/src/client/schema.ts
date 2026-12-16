@@ -59,9 +59,11 @@ export const ClientListResponseSchema = z.object({
 	pagination: PaginationMetaSchema,
 });
 
+// data-service's resultToResponse sends { error, code }; its onErrorHandler adds requestId.
 export const ErrorResponseSchema = z.object({
-	message: z.string().optional(),
+	error: z.string(),
 	code: z.string().optional(),
+	requestId: z.string().optional(),
 });
 
 // ============================================

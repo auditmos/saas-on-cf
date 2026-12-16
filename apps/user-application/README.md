@@ -392,17 +392,18 @@ try {
 
 **HTTP boundaries** — `throwOnError()` in
 [`binding.ts`](./src/core/functions/clients/binding.ts) and `handleResponse()`
-in [`lib/api-client.ts`](./src/lib/api-client.ts) both re-raise the
-data-service's `{ message, code }` body under the response status, so a failure
-upstream keeps its identity instead of collapsing into "Request failed":
+in [`lib/api-client.ts`](./src/lib/api-client.ts) both parse the
+data-service's `{ error, code, requestId? }` body with `ErrorResponseSchema` and
+re-raise it under the response status, so a failure upstream keeps its message
+("Email already exists") instead of collapsing into "Request failed":
 
 ```typescript
 const body = await response.json().catch(() => ({}));
 const parsed = ErrorResponseSchema.safeParse(body);
-const errorData = parsed.success ? parsed.data : {};
+const errorData = parsed.success ? parsed.data : undefined;
 throw new AppError(
-  errorData.message || "Request failed",
-  errorData.code || "API_ERROR",
+  errorData?.error || "Request failed",
+  errorData?.code || "API_ERROR",
   response.status,
 );
 ```

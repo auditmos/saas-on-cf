@@ -14,11 +14,12 @@ function mockFetch(makeResponse: () => Response) {
 	return spy;
 }
 
+// The body data-service's onErrorHandler writes for a missing session.
 const unauthorized = (): Response =>
-	new Response(JSON.stringify({ message: "Unauthorized", code: "UNAUTHORIZED" }), {
-		status: 401,
-		headers: { "Content-Type": "application/json" },
-	});
+	Response.json(
+		{ error: "Unauthorized", code: "UNAUTHORIZED", requestId: "req-1" },
+		{ status: 401 },
+	);
 
 const okClient = (): Response =>
 	new Response(
@@ -131,6 +132,52 @@ describe("api-client surfaces 401 from missing session cookie as a typed AppErro
 		await expect(deleteClientApi("x")).rejects.toMatchObject({
 			status: 401,
 			code: "UNAUTHORIZED",
+		});
+	});
+});
+
+describe("api-client shows the message data-service sent", () => {
+	const input = { name: "n", surname: "s", email: "e@e.com" } as Parameters<
+		typeof createClientApi
+	>[0];
+
+	it("a thrown error's message reaches the caller", async () => {
+		mockFetch(unauthorized);
+		await expect(fetchClients({ limit: 10, offset: 0 })).rejects.toMatchObject({
+			message: "Unauthorized",
+			code: "UNAUTHORIZED",
+			status: 401,
+		});
+	});
+
+	it("a service error's message reaches the caller", async () => {
+		mockFetch(() =>
+			Response.json({ error: "Email already exists", code: "CONFLICT" }, { status: 409 }),
+		);
+		await expect(createClientApi(input)).rejects.toMatchObject({
+			message: "Email already exists",
+			code: "CONFLICT",
+			status: 409,
+		});
+	});
+
+	it("deleteClientApi passes the service error's message on too", async () => {
+		mockFetch(() =>
+			Response.json({ error: "Client not found", code: "NOT_FOUND" }, { status: 404 }),
+		);
+		await expect(deleteClientApi("x")).rejects.toMatchObject({
+			message: "Client not found",
+			code: "NOT_FOUND",
+			status: 404,
+		});
+	});
+
+	it("a body that is not an error envelope falls back to a generic message", async () => {
+		mockFetch(() => new Response("<html>Bad gateway</html>", { status: 502 }));
+		await expect(createClientApi(input)).rejects.toMatchObject({
+			message: "Request failed",
+			code: "API_ERROR",
+			status: 502,
 		});
 	});
 });
