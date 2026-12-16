@@ -51,7 +51,7 @@ pnpm run deploy:production  # build:production + wrangler deploy
 `.env` (local) or Cloudflare dashboard:
 - `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_BASE_URL`
-- `CLOUDFLARE_ENV` - dev | staging | production
+- `CLOUDFLARE_ENV` - set in `.env.<mode>` (`.env.staging`, `.env.production`) so `vite build --mode <mode>` selects that `wrangler.jsonc` env block. The Worker's runtime value comes from that block's `vars`
 - `VITE_DATA_SERVICE_URL` - public API URL
 - `DATA_SERVICE_API_TOKEN` - server-side bearer for the service binding; must equal the data-service's `API_TOKEN`
 

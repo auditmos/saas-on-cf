@@ -10,11 +10,12 @@ paths:
 - Define schemas in `{domain}/schema.ts`
 - Derive types with `z.infer<typeof Schema>`
 - Use descriptive schema names ending in `Schema`
+- String formats are top-level in v4: `z.uuid()`, `z.email()`, `z.url()`, `z.iso.datetime()`. The `z.string().uuid()` / `.email()` / `.datetime()` forms are deprecated
 
 ```ts
 export const UserSchema = z.object({
-  id: z.string().uuid(),
-  email: z.string().email(),
+  id: z.uuid(),
+  email: z.email(),
   name: z.string().min(1).max(100),
 })
 
@@ -25,11 +26,12 @@ export type User = z.infer<typeof UserSchema>
 
 - Use `safeParse()` for error handling, not `parse()`
 - Return structured results, don't throw
+- Flatten errors with `z.flattenError(error)`; `error.flatten()` is deprecated
 
 ```ts
 const result = UserSchema.safeParse(input)
 if (!result.success) {
-  return { ok: false, errors: result.error.flatten() }
+  return { ok: false, errors: z.flattenError(result.error) }
 }
 return { ok: true, data: result.data }
 ```
@@ -38,7 +40,7 @@ return { ok: true, data: result.data }
 
 - Use `.extend()` to add fields
 - Use `.pick()` / `.omit()` for partial schemas
-- Use `.merge()` to combine schemas
+- Combine two object schemas with `A.extend(B.shape)`; `.merge()` is deprecated
 - Use `.partial()` for optional fields
 
 ```ts
@@ -86,7 +88,7 @@ Zod types that cross server→client boundary via `createServerFn` get JSON-seri
 
 - **Never** use `z.unknown()` in schemas consumed by server functions
 - Use `z.json()` for arbitrary JSON blobs (produces `JsonValue` — fully serializable)
-- Use `z.string().datetime()` or `z.coerce.date()` for dates (JSON serializes `Date` as ISO string)
+- Use `z.iso.datetime()` or `z.coerce.date()` for dates (JSON serializes `Date` as ISO string)
 
 ```ts
 // Bad — breaks createServerFn return type
@@ -98,6 +100,6 @@ rawResponse: z.json().nullable()
 
 ## Integration with Drizzle
 
-- Create separate Zod schemas for validation (don't derive from Drizzle)
-- Use Zod for input validation, Drizzle types for DB operations
-- Keep schemas in sync manually or via codegen
+- Write Zod schemas by hand in `{domain}/schema.ts`; don't derive them from Drizzle tables
+- Domain types come from those schemas (`z.infer`); `table.ts` exports only the table
+- When a column changes, update the matching schema in the same change

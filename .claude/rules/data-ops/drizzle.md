@@ -20,35 +20,20 @@ export const users = pgTable('users', {
 })
 ```
 
-## Type Inference
+## Types
 
-- Use `InferSelectModel<typeof table>` for select types
-- Use `InferInsertModel<typeof table>` for insert types
-- Export types alongside tables
-
-```ts
-export type User = InferSelectModel<typeof users>
-export type NewUser = InferInsertModel<typeof users>
-```
+`table.ts` exports only the table. Domain types come from the Zod schemas in `{domain}/schema.ts` (`z.infer`, see `zod.md`); don't export `InferSelectModel` / `InferInsertModel` types next to the table.
 
 ## Query Patterns
 
-- Use SQL-like API for complex queries with joins
-- Use relational API (`db.query.*`) for nested data
+- Use the SQL-like builder (`select`, `insert`, `update`, `delete`), with joins where data spans tables
 - Always use `eq()`, `and()`, `or()` helpers
-- Drizzle outputs exactly 1 SQL query—leverage for serverless
+- `db.query.*` (relational API) is unavailable: `getDb()` creates the client without a schema, and `drizzle/relations.ts` is commented out. Enabling it means passing the schema to `drizzle()` in `database/setup.ts`
 
 ```ts
-// SQL-like
 const result = await db.select().from(users)
   .leftJoin(posts, eq(posts.authorId, users.id))
   .where(eq(users.id, userId))
-
-// Relational
-const user = await db.query.users.findFirst({
-  where: eq(users.id, userId),
-  with: { posts: true }
-})
 ```
 
 ## Migrations

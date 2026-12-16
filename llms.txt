@@ -27,7 +27,6 @@
 
 ### user-application
 - [TanStack](.claude/rules/user-application/tanstack.md): Router, Query, Form patterns
-- [React](.claude/rules/user-application/react.md): Component patterns, hooks
 - [Auth](.claude/rules/user-application/auth.md): Better Auth client, protected routes
 - [UI](.claude/rules/user-application/ui.md): Component library patterns
 - [shadcn/tweakcn](.claude/rules/user-application/shadcn-tweakcn.md): UI primitives

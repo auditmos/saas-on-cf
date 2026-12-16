@@ -3,45 +3,11 @@ paths:
   - "apps/user-application/**/*.tsx"
 ---
 
-# UI Rules (Radix + TailwindCSS)
+# UI Rules (shadcn/Radix + TailwindCSS v4)
 
-## Radix Primitives
+## Primitives
 
-- Always accessible by default
-- Keyboard navigation built-in
-- Use composition pattern
-
-```tsx
-import * as Dialog from '@radix-ui/react-dialog'
-
-export function Modal({ trigger, children }: ModalProps) {
-  return (
-    <Dialog.Root>
-      <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/50" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-background text-foreground p-6 rounded-lg border">
-          {children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  )
-}
-```
-
-## TailwindCSS v4
-
-- Utility-first, no inline styles
-- Use CSS variables for theming
-- Responsive: mobile-first (`md:`, `lg:`)
-
-```tsx
-<div className="flex flex-col gap-4 p-4 md:flex-row md:p-6">
-  <h1 className="text-2xl font-bold text-foreground">
-    Title
-  </h1>
-</div>
-```
+Build screens from the shadcn components in `components/ui/`. They wrap Radix and already carry the theme classes. Import Radix directly only inside `components/ui/`, when adding a new primitive with `pnpm dlx shadcn@latest add <name>` (config in `components.json`). A new look belongs in the primitive's `cva` variants, not in `className` overrides at each call site.
 
 ## Theme Awareness
 
@@ -65,62 +31,9 @@ Use theme-aware CSS variable classes for every color, not hardcoded ones, so eac
 </div>
 ```
 
-## Component Variants
+Status colors (success, warning, info) follow `shadcn-tweakcn.md`.
 
-Use class variance authority (cva) or similar:
+## Layout
 
-```tsx
-import { cva } from 'class-variance-authority'
-
-const button = cva('px-4 py-2 rounded font-medium', {
-  variants: {
-    intent: {
-      primary: 'bg-primary text-primary-foreground hover:bg-primary/90',
-      secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-    },
-    size: {
-      sm: 'text-sm px-3 py-1',
-      md: 'text-base px-4 py-2',
-    },
-  },
-  defaultVariants: {
-    intent: 'primary',
-    size: 'md',
-  },
-})
-
-export function Button({ intent, size, ...props }: ButtonProps) {
-  return <button className={button({ intent, size })} {...props} />
-}
-```
-
-## Spacing & Layout
-
-- Use consistent spacing scale (4, 8, 12, 16, 24, 32, 48)
-- Flexbox for 1D, Grid for 2D
-- Gap over margin for consistent spacing
-
-```tsx
-// Good - gap
-<div className="flex gap-4">
-
-// Avoid - individual margins
-<div className="flex">
-  <div className="mr-4">
-```
-
-## Accessibility
-
-- Always include ARIA labels where needed
-- Maintain focus states
-- Ensure color contrast
-- Test keyboard navigation
-
-```tsx
-<button
-  className="focus:outline-none focus:ring-2 focus:ring-ring"
-  aria-label="Close dialog"
->
-  <XIcon />
-</button>
-```
+- Utility classes, no inline styles; mobile-first (`md:`, `lg:`)
+- `gap-*` on the parent over margins on each child

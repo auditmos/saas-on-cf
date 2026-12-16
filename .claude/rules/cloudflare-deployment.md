@@ -1,3 +1,9 @@
+---
+paths:
+  - "apps/*/wrangler.jsonc"
+  - "apps/*/package.json"
+---
+
 # Cloudflare Deployment Rules
 
 ## Hostname Separation
@@ -31,10 +37,10 @@
 
 ## Vite Plugin Environments (`@cloudflare/vite-plugin`)
 
-- The Vite plugin reads all env blocks from `wrangler.jsonc` and resolves bindings automatically — no `CLOUDFLARE_ENV` or `--env` needed
-- `vite build --mode staging` bakes environment config (routes, bindings, worker name) into the build output
-- `wrangler deploy --env=''` deploys the pre-configured build — the env is already embedded by the plugin
-- `CLOUDFLARE_ENV` is only needed if the plugin can't auto-resolve (edge case)
+- `CLOUDFLARE_ENV` picks the `wrangler.jsonc` env block the plugin uses. `vite build --mode staging` loads `.env.staging`, whose `CLOUDFLARE_ENV=staging` selects the staging block; a plain `vite build` runs in mode `production` and loads `.env.production`
+- Without `CLOUDFLARE_ENV` the build uses the top-level config, which deliberately has no `DATA_SERVICE` binding
+- The selected env (worker name, routes, bindings) is baked into the build output, so `wrangler deploy --env=''` deploys it as is
+- The Worker's runtime `env.CLOUDFLARE_ENV` is a different value: it comes from `vars` in each env block (`scripts/wrangler-config.test.ts`)
 
 ## Deploy Script Pattern
 
@@ -42,7 +48,7 @@
 // Standard wrangler (data-service, no Vite plugin)
 "deploy:staging": "wrangler deploy --env staging"
 
-// Vite plugin (user-application) — env baked into build via --mode
+// Vite plugin (user-application) — --mode loads .env.<mode>, whose CLOUDFLARE_ENV picks the env
 "build:staging": "vite build --mode staging",
 "deploy:staging": "pnpm run build:staging && wrangler deploy --env=''"
 ```

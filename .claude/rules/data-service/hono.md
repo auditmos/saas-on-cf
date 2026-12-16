@@ -7,20 +7,9 @@ paths:
 
 ## App Setup
 
-- Type bindings via `Hono<{ Bindings: Env }>`
-- Access env via `c.env`, not `process.env`
-- Export `app.fetch` for Workers
-
-```ts
-import { Hono } from 'hono'
-import type { Env } from './types'
-
-const app = new Hono<{ Bindings: Env }>()
-
-export default {
-  fetch: app.fetch,
-}
-```
+- `App` in `src/hono/app.ts` is `new Hono<{ Bindings: Env }>()`. `Env` is global, generated into `worker-configuration.d.ts` by `pnpm cf-typegen`; don't import or redeclare it
+- The Worker entry `src/index.ts` is a `WorkerEntrypoint` class whose `fetch` calls `App.fetch(request, this.env, this.ctx)`; don't export a `{ fetch }` object
+- Read env via `c.env`, never `process.env`
 
 ## Middleware Chain
 
@@ -49,61 +38,28 @@ Pass `zValidator()` a named schema imported from `@repo/data-ops/{domain}`, not 
 ```ts
 // CORRECT — named schema from data-ops
 import { zValidator } from '@hono/zod-validator'
-import { UserCreateSchema, UserIdParamSchema } from '@repo/data-ops/user'
+import { ClientCreateRequestSchema, IdParamSchema } from '@repo/data-ops/client'
 
-app.post('/users',
-  zValidator('json', UserCreateSchema),
-  async (c) => {
-    const data = c.req.valid('json') // typed!
-  }
-)
-
-app.get('/users/:id',
-  zValidator('param', UserIdParamSchema),
-  async (c) => {
-    const { id } = c.req.valid('param')
-  }
-)
+clients.post('/', zValidator('json', ClientCreateRequestSchema), async (c) => {
+  const data = c.req.valid('json') // typed
+})
 
 // WRONG — inline z.object()
-zValidator('param', z.object({ id: z.string().uuid() }))
+zValidator('param', z.object({ id: z.uuid() }))
 
 // WRONG — raw Zod parsing
 const body = await c.req.json()
-const data = UserCreateSchema.parse(body)
+const data = ClientCreateRequestSchema.parse(body)
 ```
 
-## Error Handling
+## Errors and Responses
 
-- Use custom `ApiError` class
-- Centralize via error middleware
-- Return consistent error shapes
+Services return `Result<T>` from `src/hono/types/result.ts` for expected failures; they don't throw `ApiError` or `HTTPException`. Handlers unwrap the result with `resultToResponse` (see `error-handling.md`). Anything thrown reaches `onErrorHandler` in `middleware/error-handler.ts`, which logs it and answers with the request ID.
 
 ```ts
-class ApiError extends Error {
-  constructor(public statusCode: number, message: string) {
-    super(message)
-  }
-}
+// Success: the data itself, no envelope
+return c.json(result.data, successStatus)
 
-// In middleware
-app.onError((err, c) => {
-  if (err instanceof ApiError) {
-    return c.json({ error: err.message }, err.statusCode)
-  }
-  console.error(err)
-  return c.json({ error: 'Internal error' }, 500)
-})
-```
-
-## Response Patterns
-
-```ts
-// Success
-return c.json({ data: user })
-return c.json({ data: users, meta: { total, page } })
-
-// Error
-return c.json({ error: 'Not found' }, 404)
-return c.json({ error: 'Validation failed', details: errors }, 400)
+// Expected failure: fields of the Result's AppError
+return c.json({ error: result.error.message, code: result.error.code }, result.error.status)
 ```

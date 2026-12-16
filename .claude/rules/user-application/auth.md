@@ -5,34 +5,17 @@ paths:
 
 # Client Auth Rules (Better Auth)
 
-## Auth Client Setup
+## Auth Client
 
-```ts
-import { createAuthClient } from 'better-auth/react'
-
-export const authClient = createAuthClient({
-  baseURL: '/api/auth',
-})
-
-export const { useSession, signIn, signOut } = authClient
-```
-
-## Session Hook
+`lib/auth-client.ts` exports one `authClient = createAuthClient()`, with no options:
+the auth handler is same-origin at `routes/api/auth.$.tsx`, which is Better Auth's
+default base path. Call methods on it; it has no destructured exports.
 
 ```tsx
-function UserMenu() {
-  const { data: session, isPending } = useSession()
+import { authClient } from '@/lib/auth-client'
 
-  if (isPending) return <Spinner />
-  if (!session) return <SignInButton />
-
-  return (
-    <div>
-      {session.user.name}
-      <button onClick={() => signOut()}>Sign Out</button>
-    </div>
-  )
-}
+const { data: session } = authClient.useSession()
+await authClient.signOut()
 ```
 
 ## Protected Routes

@@ -59,8 +59,10 @@ pnpm run deploy:production  # wrangler deploy --env production
 Required in `.dev.vars` (local) or Cloudflare dashboard (remote):
 - `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`
 - `API_TOKEN` - Bearer token for protected endpoints
-- `CLOUDFLARE_ENV` - dev | staging | production
 - `ALLOWED_ORIGINS` - comma-separated origins (prod/staging only)
+
+`CLOUDFLARE_ENV` (dev | staging | production) is not set here: each env block in
+`wrangler.jsonc` declares it in `vars`, and the Worker throws at startup without it.
 
 ## Don't
 

@@ -5,56 +5,22 @@ paths:
 
 # TanStack Rules (Start, Router, Query, Form)
 
-## TanStack Start - Server Functions
+## Server Functions
 
-Use `createServerFn` for server-side logic:
+Server functions live in `core/functions/{domain}/`: `direct.ts` calls data-ops, `binding.ts` goes through the `DATA_SERVICE` binding. Validate input with a function that parses a Zod schema, as every existing one does:
 
 ```ts
-import { createServerFn } from '@tanstack/react-start'
+const GetClientInput = z.object({ id: z.string().min(1) })
 
-export const getUser = createServerFn({ method: 'GET' })
-  .validator(z.object({ id: z.string() }))
-  .handler(async ({ data }) => {
-    return getUserById(data.id)
-  })
+export const getClientDirect = createServerFn()
+  .validator((data: z.infer<typeof GetClientInput>) => GetClientInput.parse(data))
+  .handler(async (ctx) => getClient(ctx.data.id))
+
+// call site
+await getClientDirect({ data: { id } })
 ```
 
-## TanStack Router - File-Based Routing
-
-- Routes in `routes/` directory
-- `__root.tsx` for root layout
-- `_layout/` prefix for layout routes
-- `$param` for dynamic segments
-
-```
-routes/
-├── __root.tsx           # Root layout
-├── index.tsx            # /
-├── _auth/               # Layout group (auth required)
-│   ├── dashboard.tsx    # /dashboard
-│   └── settings.tsx     # /settings
-└── users/
-    ├── index.tsx        # /users
-    └── $userId.tsx      # /users/:userId
-```
-
-## Router - Route Definition
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-
-export const Route = createFileRoute('/users/$userId')({
-  loader: async ({ params }) => {
-    return getUser({ data: { id: params.userId } })
-  },
-  component: UserPage,
-})
-
-function UserPage() {
-  const user = Route.useLoaderData()
-  return <div>{user.name}</div>
-}
-```
+Auth runs as global middleware; don't add it per function (see `auth.md`).
 
 ## Router — Search Params Callbacks (Critical)
 
@@ -75,33 +41,22 @@ navigate({
 })
 ```
 
-## TanStack Query - Query Options
+## Query Keys and Options
 
-Use `queryOptions` for reusable, type-safe queries:
+`lib/query-keys.ts` holds the key factory (`clientKeys`) and the query options for each access pattern (`clientDirectQueries`, `clientBindingQueries`, `clientApiQueries`). Add a new entity there through `createEntityQueryOptions`, and invalidate with the factory's prefixes (`clientKeys.all`, `clientKeys.lists()`).
 
-```ts
-import { queryOptions } from '@tanstack/react-query'
+## Data Loading (SSR)
 
-export const userQueryOptions = (userId: string) =>
-  queryOptions({
-    queryKey: ['users', userId],
-    queryFn: () => fetchUser(userId),
-  })
+The route loader primes the cache and the component reads the same options, so SSR data hydrates without a second fetch:
 
-// In component
-const { data } = useSuspenseQuery(userQueryOptions(userId))
-```
-
-## Query - Key Factories
-
-```ts
-export const queryKeys = {
-  users: {
-    all: ['users'] as const,
-    list: (filters: Filters) => [...queryKeys.users.all, 'list', filters] as const,
-    detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
-  },
-}
+```tsx
+loaderDeps: ({ search }) => ({ limit: search.limit, offset: search.offset }),
+loader: async ({ context, deps }) => {
+  await context.queryClient.ensureQueryData(clientDirectQueries.list(deps))
+},
+// in the component: same options, params from the URL
+const pagination = Route.useSearch()
+const { data } = useQuery(clientDirectQueries.list(pagination))
 ```
 
 ## Forms & Mutations
@@ -119,9 +74,3 @@ cd apps/user-application && npx @tanstack/router-cli generate
 - **DO NOT** use `npx tsr generate` — that's a tree-shaker, not the router codegen
 - Route tree is also auto-regenerated during `pnpm run dev` and `pnpm run build`
 - After regeneration, TS errors about unknown route paths resolve immediately
-
-## SSR Patterns
-
-- Use loaders for initial data (SSR)
-- Hydrate query cache from loader data
-- Prefer server functions over client fetch for SSR'd data

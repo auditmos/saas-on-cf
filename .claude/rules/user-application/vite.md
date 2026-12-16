@@ -7,7 +7,7 @@ paths:
 
 ## JSON Response Parsing (Critical)
 
-Never use shared Zod schemas with `z.date()` to parse JSON from data-service — JSON serializes dates as ISO strings. Use `z.coerce.date()`, `z.string().datetime()`, or minimal pick schemas.
+Never use shared Zod schemas with `z.date()` to parse JSON from data-service — JSON serializes dates as ISO strings. Use `z.coerce.date()`, `z.iso.datetime()`, or minimal pick schemas.
 
 ## Env Vars — `.env` files (NOT `.dev.vars`)
 
@@ -15,7 +15,7 @@ user-application uses `.env` approach. If `.dev.vars` exists, `.env` is ignored 
 
 **Loading precedence:** `.env.<mode>.local` > `.env.local` > `.env.<mode>` > `.env`
 
-**Cloudflare env selection:** put `CLOUDFLARE_ENV=staging` in `.env.staging`, then `vite build --mode staging` auto-selects it.
+**Cloudflare env selection:** put `CLOUDFLARE_ENV=staging` in `.env.staging`, then `vite build --mode staging` auto-selects it. A plain `vite build` runs in mode `production` and reads `.env.production`. The Worker's runtime `env.CLOUDFLARE_ENV` comes from `vars` in the selected `wrangler.jsonc` env block.
 
 ### Server-side (Worker `env`)
 
