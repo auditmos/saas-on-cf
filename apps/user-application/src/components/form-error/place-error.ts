@@ -1,4 +1,5 @@
 import { AppError } from "@repo/data-ops/errors";
+import { useState } from "react";
 import { ApiError } from "@/core/errors";
 
 /** A whole-form alert: the message, and "Request ID: <id>" when there is one to quote. */
@@ -63,4 +64,48 @@ export function placeError<Input extends string>(
 	}
 
 	return { fields: {}, form: errorAlert(error) };
+}
+
+/** A form's placed error, and how to tell it an input changed. */
+export interface PlacedFormError<Input extends string> extends PlacedError<Input> {
+	/** Call from `input`'s `onChange`: its server message goes until a later submit fails with one. */
+	changed: (input: Input) => void;
+}
+
+/** The inputs changed since `error` arrived. */
+interface Changed<Input extends string> {
+	error: unknown;
+	inputs: readonly Input[];
+}
+
+/**
+ * `placeError` for a form: a field's server message goes once the user changes
+ * that input, and does not come back while the same error stands. A later
+ * failed submit is a new error object, so its message shows again. The
+ * whole-form alert stays until the next submit.
+ */
+export function usePlacedError<Input extends string>(
+	error: unknown,
+	inputs: readonly Input[],
+): PlacedFormError<Input> {
+	const [changedSince, setChangedSince] = useState<Changed<Input>>({ error, inputs: [] });
+	const placed = placeError(error, inputs);
+	const gone = changedSince.error === error ? changedSince.inputs : [];
+
+	const fields: Partial<Record<Input, string>> = {};
+	for (const input of inputs) {
+		const message = placed.fields[input];
+		if (message !== undefined && !gone.includes(input)) fields[input] = message;
+	}
+
+	const changed = (input: Input) => {
+		if (placed.fields[input] === undefined) return;
+		setChangedSince((previous) => {
+			if (previous.error !== error) return { error, inputs: [input] };
+			if (previous.inputs.includes(input)) return previous;
+			return { error, inputs: [...previous.inputs, input] };
+		});
+	};
+
+	return { fields, form: placed.form, changed };
 }
