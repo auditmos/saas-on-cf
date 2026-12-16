@@ -1,4 +1,3 @@
-import { zValidator } from "@hono/zod-validator";
 import { getAuth } from "@repo/data-ops/auth/server";
 import {
 	ClientCreateRequestSchema,
@@ -11,6 +10,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { sessionAuth } from "../middleware/session-auth";
 import * as clientService from "../services/client-service";
+import { validate } from "../validation";
 
 const requireSession = (c: Context<{ Bindings: Env }>, next: () => Promise<void>) =>
 	sessionAuth({
@@ -30,25 +30,25 @@ clients.use("*", requireSession);
 
 // A failed Result is thrown by `unwrap` and rendered by `onErrorHandler`, the
 // API's one error renderer; handlers never write error JSON.
-clients.get("/", zValidator("query", PaginationRequestSchema), async (c) => {
+clients.get("/", validate("query", PaginationRequestSchema), async (c) => {
 	const query = c.req.valid("query");
 	return c.json(unwrap(await clientService.getClients(query)), 200);
 });
 
-clients.get("/:id", zValidator("param", IdParamSchema), async (c) => {
+clients.get("/:id", validate("param", IdParamSchema), async (c) => {
 	const { id } = c.req.valid("param");
 	return c.json(unwrap(await clientService.getClientById(id)), 200);
 });
 
-clients.post("/", zValidator("json", ClientCreateRequestSchema), async (c) => {
+clients.post("/", validate("json", ClientCreateRequestSchema), async (c) => {
 	const data = c.req.valid("json");
 	return c.json(unwrap(await clientService.createClient(data)), 201);
 });
 
 clients.put(
 	"/:id",
-	zValidator("param", IdParamSchema),
-	zValidator("json", ClientUpdateRequestSchema),
+	validate("param", IdParamSchema),
+	validate("json", ClientUpdateRequestSchema),
 	async (c) => {
 		const { id } = c.req.valid("param");
 		const data = c.req.valid("json");
@@ -56,7 +56,7 @@ clients.put(
 	},
 );
 
-clients.delete("/:id", zValidator("param", IdParamSchema), async (c) => {
+clients.delete("/:id", validate("param", IdParamSchema), async (c) => {
 	const { id } = c.req.valid("param");
 	unwrap(await clientService.deleteClient(id));
 	return c.body(null, 204);

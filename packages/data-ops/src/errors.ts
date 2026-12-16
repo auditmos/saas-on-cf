@@ -100,12 +100,23 @@ export function unwrap<T>(result: Result<T>): T {
 }
 
 /**
+ * What `validationError` reads of a Zod failure. Every `ZodError` satisfies
+ * it, including the v3 one `zValidator`'s hook types its error as.
+ */
+interface ZodFailure {
+	readonly issues: ReadonlyArray<{
+		readonly message: string;
+		readonly path: ReadonlyArray<PropertyKey>;
+	}>;
+}
+
+/**
  * The one mapping from a Zod failure to the error body (#72, point 5): the
  * first issue's own message, and its path joined by "." as `field`, which is
  * absent when the path is empty. Never Zod's `error.message` or
  * `z.prettifyError()`: both list every issue.
  */
-export function validationError(error: z.core.$ZodError): AppError {
+export function validationError(error: ZodFailure): AppError {
 	const issue = error.issues[0];
 	if (!issue) return new AppError("Invalid input", "VALIDATION", 400);
 	const field = issue.path.map(String).join(".");
