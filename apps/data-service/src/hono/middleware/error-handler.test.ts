@@ -10,9 +10,9 @@ import { env } from "cloudflare:test";
 import { AppError, ErrorResponseSchema, InvariantError } from "@repo/data-ops/errors";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { requestId } from "hono/request-id";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onErrorHandler } from "./error-handler";
-import { requestId } from "./request-id";
 
 let logged: unknown[][] = [];
 

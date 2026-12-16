@@ -1,7 +1,7 @@
 import { Hono } from "hono";
+import { requestId } from "hono/request-id";
 import { describe, expect, it } from "vitest";
 import { onErrorHandler } from "./error-handler";
-import { requestId } from "./request-id";
 import { type GetSession, sessionAuth } from "./session-auth";
 
 const BEARER = "test-bearer-1234";

@@ -1,10 +1,10 @@
 import { env } from "cloudflare:test";
 import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
 import { Hono } from "hono";
+import { requestId } from "hono/request-id";
 import { describe, expect, it } from "vitest";
 import { onErrorHandler } from "./error-handler";
 import { rateLimiter } from "./rate-limiter";
-import { requestId } from "./request-id";
 
 const readRule = RATE_LIMIT_POLICY.find((r) => r.id === "ds:clients:read");
 if (!readRule) throw new Error("the policy no longer declares ds:clients:read");

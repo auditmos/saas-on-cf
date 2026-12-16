@@ -110,8 +110,8 @@ function logServerError(c: Context, err: Error, status: number, requestId: strin
  * anything else thrown propagates past it.
  */
 export async function onErrorHandler(err: Error, c: Context) {
+	// `requestId()` runs first in app.ts and has already set the X-Request-Id header.
 	const requestId = c.get("requestId") || "unknown";
-	c.header("x-request-id", requestId);
 
 	if (err instanceof AppError) {
 		const status = toContentfulStatusCode(err.status);
