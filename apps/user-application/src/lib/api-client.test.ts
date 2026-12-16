@@ -164,6 +164,28 @@ describe("api-client shows the message data-service sent", () => {
 		});
 	});
 
+	it("a validation failure's message reaches the caller, not the generic one", async () => {
+		mockFetch(() =>
+			Response.json(
+				{
+					error: "Name must be at most 30 characters",
+					code: "VALIDATION",
+					field: "name",
+					requestId: "req-74",
+				},
+				{ status: 400 },
+			),
+		);
+		const tooLong = { name: "A".repeat(31), surname: "s", email: "e@e.com" };
+
+		await expect(createClientApi(tooLong)).rejects.toBeInstanceOf(AppError);
+		await expect(createClientApi(tooLong)).rejects.toMatchObject({
+			message: "Name must be at most 30 characters",
+			code: "VALIDATION",
+			status: 400,
+		});
+	});
+
 	it("deleteClientApi passes the service error's message on too", async () => {
 		mockFetch(() =>
 			Response.json(
