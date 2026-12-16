@@ -326,7 +326,7 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 		}
 	});
 
-	it("answers an unexpected Error with a generic 500, keeping its message for the log", async () => {
+	it("answers an unexpected Error with a generic 500, keeping its SQL, not its parameters, for the log", async () => {
 		// Drizzle's message carries the SQL and its parameters, which can be personal data.
 		const leaky = "Failed query: select * from clients where email = $1\nparams: ada@example.com";
 		const thrown = new Error(leaky);
@@ -347,13 +347,16 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 		expect(text).not.toContain("ada@example.com");
 
 		expect(logged, "console.error is called once").toHaveLength(1);
+		// The SQL and the stack frames stay in the log, the parameters do not (#88).
+		const redacted = "Failed query: select * from clients where email = $1\nparams: [redacted]";
 		expect(JSON.parse(onlyLine()), "the log still has the detail").toEqual({
 			message: "unhandled_error",
 			requestId: "req-7",
 			method: "GET",
 			route: "/clients/:id",
-			error: { name: "Error", message: leaky, stack: thrown.stack },
+			error: { name: "Error", message: redacted, stack: thrown.stack?.replace(leaky, redacted) },
 		});
+		expect(onlyLine()).not.toContain("ada@example.com");
 	});
 });
 
