@@ -1,6 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { FieldError, FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +12,8 @@ import { clientKeys } from "@/lib/query-keys";
 export const Route = createFileRoute("/_auth/dashboard/binding/create")({
 	component: BindingCreatePage,
 });
+
+const CLIENT_INPUTS = ["name", "surname", "email"] as const;
 
 function BindingCreatePage() {
 	const queryClient = useQueryClient();
@@ -31,6 +34,8 @@ function BindingCreatePage() {
 			mutation.mutate(value);
 		},
 	});
+
+	const placed = placeError(mutation.error, CLIENT_INPUTS);
 
 	return (
 		<div className="space-y-6">
@@ -78,11 +83,7 @@ Response → queryClient.invalidateQueries()`}
 						</Alert>
 					)}
 
-					{mutation.isError && (
-						<Alert variant="destructive">
-							<AlertDescription>{mutation.error.message}</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert alert={placed.form} />
 
 					<form
 						onSubmit={(e) => {
@@ -114,6 +115,7 @@ Response → queryClient.invalidateQueries()`}
 											{error}
 										</p>
 									))}
+									<FieldError message={placed.fields[field.name]} />
 								</div>
 							)}
 						</form.Field>
@@ -141,6 +143,7 @@ Response → queryClient.invalidateQueries()`}
 											{error}
 										</p>
 									))}
+									<FieldError message={placed.fields[field.name]} />
 								</div>
 							)}
 						</form.Field>
@@ -172,6 +175,7 @@ Response → queryClient.invalidateQueries()`}
 											{error}
 										</p>
 									))}
+									<FieldError message={placed.fields[field.name]} />
 								</div>
 							)}
 						</form.Field>

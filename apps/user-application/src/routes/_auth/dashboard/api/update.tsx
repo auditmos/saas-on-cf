@@ -1,15 +1,17 @@
 import type { Client } from "@repo/data-ops/client";
-import { AppError } from "@repo/data-ops/errors";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
+import { FieldError, FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { fetchClient, updateClientApi } from "@/lib/api-client";
 import { clientKeys } from "@/lib/query-keys";
+
+const CLIENT_INPUTS = ["name", "surname", "email"] as const;
 
 const searchSchema = z.object({
 	clientId: z.string().optional(),
@@ -21,7 +23,6 @@ export const Route = createFileRoute("/_auth/dashboard/api/update")({
 	validateSearch: searchSchema,
 });
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: inherent form complexity
 function ApiUpdatePage() {
 	const { clientId, editing } = Route.useSearch();
 	const navigate = useNavigate();
@@ -100,6 +101,8 @@ function ApiUpdatePage() {
 		},
 	});
 
+	const placed = placeError(updateMutation.error, CLIENT_INPUTS);
+
 	const handleStartEdit = () => {
 		if (client) {
 			form.setFieldValue("name", client.name);
@@ -165,31 +168,9 @@ Response → Success: keep optimistic
 						</Button>
 					</form>
 
-					{fetchError && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{fetchError instanceof AppError
-									? `${fetchError.message} (${fetchError.status})`
-									: fetchError instanceof Error
-										? fetchError.message
-										: "Failed to fetch client"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(fetchError, []).form} />
 
-					{updateMutation.isError && (
-						<Alert variant="destructive">
-							<AlertTitle>Update Error</AlertTitle>
-							<AlertDescription>
-								{updateMutation.error instanceof AppError
-									? `${updateMutation.error.message} (${updateMutation.error.status})`
-									: updateMutation.error instanceof Error
-										? updateMutation.error.message
-										: "Failed to update"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Update Error" alert={placed.form} />
 
 					{updateMutation.isSuccess && (
 						<Alert variant="success">
@@ -235,6 +216,7 @@ Response → Success: keep optimistic
 														{err}
 													</p>
 												))}
+												<FieldError message={placed.fields[field.name]} />
 											</div>
 										)}
 									</form.Field>
@@ -259,6 +241,7 @@ Response → Success: keep optimistic
 														{err}
 													</p>
 												))}
+												<FieldError message={placed.fields[field.name]} />
 											</div>
 										)}
 									</form.Field>
@@ -289,6 +272,7 @@ Response → Success: keep optimistic
 														{err}
 													</p>
 												))}
+												<FieldError message={placed.fields[field.name]} />
 											</div>
 										)}
 									</form.Field>
