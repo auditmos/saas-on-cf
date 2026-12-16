@@ -46,7 +46,7 @@ export async function openPage(load: () => Promise<{ Route: unknown }>, url: str
 	return { router, queryClient };
 }
 
-export const inputLabelled = (label: string): HTMLInputElement => {
+const inputLabelled = (label: string): HTMLInputElement => {
 	const input = screen.getByLabelText(label);
 	if (!(input instanceof HTMLInputElement)) throw new TypeError(`"${label}" labels no input`);
 	return input;

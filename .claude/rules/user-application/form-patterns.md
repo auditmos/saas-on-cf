@@ -13,7 +13,7 @@ Pair with `useMutation` for async submissions.
 ```tsx
 import { useForm } from '@tanstack/react-form'
 import { useMutation } from '@tanstack/react-query'
-import { FieldError, FormErrorAlert, placeError } from '@/components/form-error'
+import { FormErrorAlert, FormInput, usePlacedError } from '@/components/form-error'
 
 const INPUTS = ['name', 'email'] as const
 
@@ -31,8 +31,8 @@ function CreateForm() {
     },
   })
 
-  // A field error goes under its input; anything else into one alert, with the request id.
-  const placed = placeError(mutation.error, INPUTS)
+  // A field error goes under its input until that input changes; anything else into one alert, with the request id.
+  const placed = usePlacedError(mutation.error, INPUTS)
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); form.handleSubmit() }}>
@@ -42,14 +42,18 @@ function CreateForm() {
         validators={{ onChange: ({ value }) => !value ? "Required" : undefined }}
       >
         {(field) => (
-          <>
-            <Input
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-              onBlur={field.handleBlur}
-            />
-            <FieldError message={placed.fields[field.name]} />
-          </>
+          <FormInput
+            id={field.name}
+            label="Email"
+            value={field.state.value}
+            onChange={(e) => {
+              field.handleChange(e.target.value)
+              placed.changed(field.name)
+            }}
+            onBlur={field.handleBlur}
+            errors={field.state.meta.errors}
+            serverMessage={placed.fields[field.name]}
+          />
         )}
       </form.Field>
       <form.Subscribe selector={(s) => s.canSubmit}>
@@ -63,6 +67,21 @@ function CreateForm() {
   )
 }
 ```
+
+## Messages under an input
+
+Render every input through `FormInput` from `components/form-error`, never `Input` with a `<p>` beside it. It renders the label, the input and both kinds of message, validator first:
+
+| Input has | `aria-invalid` | `aria-describedby` | Message element |
+|---|---|---|---|
+| no message | absent | absent | none |
+| validator messages (`errors`) | `true` | `<id>-error-<n>`, one per message | `<p role="alert">` each |
+| a server message (`serverMessage`) | `true` | `<id>-server-error` | `<p role="alert">` |
+
+- `id` has to be unique in the document: the label points at it, and the message ids start with it.
+- `usePlacedError(error, inputs)` is `placeError` plus `changed(input)`. Call `placed.changed(field.name)` in each input's `onChange`: that input's server message goes and stays gone while the same error stands; a later failed submit is a new error, so its message shows again. The whole-form alert stays until the next submit.
+- Code that sets an input's value itself (an Edit button calling `form.setFieldValue`) calls `placed.changed(input)` for it too.
+- A form whose server errors never name an input (sign-in and sign-up: Better Auth's errors carry no field) passes only `errors`.
 
 ## mutate vs mutateAsync
 

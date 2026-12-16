@@ -457,22 +457,35 @@ the one placement rule:
 | anything else, or none | a whole-form alert, with "Request ID: &lt;id&gt;" under it when the `ApiError` has one |
 
 ```tsx
-const placed = placeError(mutation.error, ["name", "surname", "email"]);
+const placed = usePlacedError(mutation.error, ["name", "surname", "email"]);
 
 <FormErrorAlert alert={placed.form} />
 <form.Field name="email">
   {(field) => (
-    <>
-      <Input … />
-      <FieldError message={placed.fields[field.name]} />
-    </>
+    <FormInput
+      id={field.name}
+      label="Email"
+      value={field.state.value}
+      onChange={(e) => {
+        field.handleChange(e.target.value);
+        placed.changed(field.name);
+      }}
+      onBlur={field.handleBlur}
+      errors={field.state.meta.errors}
+      serverMessage={placed.fields[field.name]}
+    />
   )}
 </form.Field>
 ```
 
 All six create and update pages under `dashboard/direct`, `dashboard/binding`
-and `dashboard/api` do this. `FieldError` has `role="alert"`, so a screen
-reader announces the message under the input as it does the whole-form alert.
+and `dashboard/api` do this. `usePlacedError` is `placeError` plus
+`changed(input)`: once the user changes an input, its server message goes, and
+it shows again only when a later submit fails with one. `FormInput` ties each
+message under its input, the validator's and the server's, to the input
+(`aria-invalid`, `aria-describedby`) and gives it `role="alert"`, so a screen
+reader announces it as it does the whole-form alert. The sign-in and sign-up
+form uses `FormInput` for its validator messages.
 The list, read and delete pages have no inputs, so they pass `[]`, and an error
 of the page's own query or mutation lands in their whole-form alert, with its
 request id:
@@ -518,7 +531,8 @@ before the handler runs. A failure there arrives as `VALIDATION` with the first 
 - [ ] Create the form with `useForm({ defaultValues, onSubmit })`, calling `mutation.mutate(value)` from `onSubmit`
 - [ ] Add field-level validators in `<form.Field>`
 - [ ] Use `<form.Subscribe>` for submit button state
-- [ ] Show server-side failures through `placeError(mutation.error, <input names>)`: `<FieldError>` under each input, one `<FormErrorAlert>` for the rest (see [Rendering it](#rendering-it))
+- [ ] Render each input through `<FormInput>`, with its validator messages (`errors`)
+- [ ] Show server-side failures through `usePlacedError(mutation.error, <input names>)`: `serverMessage` on each `<FormInput>`, `placed.changed(field.name)` in its `onChange`, one `<FormErrorAlert>` for the rest (see [Rendering it](#rendering-it))
 
 #### Direct Server Functions Checklist
 
@@ -563,7 +577,7 @@ Shadcn/UI base components (buttons, cards, dialogs, etc.).
 Layout components (header, sidebar).
 
 ##### [`src/components/form-error/`](./src/components/form-error/)
-`placeError`, the one rule for where a failed request's message goes, and the `FieldError` / `FormErrorAlert` that show its result (see [Rendering it](#rendering-it)).
+`placeError`, the one rule for where a failed request's message goes; `usePlacedError`, the same for a form, dropping an input's message once it changes; `FormInput` and `FormErrorAlert`, which show the result (see [Rendering it](#rendering-it)).
 
 ##### [`src/components/landing/`](./src/components/landing/)
 Landing page components.

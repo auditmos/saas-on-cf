@@ -89,6 +89,11 @@ config points `main` at the Start server entry, which only builds through the Vi
 
 If a behaviour can be stated correctly in Node, keep it in the Node project; it is
 an order of magnitude faster to run.
+
+A Node-project test that renders a component or a page and drives it (typing,
+clicking, submitting) puts `// @vitest-environment happy-dom` on its first line
+and uses Testing Library; `src/test/form-page.ts` opens a route under a router
+and reads an input's messages as a screen reader does.
 </important>
 
 ## Don't
