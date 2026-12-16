@@ -463,13 +463,23 @@ const placed = placeError(mutation.error, ["name", "surname", "email"]);
 ```
 
 All six create and update pages under `dashboard/direct`, `dashboard/binding`
-and `dashboard/api` do this. The list, read and delete pages have no inputs, so
-they pass `[]` and every error lands in their whole-form alert, with its
+and `dashboard/api` do this. `FieldError` has `role="alert"`, so a screen
+reader announces the message under the input as it does the whole-form alert.
+The list, read and delete pages have no inputs, so they pass `[]`, and an error
+of the page's own query or mutation lands in their whole-form alert, with its
 request id:
 
 ```tsx
 <FormErrorAlert title="Error" alert={placeError(error, []).form} />
 ```
+
+A failed load never reaches that alert. Where the route's loader awaits
+`ensureQueryData` (Direct and Binding list, read, update and delete), the error
+is thrown before the page renders, and the root `errorComponent`,
+[`DefaultCatchBoundary`](./src/components/default-catch-boundary.tsx), shows it
+instead. Its text is `errorAlert(error)`, the function behind every whole-form
+alert, so a Binding page's `ApiError` shows its request id there too. A Direct
+load fails with an `AppError`, which has none.
 
 Invalid input is caught twice: TanStack Form runs its own field validators in
 the browser before anything is sent (see [Field Validators](#field-validators)),
