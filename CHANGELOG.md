@@ -1,3 +1,11 @@
+## [1.14.4](https://github.com/auditmos/saas-on-cf/compare/v1.14.3...v1.14.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* **data-service:** stop sending unexpected error messages to callers ([5997bd0](https://github.com/auditmos/saas-on-cf/commit/5997bd0ed7dc64a6d2493a136992297f9e2b90cb))
+* **user-application:** show the error message data-service sends ([cacc1c3](https://github.com/auditmos/saas-on-cf/commit/cacc1c3dc195994570075acf581639bdb09eda67))
+
 ## [1.14.3](https://github.com/auditmos/saas-on-cf/compare/v1.14.2...v1.14.3) (2026-12-16)
 
 ## [1.14.2](https://github.com/auditmos/saas-on-cf/compare/v1.14.1...v1.14.2) (2026-11-24)
