@@ -1,4 +1,108 @@
-import { isUniqueViolation } from "./errors";
+import { readFileSync } from "node:fs";
+import {
+	AppError,
+	codeForStatus,
+	type ErrorCode,
+	InvariantError,
+	isUniqueViolation,
+	type Result,
+	unwrap,
+} from "./errors";
+
+/**
+ * The contract's status table (#72, point 2). Every row is a status a test can
+ * name; the 4xx and 5xx ranges are probed at both ends.
+ */
+describe("codeForStatus", () => {
+	it.each([
+		[400, "VALIDATION"],
+		[401, "UNAUTHORIZED"],
+		[403, "FORBIDDEN"],
+		[404, "NOT_FOUND"],
+		[409, "CONFLICT"],
+		[429, "RATE_LIMITED"],
+		[402, "BAD_REQUEST"],
+		[405, "BAD_REQUEST"],
+		[418, "BAD_REQUEST"],
+		[499, "BAD_REQUEST"],
+		[500, "INTERNAL"],
+		[503, "INTERNAL"],
+		[599, "INTERNAL"],
+	] satisfies [number, ErrorCode][])("maps %i to %s", (status, code) => {
+		expect(codeForStatus(status)).toBe(code);
+	});
+
+	// Only a client error has a client-error code; anything else reaching an
+	// error renderer is unexpected.
+	it.each([0, 200, 302, 399, 600])("maps a status outside 4xx (%i) to INTERNAL", (status) => {
+		expect(codeForStatus(status)).toBe("INTERNAL");
+	});
+});
+
+describe("AppError", () => {
+	it("carries the message, code, status and field it was built with", () => {
+		const err = new AppError("Email already exists", "CONFLICT", 409, "email");
+
+		expect(err).toBeInstanceOf(Error);
+		expect(err).toMatchObject({
+			name: "AppError",
+			message: "Email already exists",
+			code: "CONFLICT",
+			status: 409,
+			field: "email",
+		});
+	});
+
+	it("has no field when none was given", () => {
+		expect(new AppError("Client not found", "NOT_FOUND", 404).field).toBeUndefined();
+	});
+
+	it("accepts the domain code NOT_APPROVED", () => {
+		expect(new AppError("Account pending approval", "NOT_APPROVED", 403).code).toBe("NOT_APPROVED");
+	});
+});
+
+describe("InvariantError", () => {
+	it("is an Error but not an AppError, so the renderer treats it as unexpected", () => {
+		const err = new InvariantError("database not initialised");
+
+		expect(err).toBeInstanceOf(Error);
+		expect(err).not.toBeInstanceOf(AppError);
+		expect(err).toMatchObject({ name: "InvariantError", message: "database not initialised" });
+	});
+});
+
+describe("unwrap", () => {
+	it("returns the data of a successful result", () => {
+		const result: Result<{ id: string }> = { ok: true, data: { id: "c-1" } };
+		expect(unwrap(result)).toEqual({ id: "c-1" });
+	});
+
+	it("throws the AppError of a failed result, unchanged", () => {
+		const error = new AppError("Client not found", "NOT_FOUND", 404);
+		const result: Result<{ id: string }> = { ok: false, error };
+
+		expect(() => unwrap(result)).toThrow(error);
+	});
+});
+
+/**
+ * The browser imports this module (`lib/api-client.ts` reads
+ * `ErrorResponseSchema`), so it may pull in nothing but zod: no driver, no
+ * node built-in, no other data-ops module.
+ */
+describe("errors.ts dependencies", () => {
+	it("imports only from zod", () => {
+		const source = readFileSync(`${import.meta.dirname}/errors.ts`, "utf8");
+		const specifiers = [
+			...source.matchAll(/\bfrom\s+["']([^"']+)["']/g),
+			...source.matchAll(/\bimport\s*\(\s*["']([^"']+)["']/g),
+			...source.matchAll(/^\s*import\s+["']([^"']+)["']/gm),
+		].map((m) => m[1]);
+
+		expect(specifiers.filter((s) => s !== "zod")).toEqual([]);
+	});
+});
 
 describe("isUniqueViolation", () => {
 	it("returns true for a DrizzleQueryError-shape with cause.code 23505", () => {
