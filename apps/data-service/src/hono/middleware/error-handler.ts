@@ -164,7 +164,7 @@ export async function onErrorHandler(err: Error, c: Context) {
 		return c.json(await httpExceptionBody(err, status, requestId), status);
 	}
 
+	// The message stays in the log: a driver error carries SQL and its parameters.
 	logUnexpectedFailure(c, err, 500, requestId);
-	const body: ErrorBody = { error: err.message, code: statusText(500).code, requestId };
-	return c.json(body, 500);
+	return c.json({ ...statusText(500), requestId } satisfies ErrorBody, 500);
 }

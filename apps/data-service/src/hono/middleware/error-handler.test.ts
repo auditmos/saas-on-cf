@@ -197,12 +197,19 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 		expect(res.headers.get("content-type")).toMatch(/^application\/json/);
 	});
 
-	it("answers an unexpected Error with a 500 and the internal error code", async () => {
-		const { res, body } = await bodyOf(new Error("the database went away"));
+	it("answers an unexpected Error with a generic 500, keeping its message for the log", async () => {
+		// Drizzle's message carries the SQL and its parameters, which can be personal data.
+		const leaky =
+			"Failed query: select * from clients where email = $1\nparams: person@example.com";
+		const { res, body } = await bodyOf(new Error(leaky));
 
 		expect(res.status).toBe(500);
-		expect(body).toMatchObject({ code: "INTERNAL_ERROR", requestId: "req-7" });
-		expect(typeof body.error).toBe("string");
+		expect(body).toEqual({
+			error: "Internal server error",
+			code: "INTERNAL_ERROR",
+			requestId: "req-7",
+		});
+		expect(onlyRecord().error.message, "the log still has the detail").toBe(leaky);
 	});
 });
 
