@@ -1,6 +1,7 @@
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/neon-http";
 import { auth_account, auth_session, auth_user, auth_verification } from "../drizzle/auth-schema";
+import { logAuthEvent } from "../errors";
 import { createBetterAuth } from "./setup";
 
 /**
@@ -169,6 +170,13 @@ const ROWS: [string, Level, string, unknown[], Record<string, string>][] = [
 		[Object.assign(new Error("x"), { name: "Failed query: x\nparams: y" })],
 		{ text: "m", errorName: "Failed query: x\nparams: [redacted]" },
 	],
+	[
+		"a code that holds a failed query",
+		"error",
+		"m",
+		[withCause("Error", { code: "Failed query: x\nparams: y" })],
+		{ text: "m", errorName: "Error", errorCode: "Failed query: x\nparams: [redacted]" },
+	],
 ];
 
 describe("Better Auth's logger writes one auth_log line", () => {
@@ -219,4 +227,14 @@ describe("Better Auth's logger writes one auth_log line", () => {
 
 		expect(written).toEqual([]);
 	});
+
+	it.each(["info", "debug"])(
+		"an %s event, were the level lowered, goes to console.log",
+		(level) => {
+			logAuthEvent(level, "line one\nline two", { email: "ada@example.com" });
+
+			expect(written.map((w) => w.method)).toEqual(["log"]);
+			expect(theRecord()).toEqual({ message: "auth_log", level, text: "line one" });
+		},
+	);
 });
