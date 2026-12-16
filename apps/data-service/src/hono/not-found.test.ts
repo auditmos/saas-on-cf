@@ -113,6 +113,24 @@ describe("an unmatched route's 404 headers and log", () => {
 	});
 });
 
+describe("the session check under /clients answers before routing", () => {
+	it.each([
+		{ method: "GET", path: "/clients" },
+		{ method: "PATCH", path: `/clients/${CLIENT_ID}` },
+		{ method: "GET", path: `/clients/${CLIENT_ID}/nope` },
+		{ method: "GET", path: "/clients/" },
+	])("$method $path with no bearer and no session: 401 UNAUTHORIZED", async ({ method, path }) => {
+		const res = await send(method, path);
+
+		expect(res.status).toBe(401);
+		expect(await res.json()).toEqual({
+			error: "Unauthorized",
+			code: "UNAUTHORIZED",
+			requestId: res.headers.get("x-request-id"),
+		});
+	});
+});
+
 describe("HEAD and OPTIONS on an unmatched route", () => {
 	it("HEAD /nope answers 404 with no body", async () => {
 		const res = await send("HEAD", "/nope");
