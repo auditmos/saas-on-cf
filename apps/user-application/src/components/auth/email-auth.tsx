@@ -3,10 +3,10 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { FormInput } from "@/components/form-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
 
 interface EmailAuthProps {
@@ -121,23 +121,15 @@ export function EmailAuth({ mode }: EmailAuthProps) {
 								}}
 							>
 								{(field) => (
-									<div className="space-y-1">
-										<label htmlFor={field.name} className="text-sm font-medium text-foreground">
-											Name
-										</label>
-										<Input
-											id={field.name}
-											placeholder="Your name"
-											value={field.state.value}
-											onChange={(e) => field.handleChange(e.target.value)}
-											onBlur={field.handleBlur}
-										/>
-										{field.state.meta.errors.map((error) => (
-											<p key={String(error)} className="text-destructive text-sm">
-												{error}
-											</p>
-										))}
-									</div>
+									<FormInput
+										id={field.name}
+										label="Name"
+										placeholder="Your name"
+										value={field.state.value}
+										onChange={(e) => field.handleChange(e.target.value)}
+										onBlur={field.handleBlur}
+										errors={field.state.meta.errors}
+									/>
 								)}
 							</form.Field>
 						)}
@@ -152,24 +144,16 @@ export function EmailAuth({ mode }: EmailAuthProps) {
 							}}
 						>
 							{(field) => (
-								<div className="space-y-1">
-									<label htmlFor={field.name} className="text-sm font-medium text-foreground">
-										Email
-									</label>
-									<Input
-										id={field.name}
-										type="email"
-										placeholder="you@example.com"
-										value={field.state.value}
-										onChange={(e) => field.handleChange(e.target.value)}
-										onBlur={field.handleBlur}
-									/>
-									{field.state.meta.errors.map((error) => (
-										<p key={String(error)} className="text-destructive text-sm">
-											{error}
-										</p>
-									))}
-								</div>
+								<FormInput
+									id={field.name}
+									label="Email"
+									type="email"
+									placeholder="you@example.com"
+									value={field.state.value}
+									onChange={(e) => field.handleChange(e.target.value)}
+									onBlur={field.handleBlur}
+									errors={field.state.meta.errors}
+								/>
 							)}
 						</form.Field>
 
@@ -183,24 +167,16 @@ export function EmailAuth({ mode }: EmailAuthProps) {
 							}}
 						>
 							{(field) => (
-								<div className="space-y-1">
-									<label htmlFor={field.name} className="text-sm font-medium text-foreground">
-										Password
-									</label>
-									<Input
-										id={field.name}
-										type="password"
-										placeholder="Min 8 characters"
-										value={field.state.value}
-										onChange={(e) => field.handleChange(e.target.value)}
-										onBlur={field.handleBlur}
-									/>
-									{field.state.meta.errors.map((error) => (
-										<p key={String(error)} className="text-destructive text-sm">
-											{error}
-										</p>
-									))}
-								</div>
+								<FormInput
+									id={field.name}
+									label="Password"
+									type="password"
+									placeholder="Min 8 characters"
+									value={field.state.value}
+									onChange={(e) => field.handleChange(e.target.value)}
+									onBlur={field.handleBlur}
+									errors={field.state.meta.errors}
+								/>
 							)}
 						</form.Field>
 
