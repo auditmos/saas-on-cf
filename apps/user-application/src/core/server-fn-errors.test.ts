@@ -429,13 +429,23 @@ describe("serverFnErrors — an unexpected error", () => {
 		expect(loggedRecord().route).toBe("serverFn:unknown");
 	});
 
-	it("redacts the Worker's secrets from the log", async () => {
-		env.DATABASE_PASSWORD = "npg_s3cretPassw0rd";
-		dbSpies.createClient.mockRejectedValue(new Error("password npg_s3cretPassw0rd rejected"));
+	// user-application's secrets, as its worker-configuration.d.ts declares them.
+	it.each([
+		"DATABASE_PASSWORD",
+		"DATABASE_USERNAME",
+		"BETTER_AUTH_SECRET",
+		"DATA_SERVICE_API_TOKEN",
+	])("redacts the Worker's %s from the log's message and stack", async (key) => {
+		const secret = `${key.toLowerCase()}-dummy-123`;
+		env[key] = secret;
+		dbSpies.createClient.mockRejectedValue(new Error(`rejected ${secret}`));
 
 		await invoke(await serverFn("direct", "createClientDirect"), CREATE);
 
-		expect(loggedRecord().error).toMatchObject({ message: "password [redacted] rejected" });
+		const { error } = loggedRecord() as { error: { message: string; stack: string } };
+		expect(error.message).toBe("rejected [redacted]");
+		expect(error.stack).toContain("rejected [redacted]");
+		expect(JSON.stringify(error)).not.toContain(secret);
 	});
 });
 

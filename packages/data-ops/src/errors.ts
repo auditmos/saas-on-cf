@@ -124,15 +124,18 @@ export function validationError(error: ZodFailure): AppError {
 }
 
 /**
- * Env values that must never reach the log. No caller passes a request's
- * credentials in, but an upstream driver can echo the one it was handed back
- * inside an error message, and that message is logged verbatim.
+ * Env values that must never reach the log: every credential either Worker
+ * reads (`scripts/log-redaction.test.ts` holds both apps to this list). No
+ * caller passes a request's credentials in, but an upstream driver can echo
+ * the one it was handed back inside an error message, and that message is
+ * logged verbatim.
  */
 const SECRET_ENV_KEYS = [
 	"DATABASE_PASSWORD",
 	"DATABASE_USERNAME",
 	"API_TOKEN",
 	"BETTER_AUTH_SECRET",
+	"DATA_SERVICE_API_TOKEN",
 ] as const;
 
 /** Short values would match too much unrelated text to be worth substituting. */

@@ -280,20 +280,23 @@ describe("logUnhandledError", () => {
 		expect(onlyRecord().error.name).toBe("InvariantError");
 	});
 
-	it.each(["DATABASE_PASSWORD", "DATABASE_USERNAME", "API_TOKEN", "BETTER_AUTH_SECRET"])(
-		"redacts the value of %s in the message and the stack",
-		(key) => {
-			const secret = "s3cret-value-1234";
-			const error = new Error(`connect failed with ${secret}`);
+	it.each([
+		"DATABASE_PASSWORD",
+		"DATABASE_USERNAME",
+		"API_TOKEN",
+		"BETTER_AUTH_SECRET",
+		"DATA_SERVICE_API_TOKEN",
+	])("redacts the value of %s in the message and the stack", (key) => {
+		const secret = "s3cret-value-1234";
+		const error = new Error(`connect failed with ${secret}`);
 
-			logUnhandledError({ ...context, env: { [key]: secret }, error });
+		logUnhandledError({ ...context, env: { [key]: secret }, error });
 
-			const record = onlyRecord();
-			expect(record.error.message).toBe("connect failed with [redacted]");
-			expect(record.error.stack).toContain("[redacted]");
-			expect(JSON.stringify(record)).not.toContain(secret);
-		},
-	);
+		const record = onlyRecord();
+		expect(record.error.message).toBe("connect failed with [redacted]");
+		expect(record.error.stack).toContain("[redacted]");
+		expect(JSON.stringify(record)).not.toContain(secret);
+	});
 
 	it("redacts a secret of exactly 8 characters", () => {
 		logUnhandledError({
