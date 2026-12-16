@@ -13,6 +13,36 @@ const source = (page: string) => readFileSync(resolve(DASHBOARD, page), "utf8");
 
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 
+const ALERT_PAGES = [
+	{ page: "direct/list.tsx", errors: ["error"] },
+	{ page: "binding/list.tsx", errors: ["error"] },
+	{ page: "api/list.tsx", errors: ["error"] },
+	{ page: "direct/read.tsx", errors: ["error"] },
+	{ page: "binding/read.tsx", errors: ["error"] },
+	{ page: "api/read.tsx", errors: ["error"] },
+	{ page: "direct/delete.tsx", errors: ["fetchError", "deleteMutation.error"] },
+	{ page: "binding/delete.tsx", errors: ["fetchError", "deleteMutation.error"] },
+	{ page: "api/delete.tsx", errors: ["fetchError", "deleteMutation.error"] },
+];
+
+describe.each(ALERT_PAGES)(
+	"$page shows each error in a whole-form alert with its request id",
+	({ page, errors }) => {
+		const code = source(page);
+
+		it.each(errors)("%s goes through placeError with no inputs", (error) => {
+			expect(count(code, `alert={placeError(${error}, []).form}`)).toBe(1);
+			expect(code).not.toContain(`${error}.message`);
+		});
+
+		it("reads no error itself", () => {
+			expect(code).not.toContain("instanceof AppError");
+			expect(code).not.toContain("instanceof Error ?");
+			expect(code).not.toContain(".isError");
+		});
+	},
+);
+
 const FORM_PAGES = [
 	{ page: "direct/create.tsx", mutation: "mutation" },
 	{ page: "binding/create.tsx", mutation: "mutation" },

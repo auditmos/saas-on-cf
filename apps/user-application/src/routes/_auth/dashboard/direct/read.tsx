@@ -2,6 +2,7 @@ import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -99,14 +100,7 @@ Response → React Query cache → Component`}
 						</Button>
 					</form>
 
-					{error && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{error instanceof Error ? error.message : "Failed to fetch client"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(error, []).form} />
 
 					{isLoading && (
 						<div className="flex items-center gap-2">

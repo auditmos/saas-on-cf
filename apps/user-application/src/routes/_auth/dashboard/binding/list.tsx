@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { clientBindingQueries } from "@/lib/query-keys";
@@ -62,14 +62,7 @@ Response → React Query cache → Table render`}
 					<CardTitle>Clients List</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{error && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{error instanceof Error ? error.message : "Failed to fetch clients"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(error, []).form} />
 
 					{isLoading && (
 						<div className="flex items-center gap-2">

@@ -1,7 +1,7 @@
-import { AppError } from "@repo/data-ops/errors";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -78,27 +78,9 @@ Response → Invalidate queries → UI refresh`}
 					<CardTitle>Delete Client</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{fetchError && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{fetchError instanceof AppError
-									? `${fetchError.message} (${fetchError.status})`
-									: "Failed to fetch clients. Is data-service running?"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(fetchError, []).form} />
 
-					{deleteMutation.isError && (
-						<Alert variant="destructive">
-							<AlertTitle>Delete Error</AlertTitle>
-							<AlertDescription>
-								{deleteMutation.error instanceof Error
-									? deleteMutation.error.message
-									: "Failed to delete"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Delete Error" alert={placeError(deleteMutation.error, []).form} />
 
 					{deleteMutation.isSuccess && (
 						<Alert variant="success">
