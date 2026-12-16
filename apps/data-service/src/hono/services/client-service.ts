@@ -10,7 +10,7 @@ import {
 	type PaginationRequest,
 	updateClient as updateClientQuery,
 } from "@repo/data-ops/client";
-import { isUniqueViolation } from "@repo/data-ops/database/errors";
+import { isUniqueViolation } from "@repo/data-ops/errors";
 import type { Result } from "../types/result";
 
 export async function getClients(params: PaginationRequest): Promise<Result<ClientListResponse>> {

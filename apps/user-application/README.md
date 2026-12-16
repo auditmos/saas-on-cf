@@ -373,11 +373,11 @@ throw new AppError("Account pending approval", "NOT_APPROVED", 403);
 — translating a driver error into something a user can read. Drizzle puts the
 Postgres error in `error.cause`, never in `error.message` (which only ever holds
 the failed SQL), so the constraint check reads the pg code through
-`isUniqueViolation` from `@repo/data-ops/database/errors` rather than matching
+`isUniqueViolation` from `@repo/data-ops/errors` rather than matching
 on a string:
 
 ```typescript
-import { isUniqueViolation } from "@repo/data-ops/database/errors";
+import { isUniqueViolation } from "@repo/data-ops/errors";
 
 try {
   const client = await createClient(ctx.data);

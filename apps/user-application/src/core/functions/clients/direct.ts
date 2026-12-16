@@ -12,7 +12,7 @@ import {
 	PaginationRequestSchema,
 	updateClient,
 } from "@repo/data-ops/client";
-import { isUniqueViolation } from "@repo/data-ops/database/errors";
+import { isUniqueViolation } from "@repo/data-ops/errors";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { AppError } from "@/core/errors";
