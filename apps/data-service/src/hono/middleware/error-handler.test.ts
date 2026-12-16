@@ -357,6 +357,72 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 	});
 });
 
+/**
+ * The `X-Request-Id` header of every error answer is the request's own id,
+ * whatever headers a prepared response carries; its other headers are kept.
+ */
+describe("an error answer's X-Request-Id is the request's id", () => {
+	const ROWS: {
+		name: string;
+		thrown: () => HTTPException;
+		status: number;
+		kept?: Record<string, string>;
+	}[] = [
+		{
+			name: "502 whose response has its own X-Request-Id",
+			thrown: () =>
+				new HTTPException(502, {
+					res: Response.json(
+						{ error: "up" },
+						{ status: 502, headers: { "X-Request-Id": "inner" } },
+					),
+				}),
+			status: 502,
+		},
+		{
+			name: "429 whose response has its own x-request-id and Retry-After",
+			thrown: () =>
+				new HTTPException(429, {
+					res: Response.json(
+						{ error: "Too many requests" },
+						{ status: 429, headers: { "x-request-id": "inner", "Retry-After": "1" } },
+					),
+				}),
+			status: 429,
+			kept: { "Retry-After": "1" },
+		},
+		{
+			name: "429 whose response has only Retry-After",
+			thrown: () =>
+				new HTTPException(429, {
+					res: Response.json(
+						{ error: "Too many requests" },
+						{ status: 429, headers: { "Retry-After": "1" } },
+					),
+				}),
+			status: 429,
+			kept: { "Retry-After": "1" },
+		},
+		{ name: "403 without a response", thrown: () => new HTTPException(403), status: 403 },
+	];
+
+	it.each(ROWS)("$name", async ({ thrown, status, kept = {} }) => {
+		const res = await workerThatThrows(thrown()).fetch(
+			new Request("http://localhost/clients/c-1", { headers: { "x-request-id": "req-7" } }),
+			env,
+		);
+
+		expect(res.status).toBe(status);
+		expect(res.headers.get("x-request-id")).toBe("req-7");
+		expect(((await res.json()) as { requestId: unknown }).requestId).toBe("req-7");
+		for (const [name, value] of Object.entries(kept)) {
+			expect(res.headers.get(name), `keeps ${name}`).toBe(value);
+		}
+		if (status >= 500) expect(onlyRecord().requestId).toBe("req-7");
+		else expect(logged, "a 4xx is not logged").toHaveLength(0);
+	});
+});
+
 /** Each case reads the JSON line `logUnhandledError` wrote, as the log pipeline sees it. */
 describe("the log record carries no credentials and no caller data", () => {
 	const SESSION = "better-auth.session_token=a-real-looking-session-value";

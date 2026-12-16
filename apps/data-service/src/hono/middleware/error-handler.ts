@@ -55,11 +55,14 @@ async function sentFields(err: HTTPException): Promise<Record<string, unknown>> 
 	}
 }
 
+/** Not taken from a prepared response: the body's type and length, and the request's own id. */
+const UNKEPT_HEADERS = new Set(["content-type", "content-length", "x-request-id"]);
+
 /** An exception built from a response keeps that response's headers, e.g. `Retry-After`. */
 function keepSentHeaders(c: Context, err: HTTPException): void {
 	if (!err.res) return;
 	for (const [name, value] of err.res.headers) {
-		if (name === "content-type" || name === "content-length") continue;
+		if (UNKEPT_HEADERS.has(name)) continue;
 		c.header(name, value);
 	}
 }
