@@ -1,5 +1,7 @@
 import { AppError } from "@repo/data-ops/errors";
 import {
+	focusManager,
+	onlineManager,
 	QueryClient,
 	QueryClientProvider,
 	QueryObserver,
@@ -58,6 +60,23 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
 			seenQueryOptions.push(options);
 			return (actual.useQuery as (o: unknown, c?: unknown) => unknown)(options, client);
 		}) as typeof actual.useQuery,
+	};
+});
+
+/** The search form's `onSubmit` from the latest render: what pressing Search runs. */
+type SearchSubmit = (submit: { value: { searchId: string } }) => unknown;
+const seenSearchSubmits = vi.hoisted(() => [] as SearchSubmit[]);
+
+vi.mock("@tanstack/react-form", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@tanstack/react-form")>();
+	return {
+		...actual,
+		useForm: ((options: { defaultValues?: object; onSubmit?: SearchSubmit }) => {
+			if (options.onSubmit && options.defaultValues && "searchId" in options.defaultValues) {
+				seenSearchSubmits.push(options.onSubmit);
+			}
+			return (actual.useForm as (o: unknown) => unknown)(options);
+		}) as typeof actual.useForm,
 	};
 });
 
@@ -165,7 +184,21 @@ async function openPage(
 		await router.load();
 		return html();
 	};
-	return { html, search, queryClient };
+	/** Pressing Search with `id` in the field, as the page rendered last; the page awaits its own reload. */
+	const submitSearch = async (id: string) => {
+		router.startTransition = coreStartTransition;
+		await seenSearchSubmits.at(-1)?.({ value: { searchId: id } });
+		return html();
+	};
+	/** A `QueryObserver` with the options the page last passed to `useQuery`: the mounted page. */
+	const mountQuery = () => {
+		const observer = new QueryObserver(
+			queryClient,
+			seenQueryOptions.at(-1) as QueryObserverOptions,
+		);
+		return { observer, unmount: observer.subscribe(() => {}) };
+	};
+	return { html, search, submitSearch, mountQuery, queryClient };
 }
 
 beforeEach(() => {
@@ -174,6 +207,8 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	focusManager.setFocused(undefined);
+	onlineManager.setOnline(true);
 });
 
 const fnOf = (page: Page) => getOne[page.pattern];
@@ -294,4 +329,154 @@ describe.each(PAGES)("$page — a failed fetch of the client shows in the page's
 			queryClient.clear();
 		},
 	);
+});
+
+/**
+ * A failed fetch is shown without the page fetching it again on its own, but
+ * it is never final (round 2). The pages' behaviour before #85 decides each
+ * row: query-core's refetch defaults for a query with data, the error screen's
+ * "Try again" (`router.invalidate()`) for one without.
+ */
+describe.each(PAGES)("$page — a failed fetch is never final", (page) => {
+	const key = ["clients", "detail", UUID, page.pattern];
+	const REFRESHED = { ...CLIENT, email: "ada@refreshed.example.com" };
+	/** `getOne` answers `UUID` with `REFRESHED` while `up()`, else with the page's 500. */
+	let serverUp = false;
+	const up = () => {
+		serverUp = true;
+	};
+	beforeEach(() => {
+		serverUp = false;
+		fnOf(page).mockImplementation(async () => {
+			if (serverUp) return REFRESHED;
+			throw page.failure;
+		});
+	});
+
+	/** The page open at `UUID` whose fetch failed: error, no data. */
+	async function failedWithoutData() {
+		const opened = await openPage(page, UUID, { on: "browser" });
+		expect(opened.html()).toContain("<p>Internal server error</p>");
+		fnOf(page).mockClear();
+		return opened;
+	}
+
+	/**
+	 * The page open at `UUID`, showing it and mounted, then left open: its data
+	 * goes stale (`staleTime` 60 s) and, if `refreshFailed`, a background refresh
+	 * failed (error, with data).
+	 */
+	async function openedThenStale({ refreshFailed }: { refreshFailed: boolean }) {
+		up();
+		const opened = await openPage(page, UUID, { on: "browser" });
+		opened.html();
+		opened.queryClient.mount();
+		const mounted = opened.mountQuery();
+		const query = opened.queryClient.getQueryCache().find({ queryKey: key });
+		query?.setState({
+			...query.state,
+			dataUpdatedAt: Date.now() - 61_000,
+			...(refreshFailed && {
+				status: "error" as const,
+				error: page.failure,
+				errorUpdatedAt: Date.now(),
+			}),
+		});
+		if (refreshFailed) expect(opened.html()).toContain("<p>Internal server error</p>");
+		serverUp = false;
+		fnOf(page).mockClear();
+		const unmount = () => {
+			mounted.unmount();
+			opened.queryClient.unmount();
+		};
+		return { opened, unmount };
+	}
+
+	async function expectRefreshed(opened: Awaited<ReturnType<typeof openPage>>) {
+		await vi.waitFor(() => expect(fnOf(page)).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(opened.queryClient.isFetching()).toBe(0));
+		const shown = opened.html();
+		expect(shown).toContain("ada@refreshed.example.com");
+		expect(shown).not.toContain("Internal server error");
+		expect(fnOf(page)).toHaveBeenCalledTimes(1);
+	}
+
+	it("error, no data — mount: no fetch, the alert shows", async () => {
+		const opened = await failedWithoutData();
+		const { unmount } = opened.mountQuery();
+		await new Promise((settle) => setTimeout(settle, 50));
+
+		expect(fnOf(page)).not.toHaveBeenCalled();
+		expect(opened.html()).toContain("<p>Internal server error</p>");
+		unmount();
+	});
+
+	it("error, no data — Search with the same id, server works: one fetch, the client shows", async () => {
+		const opened = await failedWithoutData();
+		const { unmount } = opened.mountQuery();
+		up();
+
+		await opened.submitSearch(UUID);
+
+		await expectRefreshed(opened);
+		unmount();
+	});
+
+	it("error, no data — Search with the same id, server still fails: one fetch, the alert stays", async () => {
+		const opened = await failedWithoutData();
+		const { unmount } = opened.mountQuery();
+
+		const shown = await opened.submitSearch(UUID);
+
+		expect(fnOf(page)).toHaveBeenCalledTimes(1);
+		expect(shown).toContain("<p>Internal server error</p>");
+		expect(shown).toContain(SEARCH_FIELD);
+		unmount();
+	});
+
+	const focus = {
+		event: "window focus",
+		away: () => focusManager.setFocused(false),
+		back: () => focusManager.setFocused(true),
+	};
+	const reconnect = {
+		event: "reconnect",
+		away: () => onlineManager.setOnline(false),
+		back: () => onlineManager.setOnline(true),
+	};
+
+	it.each([focus, reconnect])(
+		"error, with data, stale — $event, server works: one fetch, the alert goes",
+		async ({ away, back }) => {
+			const { opened, unmount } = await openedThenStale({ refreshFailed: true });
+			away();
+			up();
+
+			back();
+
+			await expectRefreshed(opened);
+			unmount();
+		},
+	);
+
+	it("error, with data — invalidateQueries on its key: refetched", async () => {
+		const { opened, unmount } = await openedThenStale({ refreshFailed: true });
+		up();
+
+		await opened.queryClient.invalidateQueries({ queryKey: key });
+
+		await expectRefreshed(opened);
+		unmount();
+	});
+
+	it("success, stale — window focus: refetched", async () => {
+		const { opened, unmount } = await openedThenStale({ refreshFailed: false });
+		focus.away();
+		up();
+
+		focus.back();
+
+		await expectRefreshed(opened);
+		unmount();
+	});
 });
