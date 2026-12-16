@@ -45,11 +45,13 @@ describe("getAuth", () => {
 		vi.resetModules();
 	});
 
-	it("throws an AuthNotInitializedError before setAuth() runs", async () => {
+	it("throws an InvariantError before setAuth() runs", async () => {
 		const { getAuth } = await import("./server");
+		const { InvariantError } = await import("../errors");
 
+		expect(() => getAuth()).toThrow(InvariantError);
 		expect(() => getAuth()).toThrow(
-			expect.objectContaining({ name: "AuthNotInitializedError", message: "Auth not initialized" }),
+			expect.objectContaining({ name: "InvariantError", message: "Auth not initialized" }),
 		);
 	});
 });
