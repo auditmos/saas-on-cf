@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { z } from "zod";
 import {
 	AppError,
 	codeForStatus,
@@ -9,6 +10,7 @@ import {
 	logUnhandledError,
 	type Result,
 	unwrap,
+	validationError,
 } from "./errors";
 
 /**
@@ -55,8 +57,11 @@ describe("AppError", () => {
 		});
 	});
 
-	it("has no field when none was given", () => {
-		expect(new AppError("Client not found", "NOT_FOUND", 404).field).toBeUndefined();
+	it("has no field key when none was given", () => {
+		const err = new AppError("Client not found", "NOT_FOUND", 404);
+
+		expect(err.field).toBeUndefined();
+		expect("field" in err).toBe(false);
 	});
 
 	it("accepts the domain code NOT_APPROVED", () => {
@@ -85,6 +90,79 @@ describe("unwrap", () => {
 		const result: Result<{ id: string }> = { ok: false, error };
 
 		expect(() => unwrap(result)).toThrow(error);
+	});
+});
+
+/**
+ * The one mapping from a Zod failure to the error body (#72, point 5): the
+ * first issue's own message, and its path joined by "." as the field.
+ */
+describe("validationError", () => {
+	function failureOf(schema: z.ZodType, input: unknown): z.ZodError {
+		const result = schema.safeParse(input);
+		if (result.success) throw new Error("expected the input to fail its schema");
+		return result.error;
+	}
+
+	it("answers 400 VALIDATION with the first issue's message, not Zod's error.message", () => {
+		const schema = z.object({
+			name: z.string().min(1, "Name is required"),
+			email: z.email("Invalid email format"),
+		});
+		const zodError = failureOf(schema, { name: "", email: "x" });
+
+		const err = validationError(zodError);
+
+		expect(zodError.issues).toHaveLength(2);
+		expect(err).toBeInstanceOf(AppError);
+		expect(err).toMatchObject({
+			message: "Name is required",
+			code: "VALIDATION",
+			status: 400,
+			field: "name",
+		});
+		expect(err.message).not.toBe(zodError.message);
+		expect(err.message).not.toBe(z.prettifyError(zodError));
+	});
+
+	it("joins a nested schema's path with '.'", () => {
+		const schema = z.object({
+			address: z.object({ zip: z.string().length(5, "Zip has 5 digits") }),
+		});
+
+		const err = validationError(failureOf(schema, { address: { zip: "1" } }));
+
+		expect(err.message).toBe("Zip has 5 digits");
+		expect(err.field).toBe("address.zip");
+	});
+
+	it("joins a numeric segment the same way", () => {
+		const schema = z.object({
+			items: z.array(z.object({ name: z.string().min(1, "Name is required") })),
+		});
+
+		const err = validationError(failureOf(schema, { items: [{ name: "" }] }));
+
+		expect(err.field).toBe("items.0.name");
+	});
+
+	it("leaves field out of the object when the path is empty", () => {
+		const schema = z.object({ name: z.string().optional() }).refine((data) => data.name, {
+			error: "At least one field required",
+		});
+
+		const err = validationError(failureOf(schema, {}));
+
+		expect(err.message).toBe("At least one field required");
+		expect(Object.hasOwn(err, "field")).toBe(false);
+		expect("field" in err).toBe(false);
+	});
+
+	it("answers Zod's generic message with no field for an error without issues", () => {
+		const err = validationError(new z.ZodError([]));
+
+		expect(err).toMatchObject({ message: "Invalid input", code: "VALIDATION", status: 400 });
+		expect("field" in err).toBe(false);
 	});
 });
 

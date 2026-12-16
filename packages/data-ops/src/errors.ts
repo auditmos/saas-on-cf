@@ -53,16 +53,22 @@ export function codeForStatus(status: number): ErrorCode {
 	return CODE_BY_STATUS[status] ?? "BAD_REQUEST";
 }
 
-/** An expected failure: its message, code and field reach the client. */
+/**
+ * An expected failure: its message, code and field reach the client. Without a
+ * field the object has no `field` key at all.
+ */
 export class AppError extends Error {
+	declare readonly field?: string;
+
 	constructor(
 		message: string,
 		public readonly code: ErrorCode,
 		public readonly status: number,
-		public readonly field?: string,
+		field?: string,
 	) {
 		super(message);
 		this.name = "AppError";
+		if (field !== undefined) this.field = field;
 	}
 }
 
@@ -91,6 +97,19 @@ export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError };
 export function unwrap<T>(result: Result<T>): T {
 	if (!result.ok) throw result.error;
 	return result.data;
+}
+
+/**
+ * The one mapping from a Zod failure to the error body (#72, point 5): the
+ * first issue's own message, and its path joined by "." as `field`, which is
+ * absent when the path is empty. Never Zod's `error.message` or
+ * `z.prettifyError()`: both list every issue.
+ */
+export function validationError(error: z.core.$ZodError): AppError {
+	const issue = error.issues[0];
+	if (!issue) return new AppError("Invalid input", "VALIDATION", 400);
+	const field = issue.path.map(String).join(".");
+	return new AppError(issue.message, "VALIDATION", 400, field || undefined);
 }
 
 /**
