@@ -36,7 +36,7 @@ describe("logUnhandledError redacts every character of every secret", () => {
 		return env;
 	}
 
-	/** The issue's table: case, A, B, input, logged text; `undefined` is unset. */
+	/** Case, A, B, input, logged text; `undefined` is unset. The issue's table comes first. */
 	const ROWS: [string, string | undefined, string | undefined, string, string][] = [
 		["prefix", "abcdefgh", "abcdefgh-tail", "tok abcdefgh-tail", "tok [redacted]"],
 		["middle", "cdefghij", "abcdefghijkl", "tok abcdefghijkl", "tok [redacted]"],
