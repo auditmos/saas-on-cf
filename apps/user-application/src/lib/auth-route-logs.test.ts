@@ -32,6 +32,17 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+/** Neon's HTTP endpoint answering every query with no rows. Returns the SQL it was sent. */
+function databaseWithNoUser(): string[] {
+	const queries: string[] = [];
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+		const { query } = JSON.parse(String(init?.body)) as { query: string };
+		queries.push(query);
+		return Response.json({ command: "SELECT", fields: [], rows: [], rowCount: 0 });
+	});
+	return queries;
+}
+
 /** Every `fetch` fails the way it does when the database host cannot be reached. Returns the SQL it was sent. */
 function databaseUnreachable(): string[] {
 	const queries: string[] = [];
@@ -120,6 +131,22 @@ describe("the database is unreachable: no console line carries the email or the 
 					),
 				}),
 			}),
+		]);
+	});
+});
+
+describe("an APIError is still Better Auth's router's to answer", () => {
+	it("sign-in with an unknown email: 401 with its body; Better Auth's own warning, no email", async () => {
+		const queries = databaseWithNoUser();
+		const lines = captureConsole();
+
+		const res = await post("sign-in/email", { email: EMAIL, password: PASSWORD });
+
+		expect(res.status).toBe(401);
+		expect(await res.json()).toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD" });
+		expect(queries.some((q) => q.includes('from "auth_user"'))).toBe(true);
+		expect(lines.map((line) => JSON.parse(line))).toEqual([
+			{ message: "auth_log", level: "warn", text: "User not found" },
 		]);
 	});
 });
