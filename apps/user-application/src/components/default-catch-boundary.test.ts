@@ -15,9 +15,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 
 /**
  * What the root `errorComponent` shows for an error a route's loader throws:
- * a Binding page's `ensureQueryData` rethrows the server function's `ApiError`
- * before the page renders, so this, not the page's own alert, is what the user
- * sees (opened directly or reached by navigation).
+ * a List or Delete page's `ensureQueryData` rethrows the server function's
+ * error before the page renders, so this, not the page's own alert, is what
+ * the user sees (opened directly or reached by navigation). Read and Update
+ * pages prefetch instead and show the error in their alert (#85,
+ * `form-error/detail-pages.test.ts`).
  */
 const shown = (error: unknown) =>
 	renderToStaticMarkup(createElement(DefaultCatchBoundary, { error, reset: () => {} }));
@@ -31,7 +33,7 @@ describe("DefaultCatchBoundary — the text of a failed load", () => {
 			reference: "Request ID: r-1",
 		},
 		{
-			thrown: "ApiError with a request id (Binding read, not-a-uuid, 400)",
+			thrown: "ApiError with a field and a request id (400)",
 			error: new ApiError("Invalid ID format", 400, "VALIDATION", "id", "r-2"),
 			message: "Invalid ID format",
 			reference: "Request ID: r-2",

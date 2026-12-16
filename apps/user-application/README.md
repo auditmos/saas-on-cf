@@ -481,10 +481,15 @@ request id:
 <FormErrorAlert title="Error" alert={placeError(error, []).form} />
 ```
 
-A failed load never reaches that alert. Where the route's loader awaits its
-query (`ensureQueryData`, or `queryClient.query` on Binding → List: Direct and
-Binding list, read, update and delete), the error
-is thrown before the page renders, and the root `errorComponent`,
+On the Direct and Binding Read and Update pages a failed load reaches that
+alert too: the loader calls `prefetchQuery`, which never throws, so the error
+stays in the query cache, and the page's `useQuery` sets `retryOnMount: false`
+to show it rather than fetch again. The page keeps its search field, and a new
+id loads as usual.
+
+Where the route's loader awaits its query instead (`ensureQueryData`, or
+`queryClient.query` on Binding → List: Direct and Binding list and delete), the
+error is thrown before the page renders, and the root `errorComponent`,
 [`DefaultCatchBoundary`](./src/components/default-catch-boundary.tsx), shows it
 instead. Its text is `errorAlert(error)`, the function behind every whole-form
 alert, so a Binding page's `ApiError` shows its request id there too. A Direct

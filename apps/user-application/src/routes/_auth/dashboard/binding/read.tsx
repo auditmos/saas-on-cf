@@ -19,7 +19,8 @@ export const Route = createFileRoute("/_auth/dashboard/binding/read")({
 	loaderDeps: ({ search }) => ({ clientId: search.clientId }),
 	loader: async ({ context, deps }) => {
 		if (deps.clientId) {
-			await context.queryClient.ensureQueryData(clientBindingQueries.detail(deps.clientId));
+			// Never throws: a failed fetch stays in the cache, and the page shows it in its alert.
+			await context.queryClient.prefetchQuery(clientBindingQueries.detail(deps.clientId));
 		}
 	},
 });
@@ -37,6 +38,8 @@ function BindingReadPage() {
 		...clientBindingQueries.detail(clientId ?? ""),
 		enabled: !!clientId,
 		placeholderData: (prev) => prev,
+		// The loader already fetched: show its error, do not fetch again on mount.
+		retryOnMount: false,
 	});
 
 	const searchForm = useForm({
@@ -59,7 +62,7 @@ function BindingReadPage() {
 						{`Browser Navigation
     │
     │ 1. Route loader runs (SSR)
-    │    queryClient.ensureQueryData(...)
+    │    queryClient.prefetchQuery(...)
     ▼
 Server Function (getClientBinding)
     │
