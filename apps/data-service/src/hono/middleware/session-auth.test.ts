@@ -1,13 +1,18 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { onErrorHandler } from "./error-handler";
+import { requestId } from "./request-id";
 import { type GetSession, sessionAuth } from "./session-auth";
 
 const BEARER = "test-bearer-1234";
 
 const noSession: GetSession = async () => null;
 
+// Wired like app.ts: a rejection reaches the caller through onErrorHandler.
 function buildApp(getSession: GetSession = noSession) {
 	const app = new Hono<{ Bindings: Env }>();
+	app.use("*", requestId());
+	app.onError(onErrorHandler);
 	app.use("/protected", sessionAuth({ bearer: BEARER, getSession }));
 	app.get("/protected", (c) => c.text("ok"));
 	return app;
@@ -31,14 +36,19 @@ describe("sessionAuth middleware", () => {
 		expect(await res.text()).toBe("ok");
 	});
 
-	it("rejects requests bearing a wrong token", async () => {
+	it("rejects requests bearing a wrong token, with the request id", async () => {
 		const app = buildApp();
 		const res = await app.fetch(
 			new Request("http://localhost/protected", {
-				headers: { Authorization: "Bearer wrong-token" },
+				headers: { Authorization: "Bearer wrong-token", "x-request-id": "req-401" },
 			}),
 		);
 		expect(res.status).toBe(401);
+		expect(await res.json()).toEqual({
+			error: "Unauthorized",
+			code: "UNAUTHORIZED",
+			requestId: "req-401",
+		});
 	});
 
 	it("allows requests carrying a valid Better Auth session cookie", async () => {

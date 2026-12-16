@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
 
 export type GetSession = (req: Request) => Promise<unknown | null>;
 
@@ -24,6 +25,6 @@ export const sessionAuth = (opts: SessionAuthOptions): MiddlewareHandler<{ Bindi
 		if (session) {
 			return next();
 		}
-		return c.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, 401);
+		throw new HTTPException(401, { message: "Unauthorized" });
 	};
 };

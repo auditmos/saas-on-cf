@@ -1,7 +1,6 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { ApiError, createErrorResponse, isError } from "../utils/error-handling";
 
 /**
  * Env values that must never reach the log. The handler never reads a request's
@@ -26,32 +25,79 @@ interface LoggedFailure {
 	error: { name: string; message: string; stack?: string };
 }
 
+/**
+ * What every thrown error reaches the caller as. `error` and `code` match what
+ * `resultToResponse` sends for a service failure, so `ErrorResponseSchema`
+ * reads both; `requestId` joins the body to the log record.
+ */
+interface ErrorBody {
+	[field: string]: unknown;
+	error: string;
+	code: string;
+	requestId: string;
+}
+
+const STATUS_TEXT: Record<number, { error: string; code: string }> = {
+	400: { error: "Bad Request", code: "BAD_REQUEST" },
+	401: { error: "Unauthorized", code: "UNAUTHORIZED" },
+	403: { error: "Forbidden", code: "FORBIDDEN" },
+	404: { error: "Not Found", code: "NOT_FOUND" },
+	409: { error: "Conflict", code: "CONFLICT" },
+	429: { error: "Too Many Requests", code: "RATE_LIMITED" },
+	500: { error: "Internal server error", code: "INTERNAL_ERROR" },
+};
+
+function statusText(status: number): { error: string; code: string } {
+	return (
+		STATUS_TEXT[status] ??
+		(status >= 500
+			? { error: "Internal server error", code: "INTERNAL_ERROR" }
+			: { error: "Error", code: "REQUEST_ERROR" })
+	);
+}
+
 function toContentfulStatusCode(code: number): ContentfulStatusCode {
 	if (code >= 400 && code <= 599) return code as ContentfulStatusCode;
 	return 500;
 }
 
-function getHttpStatusMessage(status: number): string {
-	const messages: Record<number, string> = {
-		400: "Bad Request",
-		401: "Unauthorized",
-		403: "Forbidden",
-		404: "Not Found",
-		409: "Conflict",
-		429: "Too Many Requests",
-		500: "Internal Server Error",
-	};
-	return messages[status] || "Error";
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function getHttpExceptionMessage(e: HTTPException): Promise<string> {
-	if (e.message) return e.message;
+/** The JSON object an `HTTPException` was built from (`{ res }`), or nothing. */
+async function sentFields(err: HTTPException): Promise<Record<string, unknown>> {
+	if (!err.res) return {};
 	try {
-		const res = e.getResponse();
-		return (await res.text()) || getHttpStatusMessage(e.status);
+		const parsed: unknown = await err.res.clone().json();
+		return isRecord(parsed) ? parsed : {};
 	} catch {
-		return getHttpStatusMessage(e.status);
+		return {};
 	}
+}
+
+/** An exception built from a response keeps that response's headers, e.g. `Retry-After`. */
+function keepSentHeaders(c: Context, err: HTTPException): void {
+	if (!err.res) return;
+	for (const [name, value] of err.res.headers) {
+		if (name === "content-type" || name === "content-length") continue;
+		c.header(name, value);
+	}
+}
+
+async function httpExceptionBody(
+	err: HTTPException,
+	status: number,
+	requestId: string,
+): Promise<ErrorBody> {
+	const sent = await sentFields(err);
+	const fallback = statusText(status);
+	return {
+		...sent,
+		error: typeof sent.error === "string" ? sent.error : err.message || fallback.error,
+		code: typeof sent.code === "string" ? sent.code : fallback.code,
+		requestId,
+	};
 }
 
 function secretValues(env: unknown): string[] {
@@ -71,15 +117,12 @@ function redact(text: string, secrets: string[]): string {
 	return out;
 }
 
-function describeError(err: unknown, secrets: string[]): LoggedFailure["error"] {
-	if (isError(err)) {
-		return {
-			name: err.name,
-			message: redact(err.message, secrets),
-			...(err.stack ? { stack: redact(err.stack, secrets) } : {}),
-		};
-	}
-	return { name: typeof err, message: redact(String(err), secrets) };
+function describeError(err: Error, secrets: string[]): LoggedFailure["error"] {
+	return {
+		name: err.name,
+		message: redact(err.message, secrets),
+		...(err.stack ? { stack: redact(err.stack, secrets) } : {}),
+	};
 }
 
 /**
@@ -88,7 +131,7 @@ function describeError(err: unknown, secrets: string[]): LoggedFailure["error"] 
  * id, the matched route and the stack — never the URL, headers, cookies or body,
  * so nothing the caller sent can be read back out of the log.
  */
-function logUnexpectedFailure(c: Context, err: unknown, status: number, requestId: string): void {
+function logUnexpectedFailure(c: Context, err: Error, status: number, requestId: string): void {
 	if (status < 500) return;
 
 	const payload: LoggedFailure = {
@@ -104,28 +147,24 @@ function logUnexpectedFailure(c: Context, err: unknown, status: number, requestI
 	console.error(payload);
 }
 
-export async function onErrorHandler(err: unknown, c: Context) {
+/**
+ * The one place an error body is written. Services answer expected failures
+ * through `resultToResponse`; middleware and anything unexpected throw, and
+ * land here. Hono hands `onError` only `Error` instances; anything else thrown
+ * propagates past it.
+ */
+export async function onErrorHandler(err: Error, c: Context) {
 	const requestId = c.get("requestId") || "unknown";
-
-	if (err instanceof HTTPException) {
-		const msg = await getHttpExceptionMessage(err);
-		logUnexpectedFailure(c, err, err.status, requestId);
-		c.header("x-request-id", requestId);
-		return c.json({ error: msg, requestId }, toContentfulStatusCode(err.status));
-	}
-
 	c.header("x-request-id", requestId);
 
-	if (err instanceof ApiError) {
-		logUnexpectedFailure(c, err, err.statusCode, requestId);
-		return c.json(createErrorResponse(err), toContentfulStatusCode(err.statusCode));
+	if (err instanceof HTTPException) {
+		const status = toContentfulStatusCode(err.status);
+		logUnexpectedFailure(c, err, status, requestId);
+		keepSentHeaders(c, err);
+		return c.json(await httpExceptionBody(err, status, requestId), status);
 	}
 
 	logUnexpectedFailure(c, err, 500, requestId);
-
-	if (isError(err)) {
-		return c.json(createErrorResponse(err), 500);
-	}
-
-	return c.json({ error: "Internal server error" }, 500);
+	const body: ErrorBody = { error: err.message, code: statusText(500).code, requestId };
+	return c.json(body, 500);
 }

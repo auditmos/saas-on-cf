@@ -1,5 +1,6 @@
 import { enforceRateLimit, rateLimitHeaders, type WorkerName } from "@repo/data-ops/rate-limit";
 import type { MiddlewareHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
 
 /**
  * Thin adapter over the shared rate-limit policy.
@@ -19,7 +20,8 @@ export const rateLimiter = (worker: WorkerName): MiddlewareHandler<{ Bindings: E
 
 		if (!outcome.metered) return next();
 
-		if (!outcome.allowed) return outcome.response;
+		// The policy's response keeps its body and headers; onErrorHandler adds the request id.
+		if (!outcome.allowed) throw new HTTPException(429, { res: outcome.response });
 
 		for (const [name, value] of Object.entries(rateLimitHeaders(outcome.rule))) {
 			c.header(name, value);

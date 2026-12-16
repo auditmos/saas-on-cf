@@ -17,12 +17,13 @@ Hono Framework.
 Route definitions with validation.
 
 ##### [`src/hono/middleware/`](./src/hono/middleware)
-Auth (bearer token) and rate limiting.
+Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every thrown error as `{ error, code, requestId }`.
 
 ##### [`src/hono/services/`](./src/hono/services)
 Business logic layer.
 
-##### [`src/hono/utils/`](./src/hono/utils)
+##### [`src/hono/types/`](./src/hono/types)
+`Result<T>`, which services return for expected failures.
 
 - **`app.ts`** - Main entrypoint
 

@@ -10,7 +10,6 @@ import { env } from "cloudflare:test";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "../utils/error-handling";
 import { onErrorHandler } from "./error-handler";
 import { requestId } from "./request-id";
 
@@ -119,15 +118,6 @@ describe("expected, handled responses are not logged as unexpected failures", ()
 		expect(logged, "a 401 is an answer, not a failure").toHaveLength(0);
 	});
 
-	it("does not log an ApiError that resolves to a client error", async () => {
-		const app = workerThatThrows(new ApiError("no such client", 404, "NOT_FOUND"));
-
-		const res = await app.fetch(new Request("http://localhost/clients/c-1"), env);
-
-		expect(res.status).toBe(404);
-		expect(logged).toHaveLength(0);
-	});
-
 	it("does not log a successful response", async () => {
 		const app = new Hono<{ Bindings: Env }>();
 		app.use("*", requestId());
@@ -140,16 +130,6 @@ describe("expected, handled responses are not logged as unexpected failures", ()
 		expect(logged).toHaveLength(0);
 	});
 
-	it("still logs an ApiError that resolves to a server error", async () => {
-		const app = workerThatThrows(new ApiError("upstream exploded", 500, "UPSTREAM"));
-
-		const res = await app.fetch(new Request("http://localhost/clients/c-1"), env);
-
-		expect(res.status).toBe(500);
-		const record = onlyRecord();
-		expect(record.error.message).toBe("upstream exploded");
-	});
-
 	it("still logs an HTTPException that resolves to a server error", async () => {
 		const app = workerThatThrows(new HTTPException(503, { message: "no capacity" }));
 
@@ -157,6 +137,72 @@ describe("expected, handled responses are not logged as unexpected failures", ()
 
 		expect(res.status).toBe(503);
 		expect(onlyRecord().message).toBe("unhandled_error");
+	});
+});
+
+/**
+ * Every error body the handler writes has the shape `ErrorResponseSchema` reads:
+ * `error` and `code` like a service's Result failure, plus the request's id.
+ */
+describe("every thrown error reaches the caller as { error, code, requestId }", () => {
+	async function bodyOf(err: unknown) {
+		const res = await workerThatThrows(err).fetch(
+			new Request("http://localhost/clients/c-1", { headers: { "x-request-id": "req-7" } }),
+			env,
+		);
+		return { res, body: (await res.json()) as Record<string, unknown> };
+	}
+
+	it("answers an HTTPException with its message and a code for its status", async () => {
+		const { res, body } = await bodyOf(new HTTPException(401, { message: "Unauthorized" }));
+
+		expect(res.status).toBe(401);
+		expect(body).toEqual({ error: "Unauthorized", code: "UNAUTHORIZED", requestId: "req-7" });
+		expect(res.headers.get("x-request-id")).toBe("req-7");
+	});
+
+	it("names the status when an HTTPException carries no message", async () => {
+		const { res, body } = await bodyOf(new HTTPException(403));
+
+		expect(res.status).toBe(403);
+		expect(body).toEqual({ error: "Forbidden", code: "FORBIDDEN", requestId: "req-7" });
+	});
+
+	it("keeps the body fields and headers of an HTTPException built from a response", async () => {
+		const app = new Hono<{ Bindings: Env }>();
+		app.use("*", requestId());
+		app.onError(onErrorHandler);
+		app.get("/clients", () => {
+			throw new HTTPException(429, {
+				res: Response.json(
+					{ error: "Too many requests", code: "RATE_LIMITED", retryAfter: 60 },
+					{ status: 429, headers: { "Retry-After": "60" } },
+				),
+			});
+		});
+
+		const res = await app.fetch(
+			new Request("http://localhost/clients", { headers: { "x-request-id": "req-8" } }),
+			env,
+		);
+
+		expect(res.status).toBe(429);
+		expect(await res.json()).toEqual({
+			error: "Too many requests",
+			code: "RATE_LIMITED",
+			retryAfter: 60,
+			requestId: "req-8",
+		});
+		expect(res.headers.get("Retry-After")).toBe("60");
+		expect(res.headers.get("content-type")).toMatch(/^application\/json/);
+	});
+
+	it("answers an unexpected Error with a 500 and the internal error code", async () => {
+		const { res, body } = await bodyOf(new Error("the database went away"));
+
+		expect(res.status).toBe(500);
+		expect(body).toMatchObject({ code: "INTERNAL_ERROR", requestId: "req-7" });
+		expect(typeof body.error).toBe("string");
 	});
 });
 

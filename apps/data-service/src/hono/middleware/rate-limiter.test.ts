@@ -2,13 +2,18 @@ import { env } from "cloudflare:test";
 import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { onErrorHandler } from "./error-handler";
 import { rateLimiter } from "./rate-limiter";
+import { requestId } from "./request-id";
 
 const readRule = RATE_LIMIT_POLICY.find((r) => r.id === "ds:clients:read");
 if (!readRule) throw new Error("the policy no longer declares ds:clients:read");
 
+// Wired like app.ts: a throttled request reaches the caller through onErrorHandler.
 function buildApp() {
 	const app = new Hono<{ Bindings: Env }>();
+	app.use("*", requestId());
+	app.onError(onErrorHandler);
 	app.use("*", rateLimiter("data-service"));
 	app.get("*", (c) => c.text("ok"));
 	return app;
@@ -64,13 +69,17 @@ describe("rateLimiter middleware", () => {
 			expect(res.status, `request #${i + 1} should pass`).toBe(200);
 		}
 
-		const blocked = await app.fetch(req("/clients", ip), env);
+		const blocked = await app.fetch(
+			req("/clients", ip, { headers: { "x-request-id": "req-429" } }),
+			env,
+		);
 
 		expect(blocked.status).toBe(429);
 		expect(await blocked.json()).toEqual({
 			error: "Too many requests",
 			code: "RATE_LIMITED",
 			retryAfter: readRule.period,
+			requestId: "req-429",
 		});
 		expect(blocked.headers.get("Retry-After")).toBe(String(readRule.period));
 		expect(blocked.headers.get("X-RateLimit-Remaining")).toBe("0");

@@ -54,7 +54,7 @@ const data = ClientCreateRequestSchema.parse(body)
 
 ## Errors and Responses
 
-Services return `Result<T>` from `src/hono/types/result.ts` for expected failures; they don't throw `ApiError` or `HTTPException`. Handlers unwrap the result with `resultToResponse` (see `error-handling.md`). Anything thrown reaches `onErrorHandler` in `middleware/error-handler.ts`, which logs it and answers with the request ID.
+Services return `Result<T>` from `src/hono/types/result.ts` for expected failures; they don't throw `HTTPException`. Handlers unwrap the result with `resultToResponse` (see `error-handling.md`). Anything thrown reaches `onErrorHandler` in `middleware/error-handler.ts`, which logs 5xx and answers `{ error, code, requestId }`. An `HTTPException` built with `{ res }` keeps that response's JSON fields and headers.
 
 ```ts
 // Success: the data itself, no envelope

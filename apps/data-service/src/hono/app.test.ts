@@ -160,3 +160,51 @@ describe("the API keys limits by caller identity", () => {
 		expect((await spendReads({ "cf-connecting-ip": randIp() })).status).toBe(401);
 	});
 });
+
+/**
+ * Middleware rejections go through `onErrorHandler`, so a browser can read them:
+ * the body carries the request id and the response carries the CORS headers.
+ */
+describe("a rejected request reaches the caller as a readable error", () => {
+	const BROWSER = "http://localhost:3000";
+
+	const fromBrowser = (ip: string, id: string) =>
+		App.fetch(
+			new Request("http://localhost/clients", {
+				headers: { "cf-connecting-ip": ip, origin: BROWSER, "x-request-id": id },
+			}),
+			env,
+		);
+
+	it("answers a missing session with the request id and CORS headers", async () => {
+		const res = await fromBrowser(randIp(), "req-401");
+
+		expect(res.status).toBe(401);
+		expect(await res.json()).toEqual({
+			error: "Unauthorized",
+			code: "UNAUTHORIZED",
+			requestId: "req-401",
+		});
+		expect(res.headers.get("x-request-id")).toBe("req-401");
+		expect(res.headers.get("access-control-allow-origin")).toBe(BROWSER);
+	});
+
+	it("answers a throttled caller with the policy's body, the request id and CORS headers", async () => {
+		const ip = randIp();
+		for (let i = 0; i < READ.limit; i++) await fromBrowser(ip, `req-${i}`);
+
+		const res = await fromBrowser(ip, "req-429");
+
+		expect(res.status).toBe(429);
+		expect(await res.json()).toEqual({
+			error: "Too many requests",
+			code: "RATE_LIMITED",
+			retryAfter: READ.period,
+			requestId: "req-429",
+		});
+		expect(res.headers.get("Retry-After")).toBe(String(READ.period));
+		expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
+		expect(res.headers.get("x-request-id")).toBe("req-429");
+		expect(res.headers.get("access-control-allow-origin")).toBe(BROWSER);
+	});
+});

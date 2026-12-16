@@ -18,7 +18,7 @@ src/
     ├── handlers/         # Route handlers (thin, delegate to services)
     ├── services/         # Business logic, calls data-ops queries
     ├── middleware/       # request-id, cors, auth, rate-limiter, error-handler
-    └── utils/            # ApiError class, error helpers
+    └── types/            # Result<T> returned by services
 ```
 
 This Worker serves HTTP and nothing else. Adding a cron, queue, Durable Object,
