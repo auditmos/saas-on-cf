@@ -483,9 +483,11 @@ request id:
 
 On the Direct and Binding Read and Update pages a failed load reaches that
 alert too: the loader calls `prefetchQuery`, which never throws, so the error
-stays in the query cache, and the page's `useQuery` sets `retryOnMount: false`
-to show it rather than fetch again. The page keeps its search field, and a new
-id loads as usual.
+stays in the query cache. The page's `useQuery` is enabled only while its query
+has not failed (`enabled: (query) => !!clientId && query.state.status !== "error"`),
+so it shows that error rather than fetch it again, on mount or after a search,
+and the loader fetches again on the next search. The page keeps its search
+field, and a new id loads as usual.
 
 Where the route's loader awaits its query instead (`ensureQueryData`, or
 `queryClient.query` on Binding → List: Direct and Binding list and delete), the

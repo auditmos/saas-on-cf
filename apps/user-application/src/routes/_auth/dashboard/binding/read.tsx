@@ -36,10 +36,9 @@ function BindingReadPage() {
 		isFetching,
 	} = useQuery({
 		...clientBindingQueries.detail(clientId ?? ""),
-		enabled: !!clientId,
+		// A failed fetch is shown, not fetched again: the loader fetches on the next search.
+		enabled: (query) => !!clientId && query.state.status !== "error",
 		placeholderData: (prev) => prev,
-		// The loader already fetched: show its error, do not fetch again on mount.
-		retryOnMount: false,
 	});
 
 	const searchForm = useForm({

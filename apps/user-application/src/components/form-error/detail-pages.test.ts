@@ -1,5 +1,10 @@
 import { AppError } from "@repo/data-ops/errors";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	QueryClient,
+	QueryClientProvider,
+	QueryObserver,
+	type QueryObserverOptions,
+} from "@tanstack/react-query";
 import {
 	type AnyRoute,
 	createMemoryHistory,
@@ -41,6 +46,20 @@ vi.mock("@/core/functions/clients/binding", () => ({
 	updateClientBinding: vi.fn(),
 	deleteClientBinding: vi.fn(),
 }));
+
+/** The options each render passed to `useQuery`, so a test can drive a mounted observer with them. */
+const seenQueryOptions = vi.hoisted(() => [] as unknown[]);
+
+vi.mock("@tanstack/react-query", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@tanstack/react-query")>();
+	return {
+		...actual,
+		useQuery: ((options: unknown, client?: unknown) => {
+			seenQueryOptions.push(options);
+			return (actual.useQuery as (o: unknown, c?: unknown) => unknown)(options, client);
+		}) as typeof actual.useQuery,
+	};
+});
 
 const UUID = "5f0c7c1e-3b7a-4c55-9a8e-2f4b6d1c9e01";
 const OTHER_UUID = "0b5e2c8a-6d1f-4a3b-8c7e-9f2a1d4b6c03";
@@ -238,4 +257,41 @@ describe.each(PAGES)("$page — a failed fetch of the client shows in the page's
 		expect(shown).not.toContain("Loading...");
 		expect(fnOf(page)).toHaveBeenCalledTimes(1);
 	});
+
+	/**
+	 * A search changes the mounted page's query key. `renderToString` mounts no
+	 * observer, so one is mounted here with the options the page passed to
+	 * `useQuery`, and moved to the new key's options as the page's re-render does.
+	 */
+	it.each([
+		{ fails: "a malformed id", id: "not-a-uuid", error: INVALID_ID },
+		{ fails: "a 500", id: UUID, error: undefined },
+	])(
+		"searching an id that fails with $fails shows the loader's error without fetching it again",
+		async ({ id, error }) => {
+			const expected = error ?? page.failure;
+			fnOf(page).mockImplementation(async ({ data }: { data: { id: string } }) => {
+				if (data.id === OTHER_UUID) return OTHER;
+				throw expected;
+			});
+			const { html, search, queryClient } = await openPage(page, OTHER_UUID, { on: "browser" });
+			html();
+			const mounted = new QueryObserver(
+				queryClient,
+				seenQueryOptions.at(-1) as QueryObserverOptions,
+			);
+			const unmount = mounted.subscribe(() => {});
+			fnOf(page).mockClear();
+
+			const shown = await search(id);
+			mounted.setOptions(seenQueryOptions.at(-1) as QueryObserverOptions);
+			await new Promise((settle) => setTimeout(settle, 50));
+
+			expect(shown).toContain(`<p>${expected.message}</p>`);
+			expect(fnOf(page), "the loader's fetch only").toHaveBeenCalledTimes(1);
+			expect(mounted.getCurrentResult()).toMatchObject({ error: expected, isFetching: false });
+			unmount();
+			queryClient.clear();
+		},
+	);
 });
