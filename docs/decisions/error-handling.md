@@ -26,9 +26,9 @@ saas-on-cf follows the error contract shared by the four Cloudflare templates (t
 | 1–4, 6 in data-service, for every thrown error | built (#73) | `packages/data-ops/src/errors.ts`, `apps/data-service/src/hono/middleware/error-handler.ts` |
 | 1, 4 for errors that are not thrown | open: an unmatched route answers Hono's plain-text `404 Not Found` (no issue yet); `GET /health/ready` writes its own 503 readiness body, unlogged | `apps/data-service/src/hono/app.ts`, `apps/data-service/src/hono/handlers/health-handlers.ts` |
 | 5 in data-service | built (#74) | `packages/data-ops/src/errors.ts` (`validationError`), `apps/data-service/src/hono/validation.ts` |
-| 5 in user-application's server functions | open | #76 |
+| 5, 6 in user-application's server functions | built (#76) | `apps/user-application/src/core/middleware/server-fn-errors.ts` |
 | 7 in data-service | built (#75) | `apps/data-service/src/hono/app.ts` |
-| 8, and user-application's codes | open: user-application keeps its own `AppError` in `apps/user-application/src/core/errors.ts` | #76 |
+| 8, and user-application's codes | built (#76) | `apps/user-application/src/core/errors.ts` (`appErrorAdapter`), `apps/user-application/src/start.tsx` |
 | 3 (`ApiError`) | open | #77 |
 | 3 (`InvariantError` at the wiring sites) | the class exists; the per-site wiring classes remain | #78 |
 | 9 | built before this record | `biome.json` plugins |
@@ -57,6 +57,14 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 - It replaced a hand-written middleware that allowed only `[a-zA-Z0-9-]` and 64 characters, a rule that differed from the other templates'.
 - The tests: `apps/data-service/src/hono/request-id.test.ts` (every row of #75's table through `App.fetch` on a 401, and one id in header, body and log record for a 500), and "an error answer's X-Request-Id is the request's id" in `apps/data-service/src/hono/middleware/error-handler.test.ts` (prepared responses with and without their own `X-Request-Id`).
 
+### Server functions (#76)
+
+- **One boundary.** `serverFnErrors` (`apps/user-application/src/core/middleware/server-fn-errors.ts`) is the first global `functionMiddleware` in `apps/user-application/src/start.tsx`, ahead of `protectedFunctionMiddleware`. Start runs a server function's validator inside the global middleware's `next()`, so the boundary sees the errors of auth, validator and handler. It lets an `AppError`, a `redirect()` and a `notFound()` through unchanged; turns a `ZodError` into `validationError(error)`, unlogged; and logs anything else once through `logUnhandledError` (`route: "serverFn:<serverFnMeta.name>"`, `serverFn:unknown` without a name; `method` the request's; `requestId` the request's `cf-ray`, else `crypto.randomUUID()`; `env` from `cloudflare:workers` for redaction), then throws `AppError("Internal server error", "INTERNAL", 500)` in its place.
+- **One class.** user-application imports `AppError` from `@repo/data-ops/errors`; its own class is gone. `apps/user-application/src/core/errors.ts` holds `appErrorAdapter`.
+- **One vocabulary.** A taken email is `AppError("Email already exists", "CONFLICT", 409, "email")` on create and update; a missing row, also one gone between the existence check and the write, is `AppError("Client not found", "NOT_FOUND", 404)`. `direct.ts` keeps only the unique-violation check and rethrows anything else to the boundary. Auth throws `UNAUTHORIZED` (401) and `NOT_APPROVED` (403). `binding.ts`, `lib/api-client.ts` and `components/auth/email-auth.tsx` take the code from `codeForStatus` of the response's status.
+- **Codes survive.** `appErrorAdapter` (`createSerializationAdapter`, registered as `serializationAdapters` in the same `createStart`) carries `message`, `code`, `status` and `field` to the browser. Start places adapters ahead of router-core's default plugins, so it matches before `ShallowErrorPlugin`, which keeps only the message.
+- The tests: `apps/user-application/src/core/server-fn-errors.test.ts` runs every row of #76's table through the real server functions and Start's global middleware, then serializes the error with the plugin list Start builds and deserializes it again; it also holds the adapter's precedence over `ShallowErrorPlugin`, with the plain-`Error` control.
+
 ## Decisions
 
 - `ErrorResponseSchema` and `ErrorResponse` have one home, `@repo/data-ops/errors`. `@repo/data-ops/client` and `@repo/data-ops/client/schema` stop exporting them rather than re-exporting (`.claude/rules/deep-modules.md`: narrow interfaces).
@@ -72,6 +80,10 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 - `AppError` sets `field` only when given one, so an `AppError` without a field has no `field` key (not `field: undefined`).
 - A Zod error without issues, which a failed parse never produces, maps to `AppError("Invalid input", "VALIDATION", 400)`, Zod's own generic message, with no field.
 - `validate` types its schema as `zValidator`'s schema parameter, so data-service needs no direct `zod` dependency.
+- A server function validator's `ZodError` becomes `VALIDATION` through the same `validationError` data-service uses, not a logged 500 (owner, 2026-12-16).
+- `serverFnErrors` recognises a Zod failure with `instanceof ZodError` from `zod`. Zod 4 answers that check from the error's trait set, so it holds for an error thrown by another installed copy of zod; `z.ZodRealError`'s check would match every `Error`.
+- Browser-side Better Auth errors keep their message and take their code from `codeForStatus(status ?? 400)`. Better Auth's own codes are dropped: `AppError.code` is an `ErrorCode`, and no page reads them.
+- `redirect()` and `notFound()` pass the boundary untouched; replacing them would break TanStack's control flow.
 
 ## Alternatives considered
 
@@ -83,3 +95,5 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 
 - Callers that read `INTERNAL_ERROR`, `REQUEST_ERROR` or a 400 `BAD_REQUEST` must switch codes. Inside this repository nothing branched on them.
 - A body without `code` or `requestId` (a gateway's error page, a test fixture of the old shape) no longer parses as `ErrorResponse`; the frontend falls back to its generic message, as it does for any unparseable body.
+- `serverFnErrors` cannot tell a validator's `ZodError` from one a handler throws, such as `ClientSchema.parse` of a database row that does not fit. Both arrive as `VALIDATION` 400, unlogged.
+- user-application's codes changed: `UNAUTHENTICATED` → `UNAUTHORIZED`, `EMAIL_EXISTS` → `CONFLICT`, `UPDATE_FAILED` / `DELETE_FAILED` (500) → `NOT_FOUND` (404), `UNKNOWN` → `INTERNAL`, `API_ERROR` and Better Auth's codes → `codeForStatus`. Inside this repository no page branched on them.

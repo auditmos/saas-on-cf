@@ -22,6 +22,8 @@ await getClientDirect({ data: { id } })
 
 Auth runs as global middleware; don't add it per function (see `auth.md`).
 
+Errors: `start.tsx` registers `functionMiddleware: [serverFnErrors, protectedFunctionMiddleware]` and `serializationAdapters: [appErrorAdapter]`. Throw `AppError` from `@repo/data-ops/errors` for a failure the user can act on (`CONFLICT`, `NOT_FOUND`, …) and let anything else propagate: `serverFnErrors` turns a validator's `ZodError` into `VALIDATION` and logs any other error before answering `INTERNAL` 500. Never wrap an unknown error in an `AppError` yourself. `appErrorAdapter` brings the `AppError` to the browser with its `code`, `status` and `field`. Details: `error-handling.md`.
+
 ## Router — Search Params Callbacks (Critical)
 
 `validateSearch` schemas with `.default()` produce required fields in output type, but Router provides optional fields in the `prev` callback. Always provide fallback defaults:
