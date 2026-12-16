@@ -29,7 +29,7 @@ saas-on-cf follows the error contract shared by the four Cloudflare templates (t
 | 5, 6 in user-application's server functions | built (#76) | `apps/user-application/src/core/middleware/server-fn-errors.ts` |
 | 7 in data-service | built (#75) | `apps/data-service/src/hono/app.ts` |
 | 8, and user-application's codes | built (#76) | `apps/user-application/src/core/errors.ts` (`appErrorAdapter`), `apps/user-application/src/start.tsx` |
-| 3 (`ApiError`) | open | #77 |
+| 3 (`ApiError`), and the frontend showing `field` and `requestId` | built (#77) | `apps/user-application/src/core/errors.ts`, `apps/user-application/src/components/form-error/` |
 | 3 (`InvariantError` at the wiring sites) | the class exists; the per-site wiring classes remain | #78 |
 | 9 | built before this record | `biome.json` plugins |
 
@@ -39,10 +39,10 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 
 ## This template's adaptation
 
-- **The errors module is `@repo/data-ops/errors`** (`packages/data-ops/src/errors.ts`), shared by data-service and user-application. The browser imports it too (`lib/api-client.ts` reads `ErrorResponseSchema`), so it imports nothing but `zod`; `errors.test.ts` reads its import lines to hold that.
-- It holds `ErrorCode` (the eight core codes plus the domain code `NOT_APPROVED`), `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `validationError`, `isUniqueViolation`, `ErrorResponseSchema` / `ErrorResponse`, and `logUnhandledError` with its redaction.
+- **The errors module is `@repo/data-ops/errors`** (`packages/data-ops/src/errors.ts`), shared by data-service and user-application. The browser imports it too (user-application's `core/errors.ts` reads `isErrorCode`, the pages `AppError`), so it imports nothing but `zod`; `errors.test.ts` reads its import lines to hold that.
+- It holds `ErrorCode` (the eight core codes plus the domain code `NOT_APPROVED`), `isErrorCode`, `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `validationError`, `isUniqueViolation`, `ErrorResponseSchema` / `ErrorResponse`, and `logUnhandledError` with its redaction.
 - **data-service** renders every thrown error in `onErrorHandler`: an `AppError` as `{ error, code, field?, requestId }` under its status; an `HTTPException` with `codeForStatus` unless its prepared body has a `code`, keeping that body's fields and headers; anything else, `InvariantError` included, as the generic 500. Every 5xx it answers, an `AppError` with a 5xx status included, is logged through `logUnhandledError`.
-- `ApiError` and `toApiError` will live in user-application's `core/errors.ts` (#77).
+- `ApiError` and `toApiError` live in user-application's `core/errors.ts` (#77, see Frontend).
 
 ### Validation (#74)
 
@@ -61,10 +61,20 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 
 - **One boundary.** `serverFnErrors` (`apps/user-application/src/core/middleware/server-fn-errors.ts`) is the first global `functionMiddleware` in `apps/user-application/src/start.tsx`, ahead of `protectedFunctionMiddleware`. Start runs a server function's validator inside the global middleware's `next()`, so the boundary sees the errors of auth, validator and handler. It lets an `AppError`, a `redirect()` and a `notFound()` through unchanged; turns a `ZodError` into `validationError(error)`, unlogged; and logs anything else once through `logUnhandledError` (`route: "serverFn:<serverFnMeta.name>"`, `serverFn:unknown` without a name; `method` the request's; `requestId` the request's `cf-ray`, else `crypto.randomUUID()`; `env` from `cloudflare:workers` for redaction), then throws `AppError("Internal server error", "INTERNAL", 500)` in its place.
 - **One class.** user-application imports `AppError` from `@repo/data-ops/errors`; its own class is gone. `apps/user-application/src/core/errors.ts` holds `appErrorAdapter`.
-- **One vocabulary.** A taken email is `AppError("Email already exists", "CONFLICT", 409, "email")` on create and update; a missing row, also one gone between the existence check and the write, is `AppError("Client not found", "NOT_FOUND", 404)`. `direct.ts` keeps only the unique-violation check and rethrows anything else to the boundary. Auth throws `UNAUTHORIZED` (401) and `NOT_APPROVED` (403). `binding.ts`, `lib/api-client.ts` and `components/auth/email-auth.tsx` take the code from `codeForStatus` of the response's status.
+- **One vocabulary.** A taken email is `AppError("Email already exists", "CONFLICT", 409, "email")` on create and update; a missing row, also one gone between the existence check and the write, is `AppError("Client not found", "NOT_FOUND", 404)`. `direct.ts` keeps only the unique-violation check and rethrows anything else to the boundary. Auth throws `UNAUTHORIZED` (401) and `NOT_APPROVED` (403). `components/auth/email-auth.tsx` takes the code from `codeForStatus` of the response's status; `binding.ts` and `lib/api-client.ts` did too, until #77 gave them `toApiError`.
 - **Redaction covers user-application's secrets.** user-application became the second caller of `logUnhandledError`, so its service bearer `DATA_SERVICE_API_TOKEN` joined `SECRET_ENV_KEYS` (data-service already redacted the same value as `API_TOKEN`). `scripts/log-redaction.test.ts` classifies every env var either app's `worker-configuration.d.ts` declares as secret (redacted in `message` and `stack`) or readable (`CLOUDFLARE_ENV`, `DATABASE_HOST`, `ALLOWED_ORIGINS`, `BETTER_AUTH_BASE_URL`, `VITE_DATA_SERVICE_URL`), and fails on one it does not know.
 - **Codes survive.** `appErrorAdapter` (`createSerializationAdapter`, registered as `serializationAdapters` in the same `createStart`) carries `message`, `code`, `status` and `field` to the browser. Start places adapters ahead of router-core's default plugins, so it matches before `ShallowErrorPlugin`, which keeps only the message.
 - The tests: `apps/user-application/src/core/server-fn-errors.test.ts` runs every row of #76's table through the real server functions and Start's global middleware, then serializes the error with the plugin list Start builds and deserializes it again; it also holds the adapter's precedence over `ShallowErrorPlugin`, with the plain-`Error` control.
+
+### Frontend (#77)
+
+- **`ApiError(message, status, code?, field?, requestId?)` and `toApiError(res, fallback)`** in `apps/user-application/src/core/errors.ts`, as tstack-on-cf has them. `toApiError` reads the body defensively: HTML or nothing gives `fallback` as the message with the real status; a missing or empty `error` gives `fallback` too; `requestId` comes from the body, else the `X-Request-Id` header; a `code` that is not an `ErrorCode` becomes `undefined`, and a `field` or `requestId` that is not a string is dropped.
+- **Both HTTP boundaries throw it.** Every binding server function (`core/functions/clients/binding.ts`) throws `await toApiError(response, <its fallback>)`; `lib/api-client.ts` does the same with "Request failed", and "Failed to delete client" for a delete: the fallbacks each used before.
+- **It reaches the browser whole.** `serverFnErrors` lets an `ApiError` through unchanged and unlogged, and `apiErrorAdapter`, the second entry of `serializationAdapters`, carries its five fields across the server-function boundary.
+- **One placement rule.** `placeError(error, inputs)` in `apps/user-application/src/components/form-error/` decides where a message goes: under the input its `field` names, or under `<input>` for `data.<input>` (the update functions wrap their input in `{ id, data }`, so their validator reports `data.name`); anything else is a whole-form alert, with "Request ID: <id>" when the error is an `ApiError` with one. It reads `field` from an `ApiError` or an `AppError`; a plain `Error` shows its message. `FieldError` and `FormErrorAlert` render its result.
+- **Every dashboard page uses it.** The six create and update pages under `dashboard/direct`, `dashboard/binding` and `dashboard/api` pass `["name", "surname", "email"]`; the list, read and delete pages, which have no inputs, pass `[]`, so every error lands in their whole-form alert with its request id. No route reads an error itself.
+- **The snippets show current code.** Every "Key Code" section headed by a source path (`// lib/api-client.ts`, `// core/functions/clients/binding.ts`, …) shows that file's lines.
+- The tests: `apps/user-application/src/core/errors.test.ts` (`toApiError`, `apiErrorAdapter`), `apps/user-application/src/core/server-fn-boundary.test.ts` (each binding function's error arrives in the browser as an `ApiError`, unlogged), `apps/user-application/src/lib/api-client.test.ts`, `apps/user-application/src/components/form-error/place-error.test.ts` (the rule for every `field` form from both classes), `apps/user-application/src/components/form-error/pages.test.ts` (the pages' source calls it), `scripts/dashboard-snippets.test.ts`. The rendering itself has no test: user-application has no DOM test environment (owner, 2026-12-16).
 
 ## Decisions
 
@@ -85,6 +95,12 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 - `serverFnErrors` recognises a Zod failure with `instanceof ZodError` from `zod`. Zod 4 answers that check from the error's trait set, so it holds for an error thrown by another installed copy of zod; `z.ZodRealError`'s check would match every `Error`.
 - Browser-side Better Auth errors keep their message and take their code from `codeForStatus(status ?? 400)`. Better Auth's own codes are dropped: `AppError.code` is an `ErrorCode`, and no page reads them.
 - `redirect()` and `notFound()` pass the boundary untouched; replacing them would break TanStack's control flow.
+- `ApiError` is its own class, not an `AppError`: its `code` may be `undefined` (a gateway's page has none) and it carries `requestId`. `AppError` is what this app decides, `ApiError` what data-service answered.
+- `isErrorCode` is exported from `@repo/data-ops/errors`, so `toApiError` checks codes against the one list rather than a copy.
+- `serverFnErrors` does not log an `ApiError`: data-service has already logged a 5xx under the same `requestId`, and a 4xx is never logged.
+- Field errors show under their input on all three access patterns, so the three demos stay alike (owner, 2026-12-16). Only one `data.` level is unwrapped; any other `field` that names no input (`id`, `data.id`, `name.first`) goes to the whole-form alert.
+- A message placed under an input shows no request id: the user fixes that input rather than reporting it.
+- The `api/*` pages no longer append the status to the message ("… (409)") nor show "Is data-service running?" for a non-`AppError`: the one rule shows the message alone, and a failed `fetch` shows the browser's own message.
 
 ## Alternatives considered
 
@@ -95,6 +111,7 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 ## Trade-offs accepted
 
 - Callers that read `INTERNAL_ERROR`, `REQUEST_ERROR` or a 400 `BAD_REQUEST` must switch codes. Inside this repository nothing branched on them.
-- A body without `code` or `requestId` (a gateway's error page, a test fixture of the old shape) no longer parses as `ErrorResponse`; the frontend falls back to its generic message, as it does for any unparseable body.
+- A body without `code` or `requestId` (a gateway's error page, a test fixture of the old shape) no longer parses as `ErrorResponse`. The frontend does not use that schema: `toApiError` keeps whatever string `error` such a body has, and falls back to its generic message only when there is none.
+- The pages' rendering of a placed error is checked by hand, not by a test; `pages.test.ts` holds only that each page's source routes its errors through `placeError`.
 - `serverFnErrors` cannot tell a validator's `ZodError` from one a handler throws, such as `ClientSchema.parse` of a database row that does not fit. Both arrive as `VALIDATION` 400, unlogged.
 - user-application's codes changed: `UNAUTHENTICATED` → `UNAUTHORIZED`, `EMAIL_EXISTS` → `CONFLICT`, `UPDATE_FAILED` / `DELETE_FAILED` (500) → `NOT_FOUND` (404), `UNKNOWN` → `INTERNAL`, `API_ERROR` and Better Auth's codes → `codeForStatus`. Inside this repository no page branched on them.

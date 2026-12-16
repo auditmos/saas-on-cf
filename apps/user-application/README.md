@@ -66,7 +66,7 @@ Server-side middleware.
 ##### Other modules
 
 - **[`public-server-fns.ts`](./src/core/public-server-fns.ts)** - The complete list of server functions reachable without a session
-- **[`errors.ts`](./src/core/errors.ts)** - `appErrorAdapter`, which carries an `AppError` across the server-function boundary, see [Error Handling](#error-handling)
+- **[`errors.ts`](./src/core/errors.ts)** - `ApiError` and `toApiError`, which turn a failed data-service response into an error, and `appErrorAdapter` / `apiErrorAdapter`, which carry an `AppError` / `ApiError` across the server-function boundary, see [Error Handling](#error-handling)
 - **[`auth-view.ts`](./src/core/auth-view.ts)** - Maps a session to signed-out / pending / authorized
 
 ### Server Functions & Data Access
@@ -218,7 +218,7 @@ const isDirty = useStore(form.store, (state) => state.isDirty);
 
 For simple mutations (delete, toggle) call a server function from a TanStack Query mutation, with no form. Authentication needs no code here: the global middleware already requires an approved session (see [Middleware Patterns](#middleware-patterns)).
 
-From [`core/functions/clients/binding.ts`](./src/core/functions/clients/binding.ts), where `makeBindingRequest` calls the data-service over the `DATA_SERVICE` binding with `DATA_SERVICE_API_TOKEN`, and `throwOnError` re-raises its error body as an `AppError`:
+From [`core/functions/clients/binding.ts`](./src/core/functions/clients/binding.ts), where `makeBindingRequest` calls the data-service over the `DATA_SERVICE` binding with `DATA_SERVICE_API_TOKEN`, and `toApiError` turns its error body into an `ApiError`:
 
 ```typescript
 const DeleteClientInput = z.object({ id: z.string().min(1) });
@@ -230,7 +230,7 @@ export const deleteClientBinding = createServerFn({ method: "POST" })
       method: "DELETE",
     });
 
-    if (!response.ok) await throwOnError(response, "Failed to delete client");
+    if (!response.ok) throw await toApiError(response, "Failed to delete client");
   });
 ```
 
@@ -304,7 +304,7 @@ export const startInstance = createStart(() => {
   return {
     defaultSsr: true,
     functionMiddleware: [serverFnErrors, protectedFunctionMiddleware],
-    serializationAdapters: [appErrorAdapter],
+    serializationAdapters: [appErrorAdapter, apiErrorAdapter],
   };
 });
 ```
@@ -341,25 +341,29 @@ export const examplefunction = baseFunction
 
 ### Error Handling
 
-#### One error class
+#### Two error classes
 
-There is a single error type in this app — `AppError` from
-`@repo/data-ops/errors`, the same class data-service throws. Not a hierarchy
-of `NotFoundError` / `ForbiddenError` / `ConflictError`: the thing a caller
-branches on is the `code`.
+Not a hierarchy of `NotFoundError` / `ForbiddenError` / `ConflictError`: the
+thing a caller branches on is the `code`. Which class depends on who decided
+the failure:
+
+| Class | Thrown by | Use it for |
+|-------|-----------|------------|
+| `AppError` from `@repo/data-ops/errors` (the class data-service throws too) | this app's own server code: the auth middleware, `direct.ts`, the boundary | a failure this app decides |
+| `ApiError` from [`core/errors.ts`](./src/core/errors.ts) | `toApiError(res, fallback)`, in `binding.ts` and `lib/api-client.ts` | a failed response from data-service; never built by hand |
 
 ```typescript
-import { AppError } from "@repo/data-ops/errors";
-
 new AppError(message, code, status, field?)
+new ApiError(message, status, code?, field?, requestId?) // via toApiError(res, fallback)
 ```
 
 | Field | Purpose |
 |-------|---------|
 | `message` | Shown to the user as-is — write it for them, not for a log |
-| `code` | An `ErrorCode`: `VALIDATION`, `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `INTERNAL`, `NOT_APPROVED` |
+| `code` | An `ErrorCode`: `VALIDATION`, `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `INTERNAL`, `NOT_APPROVED`. Optional on `ApiError`: a body without a known code gives `undefined` |
 | `status` | HTTP status |
 | `field` | Which input the message belongs to, e.g. `"email"`; absent when none |
+| `requestId` | `ApiError` only: the id data-service logged the request under, for the user to quote |
 
 #### Where it gets thrown
 
@@ -397,6 +401,7 @@ through it:
 | Thrown | The browser receives | Logged |
 |--------|----------------------|--------|
 | `AppError` | the same `AppError` | no |
+| `ApiError` (a binding call's) | the same `ApiError` | no: data-service logged it |
 | `redirect()`, `notFound()` | the same value | no |
 | a validator's `ZodError` | `validationError(error)`: `VALIDATION`, 400, the first issue's message, `field` = its path joined by "." | no |
 | anything else | `AppError("Internal server error", "INTERNAL", 500)` | once, through `logUnhandledError`, with `route: "serverFn:<name>"` and the request's `cf-ray` (else a UUID) as `requestId` |
@@ -404,57 +409,67 @@ through it:
 The real message of an unexpected error goes only to the log, because a
 Drizzle message carries the SQL and its parameters.
 
-**HTTP boundaries** — `throwOnError()` in
-[`binding.ts`](./src/core/functions/clients/binding.ts) and `handleResponse()`
-in [`lib/api-client.ts`](./src/lib/api-client.ts) both parse the
-data-service's `{ error, code, field?, requestId }` body with `ErrorResponseSchema`
-(from `@repo/data-ops/errors`) and
-re-raise it under the response status, so a failure upstream keeps its message
-("Email already exists") instead of collapsing into "Request failed":
+**HTTP boundaries** — [`binding.ts`](./src/core/functions/clients/binding.ts)
+and [`lib/api-client.ts`](./src/lib/api-client.ts) throw every failed
+data-service response as `toApiError(response, fallback)`, so a failure
+upstream keeps its message ("Email already exists"), `code`, `field` and
+`requestId`:
 
 ```typescript
-const body = await response.json().catch(() => ({}));
-const parsed = ErrorResponseSchema.safeParse(body);
-const errorData = parsed.success ? parsed.data : undefined;
-throw new AppError(
-  errorData?.error || "Request failed",
-  codeForStatus(response.status),
-  response.status,
-);
+if (!response.ok) throw await toApiError(response, "Failed to create client");
 ```
+
+`toApiError` reads data-service's `{ error, code, field?, requestId }` body
+defensively. A gateway may answer with HTML or nothing: then `fallback` becomes
+the message and the real status is kept. `requestId` comes from the body, else
+from the `X-Request-Id` header; a `code` that is not an `ErrorCode` becomes
+`undefined`. Each binding function's fallback is its own ("Failed to fetch
+client", "Failed to delete client", …); `lib/api-client.ts` uses "Request
+failed", and "Failed to delete client" for a delete.
 
 #### Rendering it
 
-An `AppError` thrown in a server function arrives in the browser as an
-`AppError`, with its `message`, `code`, `status` and `field`. TanStack Start
-would otherwise keep only the message (router-core's `ShallowErrorPlugin`);
-`appErrorAdapter` in [`core/errors.ts`](./src/core/errors.ts), registered as
-`serializationAdapters` in [`src/start.tsx`](./src/start.tsx), carries the
-rest, and Start places it ahead of that plugin.
+An error thrown in a server function arrives in the browser as the same class
+with the same fields: an `AppError` with `message`, `code`, `status` and
+`field`, an `ApiError` with those and `requestId`. TanStack Start would
+otherwise keep only the message (router-core's `ShallowErrorPlugin`);
+`appErrorAdapter` and `apiErrorAdapter` in [`core/errors.ts`](./src/core/errors.ts),
+registered as `serializationAdapters` in [`src/start.tsx`](./src/start.tsx),
+carry the rest, and Start places them ahead of that plugin. `lib/api-client.ts`
+throws its `ApiError` in the browser directly.
 
-So every access pattern can narrow, server functions (`direct/*`, `binding/*`)
-and browser fetch (`api/*`, via `lib/api-client.ts`) alike:
+A page never reads the error itself. It passes it, with the names of its
+inputs, to `placeError` from [`components/form-error`](./src/components/form-error/index.ts),
+the one placement rule:
+
+| The error's `field` | Shown |
+|---------------------|-------|
+| names one of the inputs (`"email"`) | under that input |
+| `data.<input>` (`"data.name"`: the update functions wrap their input in `{ id, data }`) | under `<input>` |
+| anything else, or none | a whole-form alert, with "Request ID: &lt;id&gt;" under it when the `ApiError` has one |
 
 ```tsx
-{mutation.error instanceof AppError
-  ? `${mutation.error.message} (${mutation.error.status})`
-  : mutation.error.message}
+const placed = placeError(mutation.error, ["name", "surname", "email"]);
+
+<FormErrorAlert alert={placed.form} />
+<form.Field name="email">
+  {(field) => (
+    <>
+      <Input … />
+      <FieldError message={placed.fields[field.name]} />
+    </>
+  )}
+</form.Field>
 ```
 
-Reading `.message` alone is enough for an alert, as the `dashboard/direct/*`
-and `dashboard/binding/*` routes do:
+All six create and update pages under `dashboard/direct`, `dashboard/binding`
+and `dashboard/api` do this. The list, read and delete pages have no inputs, so
+they pass `[]` and every error lands in their whole-form alert, with its
+request id:
 
 ```tsx
-{mutation.isError && (
-  <Alert variant="destructive">
-    <AlertDescription>{mutation.error.message}</AlertDescription>
-  </Alert>
-)}
+<FormErrorAlert title="Error" alert={placeError(error, []).form} />
 ```
-
-Nothing reads `field` yet. Both halves of field-level error display exist —
-`direct.ts` sets it on `CONFLICT`, the boundary on `VALIDATION`, and TanStack
-Form can attach a message to a named input — but no route wires them together.
 
 Invalid input is caught twice: TanStack Form runs its own field validators in
 the browser before anything is sent (see [Field Validators](#field-validators)),
@@ -474,7 +489,7 @@ failure there arrives as `VALIDATION` with the first issue's message, e.g.
 - [ ] Create the form with `useForm({ defaultValues, onSubmit })`, calling `mutation.mutate(value)` from `onSubmit`
 - [ ] Add field-level validators in `<form.Field>`
 - [ ] Use `<form.Subscribe>` for submit button state
-- [ ] Render `mutation.error.message` for server-side failures
+- [ ] Show server-side failures through `placeError(mutation.error, <input names>)`: `<FieldError>` under each input, one `<FormErrorAlert>` for the rest (see [Rendering it](#rendering-it))
 
 #### Direct Server Functions Checklist
 
@@ -517,6 +532,9 @@ Shadcn/UI base components (buttons, cards, dialogs, etc.).
 
 ##### [`src/components/layout/`](./src/components/layout/)
 Layout components (header, sidebar).
+
+##### [`src/components/form-error/`](./src/components/form-error/)
+`placeError`, the one rule for where a failed request's message goes, and the `FieldError` / `FormErrorAlert` that show its result (see [Rendering it](#rendering-it)).
 
 ##### [`src/components/landing/`](./src/components/landing/)
 Landing page components.

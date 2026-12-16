@@ -26,7 +26,7 @@ To fork:
 
 ```
 src/
-├── errors.ts          # Error contract: ErrorCode, codeForStatus, AppError, InvariantError,
+├── errors.ts          # Error contract: ErrorCode, isErrorCode, codeForStatus, AppError, InvariantError,
 │                      # Result/unwrap, validationError, isUniqueViolation, ErrorResponseSchema,
 │                      # logUnhandledError
 ├── {domain}/          # Domain barrels (client/, health/, etc)

@@ -8,8 +8,8 @@
 | Shared errors module | `ErrorCode`, `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `validationError`, `isUniqueViolation` | `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`, imports only zod) |
 | API services | Return `Result<T>`; handlers `unwrap` | data-service `hono/services/` |
 | API renderer | `onErrorHandler` writes the body of every thrown error | data-service `hono/middleware/error-handler.ts` |
-| Server functions | `serverFnErrors` turns every thrown error into what the browser receives; `appErrorAdapter` carries an `AppError` there whole | user-application `core/middleware/server-fn-errors.ts`, `core/errors.ts` |
-| Frontend | Throw `AppError` (from `@repo/data-ops/errors`) from server fns + API client | user-application |
+| Server functions | `serverFnErrors` turns every thrown error into what the browser receives; `appErrorAdapter` / `apiErrorAdapter` carry an `AppError` / `ApiError` there whole | user-application `core/middleware/server-fn-errors.ts`, `core/errors.ts` |
+| Frontend | Throw `AppError` (from `@repo/data-ops/errors`) for this app's own failures, `await toApiError(res, fallback)` for a failed data-service response; show either through `placeError` | user-application `core/errors.ts`, `components/form-error/` |
 
 The cross-template contract (#72), this template's adaptation and its decisions: `docs/decisions/error-handling.md`.
 
@@ -76,9 +76,16 @@ Error responses that do not pass through `onErrorHandler`, so carry no `code` or
 
 ## AppError (user-application)
 
-One class: `AppError` from `@repo/data-ops/errors`, as in data-service. `new AppError(message, code, status, field?)`, `code` an `ErrorCode`. user-application has no error class of its own.
+Two classes; which one depends on who decided the failure:
 
-Codes it throws:
+| Class | When |
+|-------|------|
+| `AppError` from `@repo/data-ops/errors`, as in data-service: `new AppError(message, code, status, field?)`, `code` an `ErrorCode` | a failure this app decides: auth middleware, `direct.ts`, the boundary, Better Auth |
+| `ApiError` from `core/errors.ts`: `ApiError(message, status, code?, field?, requestId?)` | a failed data-service response, in `binding.ts` and `lib/api-client.ts`. Never built by hand: `throw await toApiError(response, fallback)` |
+
+`toApiError(res, fallback)` reads the body defensively: HTML or nothing gives `fallback` as the message with the real status; `requestId` comes from the body, else the `X-Request-Id` header; a `code` that is not an `ErrorCode` (`isErrorCode` from `@repo/data-ops/errors`) becomes `undefined`. Fallbacks: each binding function its own (`"Failed to fetch client"`, `"Failed to fetch clients"`, `"Failed to create client"`, `"Failed to update client"`, `"Failed to delete client"`); `lib/api-client.ts` `"Request failed"`, and `"Failed to delete client"` for a delete.
+
+Codes the `AppError`s carry:
 
 | Failure | `AppError` |
 |---------|-----------|
@@ -86,17 +93,18 @@ Codes it throws:
 | awaiting approval (auth middleware) | `"Account pending approval"`, `NOT_APPROVED`, 403 |
 | taken email (`direct.ts`, create and update) | `"Email already exists"`, `CONFLICT`, 409, field `email` |
 | missing row, also one gone between check and write (`direct.ts`) | `"Client not found"`, `NOT_FOUND`, 404 |
-| `!response.ok` (`binding.ts`, `lib/api-client.ts`) | the body's `error` if it parses with `ErrorResponseSchema`, else a generic message; `codeForStatus(response.status)`; the response's status |
 | Better Auth error (`components/auth/email-auth.tsx`) | Better Auth's message; `codeForStatus(status ?? 400)` |
 
 **The boundary.** `serverFnErrors` (`core/middleware/server-fn-errors.ts`) is the first global `functionMiddleware` in `start.tsx`, so the errors of the auth middleware, a function's `validator` and its handler all pass through it:
 
-- an `AppError`, a `redirect()`, a `notFound()`: through unchanged
+- an `AppError`, an `ApiError` (data-service logged it), a `redirect()`, a `notFound()`: through unchanged, not logged
 - a `ZodError` (a validator's): `validationError(error)`, `VALIDATION` 400 with the first issue's message and path; not logged
 - anything else: logged once with `logUnhandledError` (`route: "serverFn:<name>"`, `requestId` the request's `cf-ray` or a UUID), then replaced by `AppError("Internal server error", "INTERNAL", 500)`
 
 So a server function never catches an unexpected error to wrap it: it handles only the failures a user can act on and rethrows the rest.
 
-**The browser.** `appErrorAdapter` (`core/errors.ts`), registered as `serializationAdapters` in `start.tsx`, carries an `AppError`'s `message`, `code`, `status` and `field` across the server-function boundary; without it router-core's `ShallowErrorPlugin` keeps only the message. `mutation.error instanceof AppError` holds for server functions and `lib/api-client.ts` alike. Route components show `mutation.error.message`.
+**The browser.** `appErrorAdapter` and `apiErrorAdapter` (`core/errors.ts`), registered as `serializationAdapters` in `start.tsx`, carry an `AppError`'s `message`, `code`, `status` and `field`, and an `ApiError`'s five fields, across the server-function boundary; without them router-core's `ShallowErrorPlugin` keeps only the message.
 
-Tests: `core/server-fn-errors.test.ts` runs a server function through Start's global middleware (`invoke` from `src/test/server-fn-harness.ts`), then `arrivesAs` serializes the error with Start's plugin list and deserializes it.
+**Showing it.** A route never reads an error itself (no `instanceof AppError`, no `.message`): it calls `placeError(error, inputs)` from `components/form-error` and renders the result, `<FieldError message={placed.fields[field.name]} />` under each input and `<FormErrorAlert alert={placed.form} />` once. The rule: a `field` naming an input, or `data.<input>` (the update functions' `{ id, data }` wrapper), goes under that input; anything else is a whole-form alert, with "Request ID: <id>" when the `ApiError` has one. Pages without inputs (list, read, delete) pass `[]`.
+
+Tests: `core/server-fn-errors.test.ts` and `core/server-fn-boundary.test.ts` run a server function through Start's global middleware (`invoke` from `src/test/server-fn-harness.ts`), then `arrivesAs` serializes the error with Start's plugin list and deserializes it. `core/errors.test.ts` covers `toApiError` and `apiErrorAdapter`; `components/form-error/place-error.test.ts` the placement rule; `components/form-error/pages.test.ts` that every dashboard page shows its errors through it.

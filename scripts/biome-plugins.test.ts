@@ -110,10 +110,15 @@ export function probe(): never {
 	it.each([
 		["apps/user-application/src/lib/auth-route.test.ts", "a test"],
 		["packages/data-ops/src/rate-limit/policy.test.ts", "a test"],
-		["apps/user-application/src/routes/_auth/dashboard/binding/list.tsx", "inside a code sample"],
 	])("leaves %s alone (the throw is %s)", (relPath) => {
 		expect(readFileSync(join(ROOT, relPath), "utf8")).toContain("throw new Error(");
 		expect(pluginMessages(relPath)).toEqual([]);
+	});
+
+	// The dashboard pages print code samples in template literals.
+	it("leaves a throw inside a code sample alone", () => {
+		const sample = "export const SNIPPET = `if (!ok) throw new Error('Failed');`;\n";
+		expect(probeAt("apps/user-application/src", sample)).toEqual([]);
 	});
 });
 
