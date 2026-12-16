@@ -5,7 +5,7 @@
 | Layer | Pattern | Location |
 |-------|---------|----------|
 | DB | Drizzle wraps pg errors in `DrizzleQueryError` | data-ops |
-| Shared errors module | `ErrorCode`, `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `isUniqueViolation` | `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`, imports only zod) |
+| Shared errors module | `ErrorCode`, `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `validationError`, `isUniqueViolation` | `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`, imports only zod) |
 | API services | Return `Result<T>`; handlers `unwrap` | data-service `hono/services/` |
 | API renderer | `onErrorHandler` writes the body of every thrown error | data-service `hono/middleware/error-handler.ts` |
 | Frontend | Throw `AppError` from server fns + API client | user-application `core/errors.ts` |
@@ -41,11 +41,17 @@ A failure is `new AppError(message, code, status, field?)`: `code` is an `ErrorC
 Handlers answer `c.json(unwrap(await service.x()), status)`: `unwrap` returns the data or throws the `AppError`, which reaches `onErrorHandler`, so a handler never writes the error JSON of a failed `Result` itself.
 
 ```ts
-clients.get("/:id", zValidator("param", IdParamSchema), async (c) => {
+clients.get("/:id", validate("param", IdParamSchema), async (c) => {
   const { id } = c.req.valid("param")
   return c.json(unwrap(await clientService.getClientById(id)), 200)
 })
 ```
+
+## Validation (data-service)
+
+Handlers validate with `validate(target, schema)` from `apps/data-service/src/hono/validation.ts`, never `zValidator` directly. It is `zValidator` with a hook that throws `validationError(result.error)` from `@repo/data-ops/errors`: `AppError(<first issue's message>, "VALIDATION", 400, <first issue's path joined by ".">)`. With an empty path (a schema-level `refine`) the `AppError` has no `field` key. It never uses Zod's `error.message` or `z.prettifyError()`. `validationError` is the one mapping from a Zod failure to the error body.
+
+A body that is not JSON, sent with a JSON `Content-Type`, never reaches the hook: Hono throws `HTTPException(400, { message: "Malformed JSON in request body" })`, which `onErrorHandler` answers as `VALIDATION`. Without that header the body is read as `{}` and fails the schema.
 
 ## Error Body (data-service → user-application)
 
@@ -55,18 +61,17 @@ data-service writes the body of every thrown error in the shape of `ErrorRespons
 
 | Thrown | Status | Body |
 |--------|--------|------|
-| `AppError` (a service's failed `Result`, via `unwrap`) | its `status` | `{ error, code, field?, requestId }` |
+| `AppError` (a service's failed `Result`, via `unwrap`; a schema failure, via `validate`) | its `status` | `{ error, code, field?, requestId }` |
 | `HTTPException` | its status | `{ error, code: codeForStatus(status), requestId }`; built from a prepared JSON response, it keeps that response's fields, headers and `code` (the 429 keeps `retryAfter`, `Retry-After`) |
 | anything else, `InvariantError` included | 500 | `{ error: "Internal server error", code: "INTERNAL", requestId }` |
 
 `codeForStatus`: 400 `VALIDATION`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `CONFLICT`, 429 `RATE_LIMITED`, any other 4xx `BAD_REQUEST`, 5xx `INTERNAL`. Every thrown error answered with a 5xx is logged; a 4xx is not.
 
-Error responses that do not pass through `onErrorHandler`, so carry no `code` or `requestId` in the body: a `zValidator` failure (see the exception below), an unmatched route (Hono's plain-text `404 Not Found`; `app.ts` registers no `notFound`), and the 503 body `GET /health/ready` writes itself, which is not logged.
+Error responses that do not pass through `onErrorHandler`, so carry no `code` or `requestId` in the body: an unmatched route (Hono's plain-text `404 Not Found`; `app.ts` registers no `notFound`), and the 503 body `GET /health/ready` writes itself, which is not logged.
 
 - Middleware throws `HTTPException`; it never answers with `c.json`. The `no-middleware-json-response` Biome plugin enforces this everywhere in `middleware/` except `error-handler.ts`
 - A 500 answers `"Internal server error"`. The real message goes only to the log, because a Drizzle message carries the SQL and its parameters. Never write `err.message` into a response
 - The renderer's body type extends `ErrorResponse`, so renaming a schema field fails the type-check in data-service
-- Exception: a `zValidator` failure answers with the validator's default 400 body, whose `error` is an object; consumers fall back to their generic message
 
 ## AppError (user-application)
 

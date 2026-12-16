@@ -24,8 +24,9 @@ saas-on-cf follows the error contract shared by the four Cloudflare templates (t
 | Points | State | Where |
 |---|---|---|
 | 1–4, 6 in data-service, for every thrown error | built (#73) | `packages/data-ops/src/errors.ts`, `apps/data-service/src/hono/middleware/error-handler.ts` |
-| 1, 4 for errors that are not thrown | open: a `zValidator` failure answers the validator's default 400 body (#74); an unmatched route answers Hono's plain-text `404 Not Found` (no issue yet); `GET /health/ready` writes its own 503 readiness body, unlogged | `apps/data-service/src/hono/app.ts`, `apps/data-service/src/hono/handlers/health-handlers.ts` |
-| 5 | open: `zValidator` still answers its default 400 body | #74 |
+| 1, 4 for errors that are not thrown | open: an unmatched route answers Hono's plain-text `404 Not Found` (no issue yet); `GET /health/ready` writes its own 503 readiness body, unlogged | `apps/data-service/src/hono/app.ts`, `apps/data-service/src/hono/handlers/health-handlers.ts` |
+| 5 in data-service | built (#74) | `packages/data-ops/src/errors.ts` (`validationError`), `apps/data-service/src/hono/validation.ts` |
+| 5 in user-application's server functions | open | #76 |
 | 7 | open: request id is the hand-written middleware | #75 |
 | 8, and user-application's codes | open: user-application keeps its own `AppError` in `apps/user-application/src/core/errors.ts` | #76 |
 | 3 (`ApiError`) | open | #77 |
@@ -39,9 +40,16 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 ## This template's adaptation
 
 - **The errors module is `@repo/data-ops/errors`** (`packages/data-ops/src/errors.ts`), shared by data-service and user-application. The browser imports it too (`lib/api-client.ts` reads `ErrorResponseSchema`), so it imports nothing but `zod`; `errors.test.ts` reads its import lines to hold that.
-- It holds `ErrorCode` (the eight core codes plus the domain code `NOT_APPROVED`), `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `isUniqueViolation`, `ErrorResponseSchema` / `ErrorResponse`, and `logUnhandledError` with its redaction.
+- It holds `ErrorCode` (the eight core codes plus the domain code `NOT_APPROVED`), `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `validationError`, `isUniqueViolation`, `ErrorResponseSchema` / `ErrorResponse`, and `logUnhandledError` with its redaction.
 - **data-service** renders every thrown error in `onErrorHandler`: an `AppError` as `{ error, code, field?, requestId }` under its status; an `HTTPException` with `codeForStatus` unless its prepared body has a `code`, keeping that body's fields and headers; anything else, `InvariantError` included, as the generic 500. Every 5xx it answers, an `AppError` with a 5xx status included, is logged through `logUnhandledError`.
-- `ApiError` and `toApiError` will live in user-application's `core/errors.ts` (#77). `zValidator` stays, with a hook that throws (#74).
+- `ApiError` and `toApiError` will live in user-application's `core/errors.ts` (#77).
+
+### Validation (#74)
+
+- **`validationError(error)`** in `@repo/data-ops/errors` is the one mapping from a Zod failure to the error body: `AppError(<first issue's message>, "VALIDATION", 400, <first issue's path joined by ".">)`. A numeric segment joins the same way (`items.0.name`). With an empty path (a schema-level `refine`, such as `ClientUpdateRequestSchema`'s "At least one field required") the `AppError` has no `field` key, so the body has none. It never uses Zod's `error.message` or `z.prettifyError()`, which list every issue. The messages are the schemas' own, or Zod's defaults where a schema sets none.
+- **`validate(target, schema)`** in `apps/data-service/src/hono/validation.ts` is `zValidator(target, schema, hook)`, whose hook throws `validationError(result.error)`; `onErrorHandler` answers it with the `requestId`. Every handler uses it; `scripts/validate-entry-point.test.ts` fails when another data-service file names `@hono/zod-validator`.
+- **A body that is not JSON**, sent with a JSON `Content-Type`, never reaches the hook: Hono throws `HTTPException(400, { message: "Malformed JSON in request body" })`, which `codeForStatus` already makes `VALIDATION`. Without that header Hono reads the body as `{}`, and it fails the schema on its first required field.
+- The tests: `packages/data-ops/src/errors.test.ts` (`validationError`), `apps/data-service/src/hono/validation.test.ts` (every request of #74's table through `App.fetch`, and the `c.req.valid()` types), `apps/user-application/src/lib/api-client.test.ts` (the message reaches the caller).
 
 ## Decisions
 
@@ -52,6 +60,12 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 - The `error` text of a status-only `HTTPException` stays what it was ("Bad Request", "Not Found", "Error" for other 4xx); only its `code` follows the table.
 - `ErrorResponseSchema.code` is a `string`, not `ErrorCode`: a prepared `HTTPException` body may carry its own code, and the schema reads every body data-service writes.
 - Commits are plain `feat` / `refactor`, with no `BREAKING CHANGE:` footer; their bodies list the code renames (`INTERNAL_ERROR` → `INTERNAL`, 400 `BAD_REQUEST` → `VALIDATION`, `REQUEST_ERROR` → `BAD_REQUEST`) and the now-required `code` and `requestId`. This follows tstack-on-cf, which shipped its version as a minor release (owner, 2026-12-16).
+- `validationError` lives in `@repo/data-ops/errors`, not in data-service, so data-service and user-application's server functions (#76) produce the same body from the same function (owner, 2026-12-16).
+- `zValidator` stays, wrapped in `validate`, because it types `c.req.valid()` (contract, "Deliberate differences").
+- `validationError` takes any object with `issues: { message, path }[]`, not `ZodError` by name. `zValidator`'s hook types its error as a Zod v3 or v4 error, and only this shape fits both without a cast; every `ZodError` satisfies it.
+- `AppError` sets `field` only when given one, so an `AppError` without a field has no `field` key (not `field: undefined`).
+- A Zod error without issues, which a failed parse never produces, maps to `AppError("Invalid input", "VALIDATION", 400)`, Zod's own generic message, with no field.
+- `validate` types its schema as `zValidator`'s schema parameter, so data-service needs no direct `zod` dependency.
 
 ## Alternatives considered
 

@@ -27,7 +27,8 @@ To fork:
 ```
 src/
 ├── errors.ts          # Error contract: ErrorCode, codeForStatus, AppError, InvariantError,
-│                      # Result/unwrap, isUniqueViolation, ErrorResponseSchema, logUnhandledError
+│                      # Result/unwrap, validationError, isUniqueViolation, ErrorResponseSchema,
+│                      # logUnhandledError
 ├── {domain}/          # Domain barrels (client/, health/, etc)
 │   ├── table.ts       # Drizzle table definition
 │   ├── schema.ts      # Zod schemas + types

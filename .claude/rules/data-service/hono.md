@@ -13,7 +13,7 @@ paths:
 
 ## Middleware Chain
 
-The order is fixed in `src/hono/app.ts` and listed in this app's `AGENTS.md`: requestId → secure headers → onError → cors → rateLimiter, then route-level session check and `zValidator`. The rate limiter runs before the session check so an unauthenticated flood does not cost a session lookup per request.
+The order is fixed in `src/hono/app.ts` and listed in this app's `AGENTS.md`: requestId → secure headers → onError → cors → rateLimiter, then route-level session check and `validate`. The rate limiter runs before the session check so an unauthenticated flood does not cost a session lookup per request.
 
 ## Route Structure
 
@@ -23,7 +23,7 @@ The order is fixed in `src/hono/app.ts` and listed in this app's `AGENTS.md`: re
 
 ```ts
 // hono/handlers/client-handlers.ts
-clients.get('/:id', zValidator('param', IdParamSchema), async (c) => {
+clients.get('/:id', validate('param', IdParamSchema), async (c) => {
   const { id } = c.req.valid('param')
   return c.json(unwrap(await clientService.getClientById(id)), 200)
 })
@@ -31,21 +31,24 @@ clients.get('/:id', zValidator('param', IdParamSchema), async (c) => {
 
 ## Request Validation
 
-Validate requests with `zValidator` from `@hono/zod-validator`, not raw `z.parse()`, `z.safeParse()`, or manual `c.req.json()` parsing in handlers, so every handler reads typed input from `c.req.valid()` and invalid input fails the same way everywhere.
+Validate requests with `validate(target, schema)` from `src/hono/validation.ts`, not `zValidator` directly, raw `z.parse()`, `z.safeParse()`, or manual `c.req.json()` parsing in handlers, so every handler reads typed input from `c.req.valid()` and invalid input fails the same way everywhere. `validate` is `zValidator` from `@hono/zod-validator`, kept for its `c.req.valid()` typing, with a hook that throws `validationError` from `@repo/data-ops/errors`: the failure answers 400 `VALIDATION` with the first issue's message, its path as `field` and the `requestId` (see `error-handling.md`). `validation.ts` is the only file that imports `@hono/zod-validator`; `scripts/validate-entry-point.test.ts` checks it.
 
-Pass `zValidator()` a named schema imported from `@repo/data-ops/{domain}`, not an inline `z.object()`, because data-ops is where the frontend reads the same schemas. If the schema doesn't exist yet, add it to data-ops first.
+Pass `validate()` a named schema imported from `@repo/data-ops/{domain}`, not an inline `z.object()`, because data-ops is where the frontend reads the same schemas. If the schema doesn't exist yet, add it to data-ops first. Its messages are the ones the client sees.
 
 ```ts
 // CORRECT — named schema from data-ops
-import { zValidator } from '@hono/zod-validator'
 import { ClientCreateRequestSchema, IdParamSchema } from '@repo/data-ops/client'
+import { validate } from '../validation'
 
-clients.post('/', zValidator('json', ClientCreateRequestSchema), async (c) => {
+clients.post('/', validate('json', ClientCreateRequestSchema), async (c) => {
   const data = c.req.valid('json') // typed
 })
 
+// WRONG — zValidator directly: its failure answers Zod's parse result, not the error body
+zValidator('json', ClientCreateRequestSchema)
+
 // WRONG — inline z.object()
-zValidator('param', z.object({ id: z.uuid() }))
+validate('param', z.object({ id: z.uuid() }))
 
 // WRONG — raw Zod parsing
 const body = await c.req.json()
@@ -54,7 +57,7 @@ const data = ClientCreateRequestSchema.parse(body)
 
 ## Errors and Responses
 
-Services return `Result<T>` from `@repo/data-ops/errors` for expected failures, with an `AppError` as the error; they don't throw `HTTPException`. Handlers `unwrap` the result and answer the data; a failed result throws its `AppError`. `onErrorHandler` in `middleware/error-handler.ts` writes the body of every **thrown** error (see `error-handling.md`): it answers `{ error, code, field?, requestId }` and logs a thrown 5xx. An `HTTPException` built with `{ res }` keeps that response's JSON fields, headers and `code`. Three error responses do not pass through it: a `zValidator` failure answers the validator's default 400 body (`{ success: false, error: <ZodError> }`, no `code`, no `requestId`); an unmatched route answers Hono's plain-text `404 Not Found`; `GET /health/ready` writes its own 503 readiness body, unlogged.
+Services return `Result<T>` from `@repo/data-ops/errors` for expected failures, with an `AppError` as the error; they don't throw `HTTPException`. Handlers `unwrap` the result and answer the data; a failed result throws its `AppError`. `onErrorHandler` in `middleware/error-handler.ts` writes the body of every **thrown** error (see `error-handling.md`): it answers `{ error, code, field?, requestId }` and logs a thrown 5xx. An `HTTPException` built with `{ res }` keeps that response's JSON fields, headers and `code`. A schema failure reaches it as the `AppError` that `validate` throws. Two error responses do not pass through it: an unmatched route answers Hono's plain-text `404 Not Found`; `GET /health/ready` writes its own 503 readiness body, unlogged.
 
 ```ts
 // Success: the data itself, no envelope. Failure: unwrap throws the AppError
