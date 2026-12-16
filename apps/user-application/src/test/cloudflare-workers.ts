@@ -12,12 +12,19 @@ export interface TestEnv {
 	[key: string]: unknown;
 }
 
+class UnstubbedServiceBindingError extends Error {
+	constructor() {
+		super(
+			"DATA_SERVICE.fetch was called without a test stub — the upstream service binding must not be reached unexpectedly",
+		);
+		this.name = "UnstubbedServiceBindingError";
+	}
+}
+
 const defaults = (): TestEnv => ({
 	DATA_SERVICE: {
 		fetch: async () => {
-			throw new Error(
-				"DATA_SERVICE.fetch was called without a test stub — the upstream service binding must not be reached unexpectedly",
-			);
+			throw new UnstubbedServiceBindingError();
 		},
 	},
 	DATA_SERVICE_API_TOKEN: "test-privileged-upstream-token",

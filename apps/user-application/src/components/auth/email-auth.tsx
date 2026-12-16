@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AppError } from "@/core/errors";
 import { authClient } from "@/lib/auth-client";
 
 interface EmailAuthProps {
@@ -28,14 +29,26 @@ export function EmailAuth({ mode }: EmailAuthProps) {
 					email: data.email,
 					password: data.password,
 				});
-				if (result.error) throw new Error(result.error.message);
+				if (result.error) {
+					throw new AppError(
+						result.error.message ?? "Sign up failed",
+						result.error.code ?? "AUTH_ERROR",
+						result.error.status,
+					);
+				}
 				return { mode: "signup" as const };
 			}
 			const result = await authClient.signIn.email({
 				email: data.email,
 				password: data.password,
 			});
-			if (result.error) throw new Error(result.error.message);
+			if (result.error) {
+				throw new AppError(
+					result.error.message ?? "Sign in failed",
+					result.error.code ?? "AUTH_ERROR",
+					result.error.status,
+				);
+			}
 			return { mode: "signin" as const };
 		},
 	});

@@ -8,12 +8,17 @@ import handler from "@tanstack/react-start/server-entry";
 import { withRateLimit } from "./lib/rate-limit";
 import { applySecurityHeaders } from "./lib/security-headers";
 
+class MissingCloudflareEnvError extends Error {
+	constructor() {
+		super("CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block");
+		this.name = "MissingCloudflareEnvError";
+	}
+}
+
 export default {
 	async fetch(request: Request) {
 		if (!env.CLOUDFLARE_ENV) {
-			throw new Error(
-				"CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block",
-			);
+			throw new MissingCloudflareEnvError();
 		}
 		initDatabase({
 			host: env.DATABASE_HOST,

@@ -9,19 +9,25 @@ interface HealthResponse {
 	service: string;
 	time: string;
 	database: string;
-	dataServiceBinding: LivenessResponse | { status: "error"; message: string };
+	dataServiceBinding: DataServiceStatus;
+}
+
+type DataServiceStatus = LivenessResponse | { status: "error"; message: string };
+
+async function checkDataService(): Promise<DataServiceStatus> {
+	try {
+		const response = await fetchDataService("/health/live");
+		return (await response.json()) as LivenessResponse;
+	} catch (e) {
+		return { status: "error", message: e instanceof Error ? e.message : String(e) };
+	}
 }
 
 export const Route = createFileRoute("/api/health")({
 	server: {
 		handlers: {
 			GET: async () => {
-				const [dbStatus, dsResult] = await Promise.all([
-					checkDatabase(),
-					fetchDataService("/health/live")
-						.then((r) => r.json() as Promise<LivenessResponse>)
-						.catch((e: Error) => ({ status: "error" as const, message: e.message })),
-				]);
+				const [dbStatus, dsResult] = await Promise.all([checkDatabase(), checkDataService()]);
 
 				const response: HealthResponse = {
 					status: dbStatus === "connected" ? "ok" : "degraded",
