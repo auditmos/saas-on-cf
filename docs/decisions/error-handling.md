@@ -30,7 +30,7 @@ saas-on-cf follows the error contract shared by the four Cloudflare templates (t
 | 7 in data-service | built (#75) | `apps/data-service/src/hono/app.ts` |
 | 8, and user-application's codes | built (#76) | `apps/user-application/src/core/errors.ts` (`appErrorAdapter`), `apps/user-application/src/start.tsx` |
 | 3 (`ApiError`), and the frontend showing `field` and `requestId` | built (#77) | `apps/user-application/src/core/errors.ts`, `apps/user-application/src/components/form-error/` |
-| 3 (`InvariantError` at the wiring sites) | the class exists; the per-site wiring classes remain | #78 |
+| 3 (`InvariantError` at the wiring sites) | built (#78): every former per-site class is an `InvariantError` with its message unchanged | `apps/data-service/src/index.ts`, `apps/user-application/src/server.ts`, `packages/data-ops/src/database/setup.ts`, `packages/data-ops/config/auth.ts`, `packages/data-ops/src/database/seed/seed.ts`, `packages/data-ops/src/auth/server.ts`, `packages/data-ops/src/client/queries.ts`, `packages/data-ops/src/rate-limit/policy.ts` |
 | 9 | built before this record | `biome.json` plugins |
 
 ## Context
