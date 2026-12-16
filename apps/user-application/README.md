@@ -483,7 +483,7 @@ failure there arrives as `VALIDATION` with the first issue's message, e.g.
 - [ ] Create the server function in `src/core/functions/`
 - [ ] Leave auth to the global middleware; add to `PUBLIC_SERVER_FNS` only if anonymous callers need it
 - [ ] Use `.validator()` with the imported Zod schema
-- [ ] Translate failures into `AppError` in the handler
+- [ ] Throw `AppError` only for a failure the user can act on (`CONFLICT`, `NOT_FOUND`, …); let anything else propagate to `serverFnErrors`, which logs it and answers `INTERNAL` (see [Error Handling](#error-handling))
 - [ ] Use TanStack Query (`useQuery`/`useMutation`) in UI
 - [ ] Handle loading/error states in component
 
