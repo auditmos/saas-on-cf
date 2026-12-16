@@ -350,16 +350,22 @@ describe("server-function errors — the auth middleware's failures", () => {
 	it.each(PROTECTED)(
 		"$fn, getSession throws → INTERNAL 500, logged once under its name",
 		async ({ module, fn, data }) => {
-			mockGetSession.mockRejectedValue(new Error("getaddrinfo ENOTFOUND db.internal.example"));
+			const sessionQueryError =
+				"Failed query: select … from auth_session … params: ada@example.com";
+			mockGetSession.mockRejectedValue(new Error(sessionQueryError));
+			request.headers = { "cf-ray": "8f1c2d3e4a5b6c7d-WAW" };
 
 			const outcome = await invoke(await serverFn(module, fn), data);
 
 			const payload = await expectArrival(outcome, INTERNAL);
-			expect(payload).not.toContain("ENOTFOUND");
-			expect(loggedRecord()).toMatchObject({
+			expect(payload).not.toContain("Failed query");
+			expect(payload).not.toContain("ada@example.com");
+			expect(loggedRecord()).toEqual({
 				message: "unhandled_error",
+				requestId: "8f1c2d3e4a5b6c7d-WAW",
+				method: "POST",
 				route: `serverFn:${fn}`,
-				error: { message: "getaddrinfo ENOTFOUND db.internal.example" },
+				error: { name: "Error", message: sessionQueryError, stack: expect.any(String) },
 			});
 		},
 	);
