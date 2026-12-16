@@ -52,7 +52,46 @@ describe("logUnhandledError redacts every character of every secret", () => {
 			"abcdefgh abcdefghabcdefgh",
 			"[redacted] [redacted][redacted]",
 		],
+		// Further positions the rule decides.
+		["no occurrence", "abcdefgh", "efghIJKL", "tok abcdefgIJKL", "tok abcdefgIJKL"],
+		["the whole text", "abcdefgh", "efghIJKL", "abcdefghIJKL", "[redacted]"],
+		["at the start", "abcdefgh", "efghIJKL", "abcdefghIJKL tok", "[redacted] tok"],
+		[
+			"contained and also alone",
+			"cdefghij",
+			"abcdefghijkl",
+			"abcdefghijkl cdefghij",
+			"[redacted] [redacted]",
+		],
+		[
+			"an overlap, then a touching occurrence",
+			"abcdefgh",
+			"efghIJKL",
+			"abcdefghIJKLabcdefgh",
+			"[redacted][redacted]",
+		],
+		[
+			"overlapping a value that overlaps itself",
+			"babIJKLM",
+			"abababab",
+			"tok abababababIJKLM tok",
+			"tok [redacted] tok",
+		],
+		["matched on the original text only", "abcdefgh", "redacted", "tok abcdefgh", "tok [redacted]"],
 	];
+
+	it.each([
+		["abcdefgh", "IJKLMNOP", "efghIJKL"],
+		["abcdefgh", "efghIJKL", "IJKLMNOP"],
+		["IJKLMNOP", "abcdefgh", "efghIJKL"],
+		["IJKLMNOP", "efghIJKL", "abcdefgh"],
+		["efghIJKL", "abcdefgh", "IJKLMNOP"],
+		["efghIJKL", "IJKLMNOP", "abcdefgh"],
+	])("joins two touching occurrences that a third overlaps: %s, %s, %s", (a, b, c) => {
+		const env = { DATABASE_PASSWORD: a, API_TOKEN: b, BETTER_AUTH_SECRET: c };
+
+		expect(logAndRead(env, new Error("tok abcdefghIJKLMNOP")).message).toBe("tok [redacted]");
+	});
 
 	/** Every place a logged text comes from: what is thrown, and where its text lands. */
 	const FIELDS: [string, (input: string) => unknown, (logged: LoggedError) => unknown][] = [
