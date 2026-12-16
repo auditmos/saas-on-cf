@@ -13,6 +13,11 @@ vi.mock("@repo/data-ops/client", async (importOriginal) => ({
 	deleteClient: vi.fn(),
 }));
 
+// No session: the lookup answers null, as Better Auth does without a valid session cookie.
+vi.mock("@repo/data-ops/auth/server", () => ({
+	getAuth: () => ({ api: { getSession: async () => null } }),
+}));
+
 const jsonBody = JSON.stringify({ name: "x", surname: "y", email: "a@b.com" });
 
 function withWrongBearer(init: RequestInit = {}): RequestInit {

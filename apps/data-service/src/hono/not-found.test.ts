@@ -12,6 +12,11 @@ import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 
+// No session: the lookup answers null, as Better Auth does without a valid session cookie.
+vi.mock("@repo/data-ops/auth/server", () => ({
+	getAuth: () => ({ api: { getSession: async () => null } }),
+}));
+
 afterEach(() => {
 	vi.restoreAllMocks();
 });
