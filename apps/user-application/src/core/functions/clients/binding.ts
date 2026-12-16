@@ -9,9 +9,9 @@ import {
 	ClientUpdateRequestSchema,
 	PaginationRequestSchema,
 } from "@repo/data-ops/client";
-import { AppError, codeForStatus, ErrorResponseSchema } from "@repo/data-ops/errors";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { toApiError } from "@/core/errors";
 
 const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
 	return env.DATA_SERVICE.fetch(
@@ -26,16 +26,6 @@ const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
 	);
 };
 
-async function throwOnError(response: Response, fallbackMessage: string): Promise<never> {
-	const parsed = ErrorResponseSchema.safeParse(await response.json().catch(() => null));
-	const body = parsed.success ? parsed.data : undefined;
-	throw new AppError(
-		body?.error || fallbackMessage,
-		codeForStatus(response.status),
-		response.status,
-	);
-}
-
 // GET Client
 const GetClientInput = z.object({ id: z.string().min(1) });
 
@@ -44,7 +34,7 @@ export const getClientBinding = createServerFn()
 	.handler(async (ctx): Promise<Client | null> => {
 		const response = await makeBindingRequest(`/clients/${ctx.data.id}`);
 		if (response.status === 404) return null;
-		if (!response.ok) await throwOnError(response, "Failed to fetch client");
+		if (!response.ok) throw await toApiError(response, "Failed to fetch client");
 		return ClientSchema.parse(await response.json());
 	});
 
@@ -57,7 +47,7 @@ export const getClientsBinding = createServerFn()
 			offset: String(ctx.data.offset),
 		});
 		const response = await makeBindingRequest(`/clients?${params}`);
-		if (!response.ok) await throwOnError(response, "Failed to fetch clients");
+		if (!response.ok) throw await toApiError(response, "Failed to fetch clients");
 		return ClientListResponseSchema.parse(await response.json());
 	});
 
@@ -70,7 +60,7 @@ export const createClientBinding = createServerFn({ method: "POST" })
 			body: JSON.stringify(ctx.data),
 		});
 
-		if (!response.ok) await throwOnError(response, "Failed to create client");
+		if (!response.ok) throw await toApiError(response, "Failed to create client");
 		return ClientSchema.parse(await response.json());
 	});
 
@@ -90,7 +80,7 @@ export const updateClientBinding = createServerFn({ method: "POST" })
 			body: JSON.stringify(updateData),
 		});
 
-		if (!response.ok) await throwOnError(response, "Failed to update client");
+		if (!response.ok) throw await toApiError(response, "Failed to update client");
 		return ClientSchema.parse(await response.json());
 	});
 
@@ -104,5 +94,5 @@ export const deleteClientBinding = createServerFn({ method: "POST" })
 			method: "DELETE",
 		});
 
-		if (!response.ok) await throwOnError(response, "Failed to delete client");
+		if (!response.ok) throw await toApiError(response, "Failed to delete client");
 	});

@@ -1,7 +1,7 @@
-import { codeForStatus } from "@repo/data-ops/errors";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/core/errors";
 import { env, resetTestEnv } from "@/test/cloudflare-workers";
-import { errorOf, invoke } from "@/test/server-fn-harness";
+import { arrivesAs, errorOf, invoke } from "@/test/server-fn-harness";
 
 // Handler bodies run only through the compiler shim; see `compileLikeStart`.
 vi.mock("@tanstack/react-start", async (importOriginal) => {
@@ -140,53 +140,106 @@ describe("server-function boundary — positive control", () => {
 	});
 });
 
-describe("server-function boundary — an upstream error keeps data-service's message", () => {
+describe("server-function boundary — an upstream error arrives in the browser as an ApiError", () => {
+	let consoleError: ReturnType<typeof vi.spyOn>;
+
 	beforeEach(() => {
 		mockGetSession.mockResolvedValue(APPROVED_SESSION);
+		consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 	});
+
+	afterEach(() => {
+		consoleError.mockRestore();
+	});
+
+	/** The outcome's error as the browser deserializes it, with its five fields. */
+	async function arrival(outcome: { error?: unknown }) {
+		const arrived = (await arrivesAs(outcome.error)).error;
+		expect(arrived).toBeInstanceOf(ApiError);
+		const { message, status, code, field, requestId } = arrived as ApiError;
+		return { message, status, code, field, requestId };
+	}
 
 	it.each([
 		{
 			name: "createClientBinding",
 			data: { name: "A", surname: "B", email: "a@example.com" },
 			status: 409,
-			body: { error: "Email already exists", code: "CONFLICT", field: "email", requestId: "req-1" },
+			body: { error: "Email already exists", code: "CONFLICT", field: "email", requestId: "r-3" },
+			arrives: {
+				message: "Email already exists",
+				status: 409,
+				code: "CONFLICT",
+				field: "email",
+				requestId: "r-3",
+			},
 		},
 		{
 			name: "deleteClientBinding",
 			data: { id: "client_1" },
 			status: 429,
-			body: {
-				error: "Too many requests",
+			body: { error: "Too many requests", code: "RATE_LIMITED", retryAfter: 60, requestId: "r-6" },
+			arrives: {
+				message: "Too many requests",
+				status: 429,
 				code: "RATE_LIMITED",
-				retryAfter: 60,
-				requestId: "req-1",
+				field: undefined,
+				requestId: "r-6",
 			},
 		},
 	])(
-		"$name re-raises a $status with the message and code data-service sent",
-		async ({ name, data, status, body }) => {
+		"$name: a $status body arrives with all five fields, and nothing is logged",
+		async ({ name, data, status, body, arrives }) => {
 			env.DATA_SERVICE = { fetch: async () => Response.json(body, { status }) };
 
 			const outcome = await invoke(await loadBinding(name), data);
 
-			expect(outcome.error).toMatchObject({ message: body.error, code: body.code, status });
+			expect(await arrival(outcome)).toEqual(arrives);
+			expect(consoleError).not.toHaveBeenCalled();
 		},
 	);
 
-	it("falls back to the function's own message when the body is not an error envelope", async () => {
-		env.DATA_SERVICE = {
-			fetch: async () => new Response("<html>Bad gateway</html>", { status: 502 }),
-		};
+	it.each([
+		{ name: "getClientBinding", data: { id: "client_1" }, fallback: "Failed to fetch client" },
+		{
+			name: "getClientsBinding",
+			data: { limit: 20, offset: 0 },
+			fallback: "Failed to fetch clients",
+		},
+		{
+			name: "createClientBinding",
+			data: { name: "A", surname: "B", email: "a@example.com" },
+			fallback: "Failed to create client",
+		},
+		{
+			name: "updateClientBinding",
+			data: { id: "client_1", data: { name: "B" } },
+			fallback: "Failed to update client",
+		},
+		{ name: "deleteClientBinding", data: { id: "client_1" }, fallback: "Failed to delete client" },
+	])(
+		"$name: an HTML 502 arrives with '$fallback' and the header's request id",
+		async ({ name, data, fallback }) => {
+			env.DATA_SERVICE = {
+				fetch: async () =>
+					new Response("<html>Bad gateway</html>", {
+						status: 502,
+						headers: { "X-Request-Id": "r-7" },
+					}),
+			};
 
-		const outcome = await invoke(await loadBinding("deleteClientBinding"), { id: "client_1" });
+			const outcome = await invoke(await loadBinding(name), data);
 
-		expect(outcome.error).toMatchObject({
-			message: "Failed to delete client",
-			code: codeForStatus(502),
-			status: 502,
-		});
-	});
+			expect(await arrival(outcome)).toEqual({
+				message: fallback,
+				status: 502,
+				code: undefined,
+				field: undefined,
+				requestId: "r-7",
+			});
+			expect(consoleError).not.toHaveBeenCalled();
+		},
+	);
 });
 
 describe("server-function boundary — an account awaiting approval", () => {

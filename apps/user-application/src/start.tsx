@@ -1,5 +1,5 @@
 import { createStart } from "@tanstack/react-start";
-import { appErrorAdapter } from "@/core/errors";
+import { apiErrorAdapter, appErrorAdapter } from "@/core/errors";
 import { protectedFunctionMiddleware } from "@/core/middleware/auth";
 import { serverFnErrors } from "@/core/middleware/server-fn-errors";
 
@@ -22,7 +22,7 @@ export const startInstance = createStart(() => {
 		// only opt-out is an entry in PUBLIC_SERVER_FNS. `serverFnErrors` comes
 		// first, so the errors of auth, validator and handler all pass through it.
 		functionMiddleware: [serverFnErrors, protectedFunctionMiddleware],
-		serializationAdapters: [appErrorAdapter],
+		serializationAdapters: [appErrorAdapter, apiErrorAdapter],
 	};
 });
 

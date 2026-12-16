@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, toApiError } from "@/core/errors";
+import { arrivesAs } from "@/test/server-fn-harness";
+
+describe("apiErrorAdapter — an ApiError crosses the server-function boundary whole", () => {
+	it("arrives as an ApiError with the same five fields", async () => {
+		const thrown = new ApiError("Email already exists", 409, "CONFLICT", "email", "r-1");
+
+		const arrived = (await arrivesAs(thrown)).error;
+
+		expect(arrived).toBeInstanceOf(ApiError);
+		expect(fieldsOf(arrived as ApiError)).toEqual(fieldsOf(thrown));
+	});
+
+	it("arrives with the optional fields still undefined", async () => {
+		const thrown = new ApiError("Failed to delete client", 502);
+
+		const arrived = (await arrivesAs(thrown)).error;
+
+		expect(arrived).toBeInstanceOf(ApiError);
+		expect(fieldsOf(arrived as ApiError)).toEqual({
+			message: "Failed to delete client",
+			status: 502,
+			code: undefined,
+			field: undefined,
+			requestId: undefined,
+		});
+	});
+});
 
 /** The five fields of an `ApiError`, read off the instance. */
 function fieldsOf(error: ApiError) {

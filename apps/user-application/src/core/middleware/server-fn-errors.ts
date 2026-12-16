@@ -4,15 +4,18 @@ import { isNotFound, isRedirect } from "@tanstack/react-router";
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { ZodError } from "zod";
+import { ApiError } from "@/core/errors";
 
 /**
- * What the browser gets for `error`. An `AppError`, a `redirect()` and a
- * `notFound()` pass unchanged; a `ZodError` (a validator's) becomes
- * `VALIDATION`; anything else is logged once and replaced by a generic 500,
- * because its message can carry SQL and its parameters.
+ * What the browser gets for `error`. An `AppError`, an `ApiError` (data-service
+ * already logged it), a `redirect()` and a `notFound()` pass unchanged; a
+ * `ZodError` (a validator's) becomes `VALIDATION`; anything else is logged once
+ * and replaced by a generic 500, because its message can carry SQL and its
+ * parameters.
  */
 function toClientError(error: unknown, name: string | undefined): unknown {
-	if (error instanceof AppError || isRedirect(error) || isNotFound(error)) return error;
+	if (error instanceof AppError || error instanceof ApiError) return error;
+	if (isRedirect(error) || isNotFound(error)) return error;
 	// Zod's `instanceof` reads the error's traits, so it holds across installed copies.
 	if (error instanceof ZodError) return validationError(error);
 

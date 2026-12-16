@@ -64,3 +64,29 @@ export async function toApiError(res: Response, fallback: string): Promise<ApiEr
 			: (res.headers.get("X-Request-Id") ?? undefined);
 	return new ApiError(message, res.status, code, field, requestId);
 }
+
+interface SerializedApiError {
+	message: string;
+	status: number;
+	code?: ErrorCode;
+	field?: string;
+	requestId?: string;
+}
+
+/**
+ * Carries an `ApiError`'s five fields from a server function (a binding call)
+ * to the browser, as `appErrorAdapter` does for an `AppError`.
+ */
+export const apiErrorAdapter = createSerializationAdapter({
+	key: "ApiError",
+	test: (value: unknown): value is ApiError => value instanceof ApiError,
+	toSerializable: ({ message, status, code, field, requestId }: ApiError): SerializedApiError => ({
+		message,
+		status,
+		code,
+		field,
+		requestId,
+	}),
+	fromSerializable: ({ message, status, code, field, requestId }: SerializedApiError) =>
+		new ApiError(message, status, code, field, requestId),
+});
