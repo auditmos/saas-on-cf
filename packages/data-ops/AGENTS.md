@@ -26,6 +26,9 @@ To fork:
 
 ```
 src/
+├── errors.ts          # Error contract: ErrorCode, isErrorCode, codeForStatus, AppError, InvariantError,
+│                      # Result/unwrap, validationError, isUniqueViolation, ErrorResponseSchema,
+│                      # logUnhandledError
 ├── {domain}/          # Domain barrels (client/, health/, etc)
 │   ├── table.ts       # Drizzle table definition
 │   ├── schema.ts      # Zod schemas + types
@@ -48,7 +51,8 @@ src/
 
 ```ts
 import { getClient, ClientSchema, type Client } from "@repo/data-ops/client"
-import { ErrorResponseSchema } from "@repo/data-ops/client/schema" // browser-safe schemas
+import { ClientCreateRequestSchema } from "@repo/data-ops/client/schema" // browser-safe schemas
+import { AppError, ErrorResponseSchema, isUniqueViolation, unwrap } from "@repo/data-ops/errors" // browser-safe: imports only zod
 import { checkDatabase, type LivenessResponse } from "@repo/data-ops/health"
 import { enforceRateLimit, RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit"
 ```

@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AppError } from "@/core/errors";
 import { clientApiQueries } from "@/lib/query-keys";
 
 const paginationSchema = z.object({
@@ -57,16 +56,7 @@ Note: No SSR - client sees loading state on initial render`}
 					<CardTitle>Clients List</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{error && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{error instanceof AppError
-									? `${error.message} (${error.status})`
-									: "Failed to fetch clients. Is data-service running?"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(error, []).form} />
 
 					{isLoading && (
 						<div className="flex items-center gap-2">
@@ -173,9 +163,13 @@ export async function fetchClients(params: PaginationRequest): Promise<ClientLis
   return handleResponse<ClientListResponse>(response);
 }
 
-// Component - simple client-side usage
-const [pagination, setPagination] = useState({ limit: 5, offset: 0 });
-const { data } = useQuery(clientApiQueries.list(pagination));`}
+// Component - pagination lives in the URL, no SSR loader
+const pagination = Route.useSearch();
+const navigate = useNavigate();
+
+const { data, isLoading, error, isFetching, refetch } = useQuery(
+  clientApiQueries.list(pagination),
+);`}
 					</pre>
 				</CardContent>
 			</Card>

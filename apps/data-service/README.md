@@ -17,13 +17,10 @@ Hono Framework.
 Route definitions with validation.
 
 ##### [`src/hono/middleware/`](./src/hono/middleware)
-Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every thrown error as `{ error, code, requestId }`.
+Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every **thrown** error as `{ error, code, field?, requestId }` and logs each thrown 5xx once through `logUnhandledError`. A schema failure reaches it from `validate` (`src/hono/validation.ts`) as 400 `VALIDATION`. Not through it: an unmatched route (Hono's plain-text 404) and the `/health/ready` 503 body.
 
 ##### [`src/hono/services/`](./src/hono/services)
-Business logic layer.
-
-##### [`src/hono/types/`](./src/hono/types)
-`Result<T>`, which services return for expected failures.
+Business logic layer. Services return `Result<T>` from `@repo/data-ops/errors` for expected failures; handlers `unwrap` it, so a failure reaches `onErrorHandler` as an `AppError`.
 
 - **`app.ts`** - Main entrypoint
 

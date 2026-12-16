@@ -1,14 +1,8 @@
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { getDb } from "../database/setup";
 import { auth_account, auth_session, auth_user, auth_verification } from "../drizzle/auth-schema";
+import { InvariantError } from "../errors";
 import { createBetterAuth } from "./setup";
-
-class AuthNotInitializedError extends Error {
-	constructor() {
-		super("Auth not initialized");
-		this.name = "AuthNotInitializedError";
-	}
-}
 
 let betterAuth: ReturnType<typeof createBetterAuth>;
 
@@ -40,7 +34,7 @@ export function setAuth(
 
 export function getAuth() {
 	if (!betterAuth) {
-		throw new AuthNotInitializedError();
+		throw new InvariantError("Auth not initialized");
 	}
 	return betterAuth;
 }

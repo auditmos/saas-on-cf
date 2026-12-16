@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
+import { ErrorResponseSchema } from "@repo/data-ops/errors";
 import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 
 const rule = (id: string) => {
@@ -194,17 +195,64 @@ describe("a rejected request reaches the caller as a readable error", () => {
 		for (let i = 0; i < READ.limit; i++) await fromBrowser(ip, `req-${i}`);
 
 		const res = await fromBrowser(ip, "req-429");
+		const body: unknown = await res.json();
 
 		expect(res.status).toBe(429);
-		expect(await res.json()).toEqual({
+		expect(body).toEqual({
 			error: "Too many requests",
 			code: "RATE_LIMITED",
 			retryAfter: READ.period,
 			requestId: "req-429",
 		});
+		expect(ErrorResponseSchema.safeParse(body).success, "the policy's 429 is a contract body").toBe(
+			true,
+		);
 		expect(res.headers.get("Retry-After")).toBe(String(READ.period));
 		expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
 		expect(res.headers.get("x-request-id")).toBe("req-429");
 		expect(res.headers.get("access-control-allow-origin")).toBe(BROWSER);
+	});
+});
+
+describe("a wiring mistake answers the generic 500", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	// Only `DataService`'s constructor calls `initDatabase`; `App` alone never does.
+	it("GET /clients/:id before initDatabase: 500 INTERNAL, one record naming InvariantError", async () => {
+		const lines: unknown[][] = [];
+		vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+			lines.push(args);
+		});
+		const token = "s2s-token-for-invariant-tests";
+
+		const res = await App.fetch(
+			new Request("http://localhost/clients/11111111-1111-4111-8111-111111111111", {
+				headers: {
+					Authorization: `Bearer ${token}`,
+					"cf-connecting-ip": randIp(),
+					"x-request-id": "req-invariant",
+				},
+			}),
+			{ ...env, API_TOKEN: token },
+		);
+
+		expect(res.status).toBe(500);
+		expect(await res.json()).toEqual({
+			error: "Internal server error",
+			code: "INTERNAL",
+			requestId: "req-invariant",
+		});
+		expect(lines, "one log record").toHaveLength(1);
+		const record = JSON.parse(String(lines[0]?.[0])) as {
+			route: string;
+			error: { name: string; message: string };
+		};
+		expect(record.route).toBe("/clients/:id");
+		expect(record.error).toMatchObject({
+			name: "InvariantError",
+			message: "Database not initialized",
+		});
 	});
 });

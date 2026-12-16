@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,7 +13,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { AppError } from "@/core/errors";
 import { deleteClientApi, fetchClients } from "@/lib/api-client";
 import { clientKeys } from "@/lib/query-keys";
 
@@ -78,27 +78,9 @@ Response → Invalidate queries → UI refresh`}
 					<CardTitle>Delete Client</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{fetchError && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{fetchError instanceof AppError
-									? `${fetchError.message} (${fetchError.status})`
-									: "Failed to fetch clients. Is data-service running?"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(fetchError, []).form} />
 
-					{deleteMutation.isError && (
-						<Alert variant="destructive">
-							<AlertTitle>Delete Error</AlertTitle>
-							<AlertDescription>
-								{deleteMutation.error instanceof Error
-									? deleteMutation.error.message
-									: "Failed to delete"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Delete Error" alert={placeError(deleteMutation.error, []).form} />
 
 					{deleteMutation.isSuccess && (
 						<Alert variant="success">
@@ -218,10 +200,22 @@ export async function deleteClientApi(id: string): Promise<void> {
     headers: JSON_HEADERS,
     credentials: CREDENTIALS,
   });
-  if (!response.ok) {
-    // errorData: the data-service's { message, code } body
-    throw new AppError(errorData.message || 'Failed to delete client', errorData.code || 'API_ERROR', response.status);
-  }
+  if (!response.ok) throw await toApiError(response, 'Failed to delete client');
+}
+
+// core/errors.ts
+// reads the body data-service sends: { error, code, field?, requestId }
+export async function toApiError(res: Response, fallback: string): Promise<ApiError> {
+  const body: unknown = await res.json().catch(() => null);
+  const fields = isRecord(body) ? body : {};
+  const message = typeof fields.error === 'string' && fields.error ? fields.error : fallback;
+  const code = isErrorCode(fields.code) ? fields.code : undefined;
+  const field = typeof fields.field === 'string' ? fields.field : undefined;
+  const requestId =
+    typeof fields.requestId === 'string'
+      ? fields.requestId
+      : (res.headers.get('X-Request-Id') ?? undefined);
+  return new ApiError(message, res.status, code, field, requestId);
 }
 
 // Component

@@ -12,7 +12,6 @@ export {
 	deriveRateLimitKey,
 	enforceRateLimit,
 	RATE_LIMIT_POLICY,
-	RateLimitConfigError,
 	rateLimitHeaders,
 	resolveRateLimitRule,
 	throttledResponse,

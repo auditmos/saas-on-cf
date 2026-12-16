@@ -1,5 +1,6 @@
 import { count, eq } from "drizzle-orm";
 import { getDb } from "../database/setup";
+import { InvariantError } from "../errors";
 import type {
 	Client,
 	ClientCreateInput,
@@ -8,13 +9,6 @@ import type {
 	PaginationRequest,
 } from "./schema";
 import { clients } from "./table";
-
-class ClientNotCreatedError extends Error {
-	constructor() {
-		super("Failed to create client");
-		this.name = "ClientNotCreatedError";
-	}
-}
 
 export async function getClient(clientId: string): Promise<Client | null> {
 	const db = getDb();
@@ -44,7 +38,7 @@ export async function createClient(data: ClientCreateInput): Promise<Client> {
 	const db = getDb();
 	const [client] = await db.insert(clients).values(data).returning();
 	if (!client) {
-		throw new ClientNotCreatedError();
+		throw new InvariantError("Failed to create client");
 	}
 	return client;
 }

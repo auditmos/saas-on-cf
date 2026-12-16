@@ -1,30 +1,12 @@
-import type { ErrorResponse } from "@repo/data-ops/client";
+import {
+	AppError,
+	codeForStatus,
+	type ErrorResponse,
+	logUnhandledError,
+} from "@repo/data-ops/errors";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-
-/**
- * Env values that must never reach the log. The handler never reads a request's
- * credentials, but an upstream driver can echo the one it was handed back inside
- * an error message, and that message is passed through verbatim.
- */
-const SECRET_ENV_KEYS = [
-	"DATABASE_PASSWORD",
-	"DATABASE_USERNAME",
-	"API_TOKEN",
-	"BETTER_AUTH_SECRET",
-] as const;
-
-/** Short values would match too much unrelated text to be worth substituting. */
-const MIN_REDACTABLE_LENGTH = 8;
-
-interface LoggedFailure {
-	message: "unhandled_error";
-	requestId: string;
-	method: string;
-	route: string;
-	error: { name: string; message: string; stack?: string };
-}
 
 /**
  * What every thrown error reaches the caller as. It extends the body the
@@ -37,23 +19,20 @@ interface ErrorBody extends ErrorResponse {
 	requestId: string;
 }
 
-const STATUS_TEXT: Record<number, { error: string; code: string }> = {
-	400: { error: "Bad Request", code: "BAD_REQUEST" },
-	401: { error: "Unauthorized", code: "UNAUTHORIZED" },
-	403: { error: "Forbidden", code: "FORBIDDEN" },
-	404: { error: "Not Found", code: "NOT_FOUND" },
-	409: { error: "Conflict", code: "CONFLICT" },
-	429: { error: "Too Many Requests", code: "RATE_LIMITED" },
-	500: { error: "Internal server error", code: "INTERNAL_ERROR" },
+/** The `error` text of an `HTTPException` built with only a status. Its code comes from `codeForStatus`. */
+const STATUS_TEXT: Record<number, string> = {
+	400: "Bad Request",
+	401: "Unauthorized",
+	403: "Forbidden",
+	404: "Not Found",
+	409: "Conflict",
+	429: "Too Many Requests",
 };
 
-function statusText(status: number): { error: string; code: string } {
-	return (
-		STATUS_TEXT[status] ??
-		(status >= 500
-			? { error: "Internal server error", code: "INTERNAL_ERROR" }
-			: { error: "Error", code: "REQUEST_ERROR" })
-	);
+const INTERNAL_SERVER_ERROR = "Internal server error";
+
+function statusText(status: number): string {
+	return STATUS_TEXT[status] ?? (status >= 500 ? INTERNAL_SERVER_ERROR : "Error");
 }
 
 function toContentfulStatusCode(code: number): ContentfulStatusCode {
@@ -76,11 +55,14 @@ async function sentFields(err: HTTPException): Promise<Record<string, unknown>> 
 	}
 }
 
+/** Not taken from a prepared response: the body's type and length, and the request's own id. */
+const UNKEPT_HEADERS = new Set(["content-type", "content-length", "x-request-id"]);
+
 /** An exception built from a response keeps that response's headers, e.g. `Retry-After`. */
 function keepSentHeaders(c: Context, err: HTTPException): void {
 	if (!err.res) return;
 	for (const [name, value] of err.res.headers) {
-		if (name === "content-type" || name === "content-length") continue;
+		if (UNKEPT_HEADERS.has(name)) continue;
 		c.header(name, value);
 	}
 }
@@ -91,80 +73,66 @@ async function httpExceptionBody(
 	requestId: string,
 ): Promise<ErrorBody> {
 	const sent = await sentFields(err);
-	const fallback = statusText(status);
 	return {
 		...sent,
-		error: typeof sent.error === "string" ? sent.error : err.message || fallback.error,
-		code: typeof sent.code === "string" ? sent.code : fallback.code,
+		error: typeof sent.error === "string" ? sent.error : err.message || statusText(status),
+		code: typeof sent.code === "string" ? sent.code : codeForStatus(status),
 		requestId,
 	};
 }
 
-function secretValues(env: unknown): string[] {
-	if (typeof env !== "object" || env === null) return [];
-	const record = env as Record<string, unknown>;
-	const found: string[] = [];
-	for (const key of SECRET_ENV_KEYS) {
-		const value = record[key];
-		if (typeof value === "string" && value.length >= MIN_REDACTABLE_LENGTH) found.push(value);
-	}
-	return found;
-}
-
-function redact(text: string, secrets: string[]): string {
-	let out = text;
-	for (const secret of secrets) out = out.replaceAll(secret, "[redacted]");
-	return out;
-}
-
-function describeError(err: Error, secrets: string[]): LoggedFailure["error"] {
+function appErrorBody(err: AppError, requestId: string): ErrorBody {
 	return {
-		name: err.name,
-		message: redact(err.message, secrets),
-		...(err.stack ? { stack: redact(err.stack, secrets) } : {}),
+		error: err.message,
+		code: err.code,
+		...(err.field === undefined ? {} : { field: err.field }),
+		requestId,
 	};
 }
 
 /**
  * A 5xx is the only thing worth waking someone for: every 4xx here is a
- * deliberate answer the API chose to give. The record carries the correlation
- * id, the matched route and the stack — never the URL, headers, cookies or body,
- * so nothing the caller sent can be read back out of the log.
+ * deliberate answer the API chose to give. `route` is the matched pattern
+ * (`/clients/:id`), never the URL, so nothing the caller sent reaches the log.
  */
-function logUnexpectedFailure(c: Context, err: Error, status: number, requestId: string): void {
+function logServerError(c: Context, err: Error, status: number, requestId: string): void {
 	if (status < 500) return;
-
-	const payload: LoggedFailure = {
-		message: "unhandled_error",
+	logUnhandledError({
+		error: err,
 		requestId,
 		method: c.req.method,
 		route: c.req.routePath,
-		error: describeError(err, secretValues(c.env)),
-	};
-
-	// A single object argument is what Workers observability indexes as fields.
-	// biome-ignore lint/suspicious/noConsole: this function is the log pipeline
-	console.error(payload);
+		env: c.env,
+	});
 }
 
 /**
- * The one place an error body is written. Services answer expected failures
- * through `resultToResponse`; middleware and anything unexpected throw, and
- * land here. Hono hands `onError` only `Error` instances; anything else thrown
- * propagates past it.
+ * Writes the body of every thrown error. A service's expected failure arrives
+ * as the `AppError` that `unwrap` threw; middleware throws `HTTPException`;
+ * anything else is unexpected. Hono hands `onError` only `Error` instances;
+ * anything else thrown propagates past it.
  */
 export async function onErrorHandler(err: Error, c: Context) {
+	// `requestId()` runs first in app.ts and has already set the X-Request-Id header.
 	const requestId = c.get("requestId") || "unknown";
-	c.header("x-request-id", requestId);
+
+	if (err instanceof AppError) {
+		const status = toContentfulStatusCode(err.status);
+		logServerError(c, err, status, requestId);
+		return c.json(appErrorBody(err, requestId), status);
+	}
 
 	if (err instanceof HTTPException) {
 		const status = toContentfulStatusCode(err.status);
-		logUnexpectedFailure(c, err, status, requestId);
+		logServerError(c, err, status, requestId);
 		keepSentHeaders(c, err);
 		return c.json(await httpExceptionBody(err, status, requestId), status);
 	}
 
 	// The message stays in the log: a driver error carries SQL and its parameters.
-	logUnexpectedFailure(c, err, 500, requestId);
-	return c.json({ ...statusText(500), requestId } satisfies ErrorBody, 500);
+	logServerError(c, err, 500, requestId);
+	return c.json(
+		{ error: INTERNAL_SERVER_ERROR, code: codeForStatus(500), requestId } satisfies ErrorBody,
+		500,
+	);
 }

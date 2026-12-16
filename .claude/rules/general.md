@@ -18,19 +18,22 @@ type Result<T> = { success: boolean; data?: T; error?: Error }
 
 ## Error Handling
 
-- Create custom error classes extending `Error`
+- Don't write a new error class: throw one of the two in `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`). user-application adds `ApiError` for a failed data-service response, built only by `toApiError`; test helpers may keep their own
+  - `AppError(message, code, status, field?)`: an expected failure, one a caller can cause or act on. Its message, code and field reach the client
+  - `InvariantError(message)`: the code or its wiring is wrong (not initialised, missing config, a broken contract). It is not an `AppError`, so data-service and the server functions log it and answer a generic 500
 - Never `throw new Error(string)`—use typed errors. The `no-raw-throw` Biome plugin enforces this in `apps/*/src`, `packages/*/src` and `packages/*/config`; tests and `scripts/` are exempt
 - Use `await`, never a `.then()` chain. The `no-then-chains` Biome plugin enforces this everywhere
 - Use `Result<T>` pattern for recoverable errors
 - Let unexpected errors propagate for logging
 
 ```ts
-class ValidationError extends Error {
-  constructor(public field: string, message: string) {
-    super(message)
-    this.name = 'ValidationError'
-  }
-}
+import { AppError, InvariantError } from '@repo/data-ops/errors'
+
+// Expected: the caller sees the message, the code and the field
+return { ok: false, error: new AppError('Email already exists', 'CONFLICT', 409, 'email') }
+
+// Wiring mistake: logged, answered as a generic 500
+if (!db) throw new InvariantError('Database not initialized')
 ```
 
 ## Naming

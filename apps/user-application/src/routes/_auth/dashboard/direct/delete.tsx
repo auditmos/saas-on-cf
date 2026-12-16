@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -81,19 +82,9 @@ Response → Invalidate queries → UI refresh`}
 					<CardTitle>Delete Client</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{fetchError && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>{fetchError.message}</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(fetchError, []).form} />
 
-					{deleteMutation.isError && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>{deleteMutation.error.message}</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(deleteMutation.error, []).form} />
 
 					{deleteMutation.isSuccess && (
 						<Alert variant="success">
@@ -201,18 +192,20 @@ Response → Invalidate queries → UI refresh`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`const deleteMutation = useMutation({
   mutationFn: (id: string) => deleteClientDirect({ data: { id } }),
-  onSuccess: (result) => {
-    if (result.success) {
-      queryClient.invalidateQueries({ queryKey: clientKeys.lists() });
-      setDeleteClientId(null);
-    }
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: clientKeys.lists() });
+    setDeleteClientId(null);
   },
 });
 
 // Confirmation gate
 <Dialog open={!!deleteClientId} onOpenChange={() => setDeleteClientId(null)}>
-  <Button onClick={() => deleteMutation.mutate(deleteClientId)}>
-    Delete
+  <Button
+    variant="destructive"
+    onClick={() => deleteClientId && deleteMutation.mutate(deleteClientId)}
+    disabled={deleteMutation.isPending}
+  >
+    {deleteMutation.isPending ? "Deleting..." : "Delete"}
   </Button>
 </Dialog>`}
 					</pre>

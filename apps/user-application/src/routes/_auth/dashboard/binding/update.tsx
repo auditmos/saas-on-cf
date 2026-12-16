@@ -3,12 +3,15 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
+import { FieldError, FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { updateClientBinding } from "@/core/functions/clients/binding";
 import { clientBindingQueries, clientKeys } from "@/lib/query-keys";
+
+const CLIENT_INPUTS = ["name", "surname", "email"] as const;
 
 const searchSchema = z.object({
 	clientId: z.string().optional(),
@@ -106,6 +109,8 @@ function BindingUpdatePage() {
 		},
 	});
 
+	const placed = placeError(updateMutation.error, CLIENT_INPUTS);
+
 	const handleStartEdit = () => {
 		if (client) {
 			form.setFieldValue("name", client.name);
@@ -173,19 +178,9 @@ Response → Success: keep optimistic
 						</Button>
 					</form>
 
-					{fetchError && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>{fetchError.message}</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(fetchError, []).form} />
 
-					{updateMutation.isError && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>{updateMutation.error.message}</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placed.form} />
 
 					{updateMutation.isSuccess && (
 						<Alert variant="success">
@@ -231,6 +226,7 @@ Response → Success: keep optimistic
 														{err}
 													</p>
 												))}
+												<FieldError message={placed.fields[field.name]} />
 											</div>
 										)}
 									</form.Field>
@@ -255,6 +251,7 @@ Response → Success: keep optimistic
 														{err}
 													</p>
 												))}
+												<FieldError message={placed.fields[field.name]} />
 											</div>
 										)}
 									</form.Field>
@@ -285,6 +282,7 @@ Response → Success: keep optimistic
 														{err}
 													</p>
 												))}
+												<FieldError message={placed.fields[field.name]} />
 											</div>
 										)}
 									</form.Field>
@@ -355,14 +353,15 @@ Response → Success: keep optimistic
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const updateClientBinding = createServerFn({ method: 'POST' })
-  .validator((data) => UpdateUserInput.parse(data))
-  .handler(async (ctx) => {
-    const response = await makeBindingRequest(\`/clients/\${ctx.data.id}\`, {
+  .validator((data: unknown) => UpdateClientInput.parse(data))
+  .handler(async (ctx): Promise<Client> => {
+    const { id, data: updateData } = ctx.data;
+    const response = await makeBindingRequest(\`/clients/\${id}\`, {
       method: 'PUT',
-      body: JSON.stringify(ctx.data.data),
+      body: JSON.stringify(updateData),
     });
-    if (!response.ok) return { success: false, error: '...' };
-    return { success: true, client: ClientSchema.parse(await response.json()) };
+    if (!response.ok) throw await toApiError(response, 'Failed to update client');
+    return ClientSchema.parse(await response.json());
   });`}
 					</pre>
 				</CardContent>

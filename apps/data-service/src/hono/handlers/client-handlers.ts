@@ -1,31 +1,16 @@
-import { zValidator } from "@hono/zod-validator";
 import { getAuth } from "@repo/data-ops/auth/server";
 import {
 	ClientCreateRequestSchema,
 	ClientUpdateRequestSchema,
-	type ErrorResponse,
 	IdParamSchema,
 	PaginationRequestSchema,
 } from "@repo/data-ops/client";
+import { unwrap } from "@repo/data-ops/errors";
 import type { Context } from "hono";
 import { Hono } from "hono";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { sessionAuth } from "../middleware/session-auth";
 import * as clientService from "../services/client-service";
-import type { Result } from "../types/result";
-
-function resultToResponse<T>(
-	c: Context,
-	result: Result<T>,
-	successStatus: ContentfulStatusCode = 200,
-) {
-	if (!result.ok)
-		return c.json(
-			{ error: result.error.message, code: result.error.code } satisfies ErrorResponse,
-			result.error.status as ContentfulStatusCode,
-		);
-	return c.json(result.data, successStatus);
-}
+import { validate } from "../validation";
 
 const requireSession = (c: Context<{ Bindings: Env }>, next: () => Promise<void>) =>
 	sessionAuth({
@@ -43,40 +28,37 @@ const clients = new Hono<{ Bindings: Env }>();
 // later. Client names and email addresses are not anonymously enumerable.
 clients.use("*", requireSession);
 
-clients.get("/", zValidator("query", PaginationRequestSchema), async (c) => {
+// A failed Result is thrown by `unwrap` and rendered by `onErrorHandler`, the
+// API's one error renderer; handlers never write error JSON.
+clients.get("/", validate("query", PaginationRequestSchema), async (c) => {
 	const query = c.req.valid("query");
-	return resultToResponse(c, await clientService.getClients(query));
+	return c.json(unwrap(await clientService.getClients(query)), 200);
 });
 
-clients.get("/:id", zValidator("param", IdParamSchema), async (c) => {
+clients.get("/:id", validate("param", IdParamSchema), async (c) => {
 	const { id } = c.req.valid("param");
-	return resultToResponse(c, await clientService.getClientById(id));
+	return c.json(unwrap(await clientService.getClientById(id)), 200);
 });
 
-clients.post("/", zValidator("json", ClientCreateRequestSchema), async (c) => {
+clients.post("/", validate("json", ClientCreateRequestSchema), async (c) => {
 	const data = c.req.valid("json");
-	return resultToResponse(c, await clientService.createClient(data), 201);
+	return c.json(unwrap(await clientService.createClient(data)), 201);
 });
 
 clients.put(
 	"/:id",
-	zValidator("param", IdParamSchema),
-	zValidator("json", ClientUpdateRequestSchema),
+	validate("param", IdParamSchema),
+	validate("json", ClientUpdateRequestSchema),
 	async (c) => {
 		const { id } = c.req.valid("param");
 		const data = c.req.valid("json");
-		return resultToResponse(c, await clientService.updateClient(id, data));
+		return c.json(unwrap(await clientService.updateClient(id, data)), 200);
 	},
 );
 
-clients.delete("/:id", zValidator("param", IdParamSchema), async (c) => {
+clients.delete("/:id", validate("param", IdParamSchema), async (c) => {
 	const { id } = c.req.valid("param");
-	const result = await clientService.deleteClient(id);
-	if (!result.ok)
-		return c.json(
-			{ error: result.error.message, code: result.error.code } satisfies ErrorResponse,
-			result.error.status as ContentfulStatusCode,
-		);
+	unwrap(await clientService.deleteClient(id));
 	return c.body(null, 204);
 });
 

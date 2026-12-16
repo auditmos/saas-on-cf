@@ -11,12 +11,16 @@ describe("better-auth CLI config", () => {
 	});
 
 	it.each(["DATABASE_HOST", "DATABASE_USERNAME", "DATABASE_PASSWORD"])(
-		"rejects with MissingDatabaseEnvError when %s is unset",
+		"rejects with an InvariantError when %s is unset",
 		async (name) => {
 			vi.stubEnv(name, "");
 
-			await expect(import("./auth")).rejects.toMatchObject({
-				name: "MissingDatabaseEnvError",
+			const error = await import("./auth").catch((e: unknown) => e);
+			const { InvariantError } = await import("../src/errors");
+
+			expect(error).toBeInstanceOf(InvariantError);
+			expect(error).toMatchObject({
+				name: "InvariantError",
 				message: "Missing required DATABASE_* environment variables",
 			});
 		},

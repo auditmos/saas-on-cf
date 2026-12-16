@@ -1,20 +1,16 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { setAuth } from "@repo/data-ops/auth/server";
 import { getDb, initDatabase } from "@repo/data-ops/database/setup";
+import { InvariantError } from "@repo/data-ops/errors";
 import { App } from "@/hono/app";
-
-class MissingCloudflareEnvError extends Error {
-	constructor() {
-		super("CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block");
-		this.name = "MissingCloudflareEnvError";
-	}
-}
 
 export default class DataService extends WorkerEntrypoint<Env> {
 	constructor(ctx: ExecutionContext, env: Env) {
 		super(ctx, env);
 		if (!env.CLOUDFLARE_ENV) {
-			throw new MissingCloudflareEnvError();
+			throw new InvariantError(
+				"CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block",
+			);
 		}
 		initDatabase({
 			host: env.DATABASE_HOST,

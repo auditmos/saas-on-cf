@@ -21,9 +21,13 @@ await authClient.signOut()
 ## Protected Routes
 
 Server functions are protected by default: `protectedFunctionMiddleware` in
-`core/middleware/auth.ts` is registered as global `functionMiddleware` in `start.tsx`.
-It throws `AppError` (`UNAUTHENTICATED` / `NOT_APPROVED`) instead of redirecting, and
-only functions listed in `core/public-server-fns.ts` run without a session.
+`core/middleware/auth.ts` is registered as global `functionMiddleware` in `start.tsx`,
+after the error boundary `serverFnErrors`. It throws `AppError` from
+`@repo/data-ops/errors` instead of redirecting: `UNAUTHORIZED` (401) when signed out,
+`NOT_APPROVED` (403) while awaiting approval. Both pass `serverFnErrors` unchanged and
+reach the browser with their code (`appErrorAdapter`); if reading the session throws,
+the boundary logs it and the caller gets `INTERNAL` (500). Only functions listed in
+`core/public-server-fns.ts` run without a session.
 
 Pages are protected by the layout route, so everything nested under it is covered —
 including routes added later:

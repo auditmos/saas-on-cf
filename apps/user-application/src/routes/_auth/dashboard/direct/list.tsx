@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { clientDirectQueries } from "@/lib/query-keys";
@@ -58,14 +58,7 @@ Response → React Query cache → Table render`}
 					<CardTitle>Clients List</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{error && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{error instanceof Error ? error.message : "Failed to fetch clients"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(error, []).form} />
 
 					{isLoading && (
 						<div className="flex items-center gap-2">
@@ -159,19 +152,23 @@ Response → React Query cache → Table render`}
 				<CardContent>
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// lib/query-keys.ts
-export const clientDirectQueries.list = (params) =>
-  queryOptions({
-    queryKey: clientKeys.list(params, 'direct'),
-    queryFn: () => getClientsDirect({ data: params }),
-    placeholderData: (prev) => prev,
-  });
+export const clientDirectQueries = createEntityQueryOptions<Client | null, ClientListResponse>({
+  keys: {
+    detail: (id) => clientKeys.detail(id, 'direct'),
+    list: (params) => clientKeys.list(params, 'direct'),
+  },
+  fns: {
+    getOne: (id) => getClientDirect({ data: { id } }),
+    getList: (params) => getClientsDirect({ data: params }),
+  },
+});
 
 // Route with SSR
 export const Route = createFileRoute('/_auth/dashboard/direct/list')({
-  loader: async ({ context }) => {
-    await context.queryClient.ensureQueryData(
-      clientDirectQueries.list(defaultPagination)
-    );
+  validateSearch: paginationSchema,
+  loaderDeps: ({ search }) => ({ limit: search.limit, offset: search.offset }),
+  loader: async ({ context, deps }) => {
+    await context.queryClient.ensureQueryData(clientDirectQueries.list(deps));
   },
 });`}
 					</pre>

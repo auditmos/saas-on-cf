@@ -7,11 +7,12 @@
  */
 
 import { env } from "cloudflare:test";
+import { AppError, ErrorResponseSchema, InvariantError } from "@repo/data-ops/errors";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { requestId } from "hono/request-id";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onErrorHandler } from "./error-handler";
-import { requestId } from "./request-id";
 
 let logged: unknown[][] = [];
 
@@ -45,14 +46,19 @@ interface LoggedFailure {
 	error: { name: string; message: string; stack?: string };
 }
 
-/** The single record the handler is expected to have emitted. */
-function onlyRecord(): LoggedFailure {
+/** The single line `console.error` was handed: one JSON string (contract point 6). */
+function onlyLine(): string {
 	expect(logged, "exactly one log record per unexpected failure").toHaveLength(1);
 	const args = logged[0] ?? [];
-	expect(args, "the record is one structured argument, not a formatted string").toHaveLength(1);
-	const [payload] = args;
-	expect(typeof payload, "a bare string is not queryable — log an object").toBe("object");
-	return payload as LoggedFailure;
+	expect(args, "the record is one argument").toHaveLength(1);
+	const [line] = args;
+	expect(typeof line, "the record is written with JSON.stringify").toBe("string");
+	return line as string;
+}
+
+/** The single record the handler is expected to have emitted, parsed back. */
+function onlyRecord(): LoggedFailure {
+	return JSON.parse(onlyLine()) as LoggedFailure;
 }
 
 describe("an unexpected failure is written to the log as structured context", () => {
@@ -92,6 +98,23 @@ describe("an unexpected failure is written to the log as structured context", ()
 		expect(record.error.name).toBe("Error");
 		expect(record.error.message).toBe("the database went away");
 		expect(typeof record.error.stack, "the stack is the code path").toBe("string");
+	});
+
+	it("answers and logs an Error whose message is not a string, with a secret set", async () => {
+		const app = workerThatThrows(Object.assign(new Error("x"), { message: { a: 1 } }));
+
+		const res = await app.fetch(
+			new Request("http://localhost/clients/c-1", { headers: { "x-request-id": "req-43" } }),
+			{ ...env, API_TOKEN: "12345678" } as Env,
+		);
+
+		expect(res.status).toBe(500);
+		expect(await res.json()).toEqual({
+			error: "Internal server error",
+			code: "INTERNAL",
+			requestId: "req-43",
+		});
+		expect(onlyRecord().error).toMatchObject({ name: "Error", message: "[object Object]" });
 	});
 
 	it("records the failure even when no correlation id was assigned", async () => {
@@ -197,22 +220,210 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 		expect(res.headers.get("content-type")).toMatch(/^application\/json/);
 	});
 
-	it("answers an unexpected Error with a generic 500, keeping its message for the log", async () => {
-		// Drizzle's message carries the SQL and its parameters, which can be personal data.
-		const leaky =
-			"Failed query: select * from clients where email = $1\nparams: person@example.com";
-		const { res, body } = await bodyOf(new Error(leaky));
+	it.each([
+		[400, "VALIDATION"],
+		[401, "UNAUTHORIZED"],
+		[403, "FORBIDDEN"],
+		[404, "NOT_FOUND"],
+		[409, "CONFLICT"],
+		[429, "RATE_LIMITED"],
+		[405, "BAD_REQUEST"],
+		[418, "BAD_REQUEST"],
+		[500, "INTERNAL"],
+		[503, "INTERNAL"],
+	] as const)("answers an HTTPException with status %i as code %s", async (status, code) => {
+		const { res, body } = await bodyOf(new HTTPException(status));
 
-		expect(res.status).toBe(500);
+		expect(res.status).toBe(status);
+		expect(body.code).toBe(code);
+		expect(body.requestId).toBe("req-7");
+	});
+
+	it("keeps the code of a prepared JSON body over the status table", async () => {
+		const { res, body } = await bodyOf(
+			new HTTPException(403, {
+				res: Response.json(
+					{ error: "Account pending approval", code: "NOT_APPROVED" },
+					{ status: 403 },
+				),
+			}),
+		);
+
+		expect(res.status).toBe(403);
 		expect(body).toEqual({
-			error: "Internal server error",
-			code: "INTERNAL_ERROR",
+			error: "Account pending approval",
+			code: "NOT_APPROVED",
 			requestId: "req-7",
 		});
-		expect(onlyRecord().error.message, "the log still has the detail").toBe(leaky);
+	});
+
+	it("answers an AppError with its message, code, field and status", async () => {
+		const { res, body } = await bodyOf(
+			new AppError("Email already exists", "CONFLICT", 409, "email"),
+		);
+
+		expect(res.status).toBe(409);
+		expect(body).toEqual({
+			error: "Email already exists",
+			code: "CONFLICT",
+			field: "email",
+			requestId: "req-7",
+		});
+		expect(res.headers.get("x-request-id")).toBe("req-7");
+		expect(logged, "an AppError is an answer, not a failure").toHaveLength(0);
+	});
+
+	it("leaves field out of the body when the AppError has none", async () => {
+		const { res, body } = await bodyOf(new AppError("Client not found", "NOT_FOUND", 404));
+
+		expect(res.status).toBe(404);
+		expect(body).toEqual({ error: "Client not found", code: "NOT_FOUND", requestId: "req-7" });
+	});
+
+	it("still logs an AppError that answers a server error", async () => {
+		const { res, body } = await bodyOf(new AppError("Upstream unavailable", "INTERNAL", 503));
+
+		expect(res.status).toBe(503);
+		expect(body).toEqual({ error: "Upstream unavailable", code: "INTERNAL", requestId: "req-7" });
+		expect(logged).toHaveLength(1);
+	});
+
+	it("answers an InvariantError like any unexpected error: a logged, generic 500", async () => {
+		const { res, body } = await bodyOf(new InvariantError("database not initialised"));
+
+		expect(res.status).toBe(500);
+		expect(body).toEqual({ error: "Internal server error", code: "INTERNAL", requestId: "req-7" });
+		expect(logged).toHaveLength(1);
+	});
+
+	it("writes only bodies ErrorResponseSchema reads, whatever was thrown", async () => {
+		const statuses = [400, 401, 403, 404, 409, 429, 405, 418, 500, 503] as const;
+		const thrown: Error[] = [
+			new AppError("Client not found", "NOT_FOUND", 404),
+			new AppError("Email already exists", "CONFLICT", 409, "email"),
+			new InvariantError("database not initialised"),
+			...statuses.map((status) => new HTTPException(status)),
+			new HTTPException(403, {
+				res: Response.json(
+					{ error: "Account pending approval", code: "NOT_APPROVED" },
+					{ status: 403 },
+				),
+			}),
+			new HTTPException(429, {
+				res: Response.json(
+					{ error: "Too many requests", code: "RATE_LIMITED", retryAfter: 60 },
+					{ status: 429, headers: { "Retry-After": "60" } },
+				),
+			}),
+			new Error("Failed query: select * from clients\nparams: ada@example.com"),
+		];
+
+		for (const err of thrown) {
+			const { body } = await bodyOf(err);
+			const parsed = ErrorResponseSchema.safeParse(body);
+			expect(parsed.success, `${err.name}: ${JSON.stringify(body)}`).toBe(true);
+			expect(parsed.data?.requestId).toBe("req-7");
+		}
+	});
+
+	it("answers an unexpected Error with a generic 500, keeping its message for the log", async () => {
+		// Drizzle's message carries the SQL and its parameters, which can be personal data.
+		const leaky = "Failed query: select * from clients where email = $1\nparams: ada@example.com";
+		const thrown = new Error(leaky);
+
+		const res = await workerThatThrows(thrown).fetch(
+			new Request("http://localhost/clients/c-1", { headers: { "x-request-id": "req-7" } }),
+			env,
+		);
+		const text = await res.text();
+
+		expect(res.status).toBe(500);
+		expect(JSON.parse(text)).toEqual({
+			error: "Internal server error",
+			code: "INTERNAL",
+			requestId: "req-7",
+		});
+		expect(text).not.toContain("select");
+		expect(text).not.toContain("ada@example.com");
+
+		expect(logged, "console.error is called once").toHaveLength(1);
+		expect(JSON.parse(onlyLine()), "the log still has the detail").toEqual({
+			message: "unhandled_error",
+			requestId: "req-7",
+			method: "GET",
+			route: "/clients/:id",
+			error: { name: "Error", message: leaky, stack: thrown.stack },
+		});
 	});
 });
 
+/**
+ * The `X-Request-Id` header of every error answer is the request's own id,
+ * whatever headers a prepared response carries; its other headers are kept.
+ */
+describe("an error answer's X-Request-Id is the request's id", () => {
+	const ROWS: {
+		name: string;
+		thrown: () => HTTPException;
+		status: number;
+		kept?: Record<string, string>;
+	}[] = [
+		{
+			name: "502 whose response has its own X-Request-Id",
+			thrown: () =>
+				new HTTPException(502, {
+					res: Response.json(
+						{ error: "up" },
+						{ status: 502, headers: { "X-Request-Id": "inner" } },
+					),
+				}),
+			status: 502,
+		},
+		{
+			name: "429 whose response has its own x-request-id and Retry-After",
+			thrown: () =>
+				new HTTPException(429, {
+					res: Response.json(
+						{ error: "Too many requests" },
+						{ status: 429, headers: { "x-request-id": "inner", "Retry-After": "1" } },
+					),
+				}),
+			status: 429,
+			kept: { "Retry-After": "1" },
+		},
+		{
+			name: "429 whose response has only Retry-After",
+			thrown: () =>
+				new HTTPException(429, {
+					res: Response.json(
+						{ error: "Too many requests" },
+						{ status: 429, headers: { "Retry-After": "1" } },
+					),
+				}),
+			status: 429,
+			kept: { "Retry-After": "1" },
+		},
+		{ name: "403 without a response", thrown: () => new HTTPException(403), status: 403 },
+	];
+
+	it.each(ROWS)("$name", async ({ thrown, status, kept = {} }) => {
+		const res = await workerThatThrows(thrown()).fetch(
+			new Request("http://localhost/clients/c-1", { headers: { "x-request-id": "req-7" } }),
+			env,
+		);
+
+		expect(res.status).toBe(status);
+		expect(res.headers.get("x-request-id")).toBe("req-7");
+		expect(((await res.json()) as { requestId: unknown }).requestId).toBe("req-7");
+		for (const [name, value] of Object.entries(kept)) {
+			expect(res.headers.get(name), `keeps ${name}`).toBe(value);
+		}
+		if (status >= 500) expect(onlyRecord().requestId).toBe("req-7");
+		else expect(logged, "a 4xx is not logged").toHaveLength(0);
+	});
+});
+
+/** Each case reads the JSON line `logUnhandledError` wrote, as the log pipeline sees it. */
 describe("the log record carries no credentials and no caller data", () => {
 	const SESSION = "better-auth.session_token=a-real-looking-session-value";
 	const BEARER = "Bearer the-callers-api-token";
@@ -229,7 +440,7 @@ describe("the log record carries no credentials and no caller data", () => {
 			}),
 			env,
 		);
-		return JSON.stringify(onlyRecord());
+		return onlyLine();
 	}
 
 	it("does not carry the Authorization header", async () => {
@@ -259,7 +470,7 @@ describe("the log record carries no credentials and no caller data", () => {
 			DATABASE_PASSWORD: secret,
 		} as Env);
 
-		const serialised = JSON.stringify(onlyRecord());
+		const serialised = onlyLine();
 		expect(serialised, "an upstream driver can echo the credential it was given").not.toContain(
 			secret,
 		);

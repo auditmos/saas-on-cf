@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -87,19 +88,9 @@ Response → Invalidate queries → UI refresh`}
 					<CardTitle>Delete Client</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{fetchError && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>{fetchError.message}</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(fetchError, []).form} />
 
-					{deleteMutation.isError && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>{deleteMutation.error.message}</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(deleteMutation.error, []).form} />
 
 					{deleteMutation.isSuccess && (
 						<Alert variant="success">
@@ -207,13 +198,12 @@ Response → Invalidate queries → UI refresh`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const deleteClientBinding = createServerFn({ method: 'POST' })
-  .validator((data) => DeleteUserInput.parse(data))
-  .handler(async (ctx) => {
+  .validator((data: unknown) => DeleteClientInput.parse(data))
+  .handler(async (ctx): Promise<void> => {
     const response = await makeBindingRequest(\`/clients/\${ctx.data.id}\`, {
       method: 'DELETE',
     });
-    if (!response.ok) return { success: false, error: '...' };
-    return { success: true };
+    if (!response.ok) throw await toApiError(response, 'Failed to delete client');
   });`}
 					</pre>
 				</CardContent>

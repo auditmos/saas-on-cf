@@ -14,6 +14,8 @@
  * assert the two agree.
  */
 
+import { InvariantError } from "../errors";
+
 /** The Workers this policy covers. */
 export type WorkerName = "data-service" | "user-application";
 
@@ -160,17 +162,6 @@ export async function deriveRateLimitKey(
 	return `${rule.id}:a:${caller.address ?? "unattributed"}`;
 }
 
-/** A rule names a binding its Worker does not declare. Always a configuration bug. */
-export class RateLimitConfigError extends Error {
-	constructor(
-		public readonly rule: RateLimitRule,
-		message: string,
-	) {
-		super(message);
-		this.name = "RateLimitConfigError";
-	}
-}
-
 /** The single body shape both Workers return when a caller is throttled. */
 export interface ThrottledBody {
 	readonly error: string;
@@ -246,8 +237,7 @@ export async function enforceRateLimit(args: {
 
 	const binding = args.env[rule.binding];
 	if (!isPlatformLimiter(binding)) {
-		throw new RateLimitConfigError(
-			rule,
+		throw new InvariantError(
 			`Rule "${rule.id}" needs binding "${rule.binding}", which ${args.worker} does not declare. Add it to the ratelimits block in wrangler.jsonc.`,
 		);
 	}

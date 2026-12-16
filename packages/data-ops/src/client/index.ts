@@ -10,7 +10,6 @@ export type {
 	ClientCreateInput,
 	ClientListResponse,
 	ClientUpdateInput,
-	ErrorResponse,
 	PaginationMeta,
 	PaginationRequest,
 } from "./schema";
@@ -19,7 +18,6 @@ export {
 	ClientListResponseSchema,
 	ClientSchema,
 	ClientUpdateRequestSchema,
-	ErrorResponseSchema,
 	IdParamSchema,
 	PaginationMetaSchema,
 	PaginationRequestSchema,

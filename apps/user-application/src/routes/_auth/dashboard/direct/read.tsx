@@ -2,6 +2,7 @@ import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -99,14 +100,7 @@ Response → React Query cache → Component`}
 						</Button>
 					</form>
 
-					{error && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{error instanceof Error ? error.message : "Failed to fetch client"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(error, []).form} />
 
 					{isLoading && (
 						<div className="flex items-center gap-2">
@@ -155,21 +149,29 @@ Response → React Query cache → Component`}
 				<CardContent>
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// Route with SSR + URL params
-const searchSchema = z.object({ clientId: z.string().default('1') });
+const searchSchema = z.object({
+  clientId: z.string().optional(),
+});
 
 export const Route = createFileRoute('/_auth/dashboard/direct/read')({
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => ({ clientId: search.clientId }),
   loader: async ({ context, deps }) => {
-    await context.queryClient.ensureQueryData(
-      clientDirectQueries.detail(deps.clientId)
-    );
+    if (deps.clientId) {
+      await context.queryClient.ensureQueryData(clientDirectQueries.detail(deps.clientId));
+    }
   },
 });
 
 // Component uses cached data
-const { data: client } = useQuery({
-  ...clientDirectQueries.detail(clientId),
+const {
+  data: client,
+  isLoading,
+  error,
+  isFetching,
+} = useQuery({
+  ...clientDirectQueries.detail(clientId ?? ''),
+  enabled: !!clientId,
   placeholderData: (prev) => prev,
 });`}
 					</pre>

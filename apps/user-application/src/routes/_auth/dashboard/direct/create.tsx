@@ -1,6 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { FieldError, FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +12,8 @@ import { clientKeys } from "@/lib/query-keys";
 export const Route = createFileRoute("/_auth/dashboard/direct/create")({
 	component: DirectCreatePage,
 });
+
+const CLIENT_INPUTS = ["name", "surname", "email"] as const;
 
 function DirectCreatePage() {
 	const queryClient = useQueryClient();
@@ -31,6 +34,8 @@ function DirectCreatePage() {
 			mutation.mutate(value);
 		},
 	});
+
+	const placed = placeError(mutation.error, CLIENT_INPUTS);
 
 	return (
 		<div className="space-y-6">
@@ -70,11 +75,7 @@ Response → queryClient.invalidateQueries()`}
 						</Alert>
 					)}
 
-					{mutation.isError && (
-						<Alert variant="destructive">
-							<AlertDescription>{mutation.error.message}</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert alert={placed.form} />
 
 					<form
 						onSubmit={(e) => {
@@ -106,6 +107,7 @@ Response → queryClient.invalidateQueries()`}
 											{error}
 										</p>
 									))}
+									<FieldError message={placed.fields[field.name]} />
 								</div>
 							)}
 						</form.Field>
@@ -133,6 +135,7 @@ Response → queryClient.invalidateQueries()`}
 											{error}
 										</p>
 									))}
+									<FieldError message={placed.fields[field.name]} />
 								</div>
 							)}
 						</form.Field>
@@ -164,6 +167,7 @@ Response → queryClient.invalidateQueries()`}
 											{error}
 										</p>
 									))}
+									<FieldError message={placed.fields[field.name]} />
 								</div>
 							)}
 						</form.Field>
@@ -186,19 +190,22 @@ Response → queryClient.invalidateQueries()`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/direct.ts
 export const createClientDirect = createServerFn({ method: 'POST' })
-  .validator((data) => ClientCreateRequestSchema.parse(data))
-  .handler(async (ctx) => {
-    const client = await createClient(ctx.data);
-    return { success: true, client };
+  .validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+  .handler(async (ctx): Promise<Client> => {
+    const client = await rejectTakenEmail(createClient(ctx.data));
+    return ClientSchema.parse(client);
   });
 
-// Component
+// Component — a taken email arrives as AppError(field: "email")
 const mutation = useMutation({
-  mutationFn: (data) => createClientDirect({ data }),
-  onSuccess: (result) => {
-    if (result.success) queryClient.invalidateQueries({ queryKey: clientKeys.all });
+  mutationFn: (data: { name: string; surname: string; email: string }) =>
+    createClientDirect({ data }),
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: clientKeys.all });
+    form.reset();
   },
-});`}
+});
+const placed = placeError(mutation.error, CLIENT_INPUTS);`}
 					</pre>
 				</CardContent>
 			</Card>

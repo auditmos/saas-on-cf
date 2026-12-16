@@ -4,21 +4,17 @@
 import { env } from "cloudflare:workers";
 import { setAuth } from "@repo/data-ops/auth/server";
 import { getDb, initDatabase } from "@repo/data-ops/database/setup";
+import { InvariantError } from "@repo/data-ops/errors";
 import handler from "@tanstack/react-start/server-entry";
 import { withRateLimit } from "./lib/rate-limit";
 import { applySecurityHeaders } from "./lib/security-headers";
 
-class MissingCloudflareEnvError extends Error {
-	constructor() {
-		super("CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block");
-		this.name = "MissingCloudflareEnvError";
-	}
-}
-
 export default {
 	async fetch(request: Request) {
 		if (!env.CLOUDFLARE_ENV) {
-			throw new MissingCloudflareEnvError();
+			throw new InvariantError(
+				"CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block",
+			);
 		}
 		initDatabase({
 			host: env.DATABASE_HOST,

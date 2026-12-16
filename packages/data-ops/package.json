@@ -14,6 +14,11 @@
 			"types": "./dist/client/schema.d.ts",
 			"default": "./dist/client/schema.js"
 		},
+		"./errors": {
+			"@repo/source": "./src/errors.ts",
+			"types": "./dist/errors.d.ts",
+			"default": "./dist/errors.js"
+		},
 		"./health": {
 			"@repo/source": "./src/health/index.ts",
 			"types": "./dist/health/index.d.ts",

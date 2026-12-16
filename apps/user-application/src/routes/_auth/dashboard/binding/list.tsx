@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { clientBindingQueries } from "@/lib/query-keys";
@@ -62,14 +62,7 @@ Response → React Query cache → Table render`}
 					<CardTitle>Clients List</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{error && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{error instanceof Error ? error.message : "Failed to fetch clients"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(error, []).form} />
 
 					{isLoading && (
 						<div className="flex items-center gap-2">
@@ -164,24 +157,31 @@ Response → React Query cache → Table render`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const getClientsBinding = createServerFn()
-  .validator((data) => PaginationRequestSchema.parse(data))
-  .handler(async (ctx) => {
+  .validator((data: z.infer<typeof PaginationRequestSchema>) => PaginationRequestSchema.parse(data))
+  .handler(async (ctx): Promise<ClientListResponse> => {
     const params = new URLSearchParams({
       limit: String(ctx.data.limit),
       offset: String(ctx.data.offset),
     });
     const response = await makeBindingRequest(\`/clients?\${params}\`);
-    if (!response.ok) throw new Error('Failed to fetch clients');
+    if (!response.ok) throw await toApiError(response, 'Failed to fetch clients');
     return ClientListResponseSchema.parse(await response.json());
   });
 
 // lib/query-keys.ts
-export const clientBindingQueries.list = (params) =>
-  queryOptions({
-    queryKey: clientKeys.list(params, 'binding'),
-    queryFn: () => getClientsBinding({ data: params }),
-    staleTime: 30_000,
-  });`}
+export const clientBindingQueries = createEntityQueryOptions<Client | null, ClientListResponse>(
+  {
+    keys: {
+      detail: (id) => clientKeys.detail(id, 'binding'),
+      list: (params) => clientKeys.list(params, 'binding'),
+    },
+    fns: {
+      getOne: (id) => getClientBinding({ data: { id } }),
+      getList: (params) => getClientsBinding({ data: params }),
+    },
+  },
+  { staleTime: 30_000 },
+);`}
 					</pre>
 				</CardContent>
 			</Card>

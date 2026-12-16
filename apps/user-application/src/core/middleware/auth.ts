@@ -1,19 +1,9 @@
 import { getAuth } from "@repo/data-ops/auth/server";
+import { AppError } from "@repo/data-ops/errors";
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
 import { selectAuthView } from "@/core/auth-view";
-import { AppError } from "@/core/errors";
 import { isPublicServerFn, type ServerFnIdentity } from "@/core/public-server-fns";
-
-/**
- * Kept distinct so callers can tell "you are signed out" from "your account is
- * not approved yet" — the interface renders a pending-approval state for the
- * second, not a signed-out one.
- */
-const AUTH_ERROR_CODES = {
-	UNAUTHENTICATED: "UNAUTHENTICATED",
-	NOT_APPROVED: "NOT_APPROVED",
-} as const;
 
 /**
  * Handed to every server function. Both branches carry the same shape so a
@@ -35,14 +25,17 @@ async function requireApprovedSession(): Promise<{ userId: string; email: string
 	const auth = getAuth();
 	const session = await auth.api.getSession({ headers: getRequest().headers });
 
+	// Distinct codes, so a caller can tell "you are signed out" from "your
+	// account is not approved yet": the interface renders a pending-approval
+	// state for the second, not a signed-out one.
 	if (!session) {
 		setResponseStatus(401);
-		throw new AppError("Authentication required", AUTH_ERROR_CODES.UNAUTHENTICATED, 401);
+		throw new AppError("Authentication required", "UNAUTHORIZED", 401);
 	}
 
 	if (selectAuthView(session) !== "authorized") {
 		setResponseStatus(403);
-		throw new AppError("Account pending approval", AUTH_ERROR_CODES.NOT_APPROVED, 403);
+		throw new AppError("Account pending approval", "NOT_APPROVED", 403);
 	}
 
 	return { userId: session.user.id, email: session.user.email };

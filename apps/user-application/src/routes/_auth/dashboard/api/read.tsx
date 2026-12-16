@@ -2,11 +2,11 @@ import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
+import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { AppError } from "@/core/errors";
 import { clientApiQueries } from "@/lib/query-keys";
 
 const searchSchema = z.object({
@@ -95,18 +95,7 @@ Note: No SSR - client sees loading state on initial render`}
 						</Button>
 					</form>
 
-					{error && (
-						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
-							<AlertDescription>
-								{error instanceof AppError
-									? `${error.message} (${error.status})`
-									: error instanceof Error
-										? error.message
-										: "Failed to fetch client"}
-							</AlertDescription>
-						</Alert>
-					)}
+					<FormErrorAlert title="Error" alert={placeError(error, []).form} />
 
 					{isLoading && (
 						<div className="flex items-center gap-2">
@@ -159,7 +148,9 @@ Note: No SSR - client sees loading state on initial render`}
 				<CardContent>
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// Route with search params (no SSR loader for API pattern)
-const searchSchema = z.object({ clientId: z.string().optional() });
+const searchSchema = z.object({
+  clientId: z.string().optional(),
+});
 
 export const Route = createFileRoute('/_auth/dashboard/api/read')({
   validateSearch: searchSchema,
@@ -169,15 +160,26 @@ export const Route = createFileRoute('/_auth/dashboard/api/read')({
 const { clientId } = Route.useSearch();
 const navigate = useNavigate();
 
-const { data: client } = useQuery({
+const {
+  data: client,
+  isLoading,
+  error,
+  isFetching,
+  refetch,
+} = useQuery({
   ...clientApiQueries.detail(clientId ?? ''),
   enabled: !!clientId,
 });
 
-// Navigate updates URL search params
-const handleSearch = (newId: string) => {
-  navigate({ to: '/dashboard/api/read', search: { clientId: newId } });
-};`}
+// Search navigates: the URL search params hold the state
+const searchForm = useForm({
+  defaultValues: { searchId: clientId ?? '' },
+  onSubmit: ({ value }) => {
+    if (value.searchId && value.searchId !== clientId) {
+      navigate({ to: '/dashboard/api/read', search: { clientId: value.searchId } });
+    }
+  },
+});`}
 					</pre>
 				</CardContent>
 			</Card>

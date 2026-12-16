@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { InvariantError } from "../errors";
 import {
 	callerFromRequest,
 	deriveRateLimitKey,
 	enforceRateLimit,
 	RATE_LIMIT_POLICY,
-	RateLimitConfigError,
 	type RateLimitRule,
 	rateLimitHeaders,
 	resolveRateLimitRule,
@@ -314,13 +314,26 @@ describe("enforceRateLimit", () => {
 		expect(new Set(spent).size).toBe(2);
 	});
 
-	it("refuses to run unmetered when the rule's binding is missing", async () => {
-		await expect(
-			enforceRateLimit({
-				worker: "data-service",
-				request: listRequest({ "cf-connecting-ip": "203.0.113.1" }),
-				env: {},
-			}),
-		).rejects.toBeInstanceOf(RateLimitConfigError);
-	});
+	it.each([
+		{
+			worker: "data-service",
+			request: listRequest({ "cf-connecting-ip": "203.0.113.1" }),
+			message:
+				'Rule "ds:clients:read" needs binding "RATE_LIMITER_READS", which data-service does not declare. Add it to the ratelimits block in wrangler.jsonc.',
+		},
+		{
+			worker: "user-application",
+			request: new Request("https://app.example.com/_serverFn/abc", { method: "POST" }),
+			message:
+				'Rule "ua:server-fn" needs binding "RATE_LIMITER_SERVER_FN", which user-application does not declare. Add it to the ratelimits block in wrangler.jsonc.',
+		},
+	] as const)(
+		"refuses to run unmetered when $worker lacks the rule's binding: an InvariantError",
+		async ({ worker, request, message }) => {
+			const error = await enforceRateLimit({ worker, request, env: {} }).catch((e: unknown) => e);
+
+			expect(error).toBeInstanceOf(InvariantError);
+			expect(error).toMatchObject({ name: "InvariantError", message });
+		},
+	);
 });

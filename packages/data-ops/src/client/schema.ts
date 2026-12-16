@@ -59,13 +59,6 @@ export const ClientListResponseSchema = z.object({
 	pagination: PaginationMetaSchema,
 });
 
-// data-service's resultToResponse sends { error, code }; its onErrorHandler adds requestId.
-export const ErrorResponseSchema = z.object({
-	error: z.string(),
-	code: z.string().optional(),
-	requestId: z.string().optional(),
-});
-
 // ============================================
 // Types
 // ============================================
@@ -76,4 +69,3 @@ export type ClientUpdateInput = z.infer<typeof ClientUpdateRequestSchema>;
 export type PaginationRequest = z.infer<typeof PaginationRequestSchema>;
 export type PaginationMeta = z.infer<typeof PaginationMetaSchema>;
 export type ClientListResponse = z.infer<typeof ClientListResponseSchema>;
-export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
