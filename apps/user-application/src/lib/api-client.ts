@@ -16,7 +16,7 @@ import type {
 	ClientUpdateInput,
 	PaginationRequest,
 } from "@repo/data-ops/client/schema";
-import { AppError, codeForStatus, ErrorResponseSchema } from "@repo/data-ops/errors";
+import { toApiError } from "@/core/errors";
 
 const API_URL = import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788";
 
@@ -24,16 +24,7 @@ const JSON_HEADERS: HeadersInit = { "Content-Type": "application/json" };
 const CREDENTIALS: RequestCredentials = "include";
 
 const handleResponse = async <T>(response: Response): Promise<T> => {
-	if (!response.ok) {
-		const body = await response.json().catch(() => ({}));
-		const parsed = ErrorResponseSchema.safeParse(body);
-		const errorData = parsed.success ? parsed.data : undefined;
-		throw new AppError(
-			errorData?.error || "Request failed",
-			codeForStatus(response.status),
-			response.status,
-		);
-	}
+	if (!response.ok) throw await toApiError(response, "Request failed");
 	return response.json();
 };
 
@@ -96,14 +87,5 @@ export async function deleteClientApi(id: string): Promise<void> {
 		credentials: CREDENTIALS,
 	});
 
-	if (!response.ok) {
-		const body = await response.json().catch(() => ({}));
-		const parsed = ErrorResponseSchema.safeParse(body);
-		const errorData = parsed.success ? parsed.data : undefined;
-		throw new AppError(
-			errorData?.error || "Failed to delete client",
-			codeForStatus(response.status),
-			response.status,
-		);
-	}
+	if (!response.ok) throw await toApiError(response, "Failed to delete client");
 }
