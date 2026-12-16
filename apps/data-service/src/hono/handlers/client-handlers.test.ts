@@ -266,6 +266,36 @@ describe("a service's expected failure answers the contract body", () => {
 		}
 	});
 
+	it("answers a database failure with a generic 500 and logs the matched route", async () => {
+		const leaky = "Failed query: select * from clients where id = $1\nparams: ada@example.com";
+		vi.mocked(getClient).mockRejectedValue(new Error(leaky));
+		const lines: unknown[][] = [];
+		const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+			lines.push(args);
+		});
+
+		const res = await callApi("GET", `/${EXISTING_ID}`);
+		const text = await res.text();
+		spy.mockRestore();
+
+		expect(res.status).toBe(500);
+		expect(JSON.parse(text)).toEqual({
+			error: "Internal server error",
+			code: "INTERNAL",
+			requestId: "req-73",
+		});
+		expect(text).not.toContain("select");
+		expect(text).not.toContain("ada@example.com");
+		expect(lines).toHaveLength(1);
+		expect(JSON.parse(String(lines[0]?.[0]))).toMatchObject({
+			message: "unhandled_error",
+			requestId: "req-73",
+			method: "GET",
+			route: "/clients/:id",
+			error: { name: "Error", message: leaky },
+		});
+	});
+
 	it("still answers a found client with 200 and a created one with 201", async () => {
 		vi.mocked(getClient).mockResolvedValue(ADA);
 		vi.mocked(createClient).mockResolvedValue(ADA);

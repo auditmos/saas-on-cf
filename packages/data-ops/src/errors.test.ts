@@ -6,6 +6,7 @@ import {
 	ErrorResponseSchema,
 	InvariantError,
 	isUniqueViolation,
+	logUnhandledError,
 	type Result,
 	unwrap,
 } from "./errors";
@@ -149,6 +150,131 @@ describe("ErrorResponseSchema", () => {
 	it("rejects a body that is not an object", () => {
 		expect(ErrorResponseSchema.safeParse("<html>Bad gateway</html>").success).toBe(false);
 		expect(ErrorResponseSchema.safeParse(null).success).toBe(false);
+	});
+});
+
+/**
+ * Contract point 6: one record per unexpected error, written as a JSON string,
+ * with the values of secret env vars (8+ characters) replaced.
+ */
+describe("logUnhandledError", () => {
+	let logged: unknown[][] = [];
+
+	beforeEach(() => {
+		logged = [];
+		vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+			logged.push(args);
+		});
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	const context = { requestId: "req-9", method: "GET", route: "/clients/:id", env: {} };
+
+	/** The one record written, parsed back from the string it was logged as. */
+	function onlyRecord(): Record<string, unknown> & { error: Record<string, unknown> } {
+		expect(logged, "exactly one record").toHaveLength(1);
+		const args = logged[0] ?? [];
+		expect(args, "one argument").toHaveLength(1);
+		expect(typeof args[0], "a JSON string").toBe("string");
+		return JSON.parse(args[0] as string);
+	}
+
+	it("writes the contract's record as one JSON string", () => {
+		const error = new Error("the database went away");
+
+		logUnhandledError({ ...context, error });
+
+		expect(onlyRecord()).toEqual({
+			message: "unhandled_error",
+			requestId: "req-9",
+			method: "GET",
+			route: "/clients/:id",
+			error: { name: "Error", message: "the database went away", stack: error.stack },
+		});
+	});
+
+	it("keeps the name of an Error subclass", () => {
+		logUnhandledError({ ...context, error: new InvariantError("not initialised") });
+
+		expect(onlyRecord().error.name).toBe("InvariantError");
+	});
+
+	it.each(["DATABASE_PASSWORD", "DATABASE_USERNAME", "API_TOKEN", "BETTER_AUTH_SECRET"])(
+		"redacts the value of %s in the message and the stack",
+		(key) => {
+			const secret = "s3cret-value-1234";
+			const error = new Error(`connect failed with ${secret}`);
+
+			logUnhandledError({ ...context, env: { [key]: secret }, error });
+
+			const record = onlyRecord();
+			expect(record.error.message).toBe("connect failed with [redacted]");
+			expect(record.error.stack).toContain("[redacted]");
+			expect(JSON.stringify(record)).not.toContain(secret);
+		},
+	);
+
+	it("redacts a secret of exactly 8 characters", () => {
+		logUnhandledError({
+			...context,
+			env: { API_TOKEN: "abcd1234" },
+			error: new Error("token abcd1234"),
+		});
+
+		expect(onlyRecord().error.message).toBe("token [redacted]");
+	});
+
+	it("leaves a 7-character value alone: it would match too much unrelated text", () => {
+		logUnhandledError({ ...context, env: { API_TOKEN: "abc1234" }, error: new Error("abc1234") });
+
+		expect(onlyRecord().error.message).toBe("abc1234");
+	});
+
+	it("redacts no env var outside the secret list", () => {
+		logUnhandledError({
+			...context,
+			env: { DATABASE_HOST: "ep-cool-host.neon.tech" },
+			error: new Error("cannot reach ep-cool-host.neon.tech"),
+		});
+
+		expect(onlyRecord().error.message).toBe("cannot reach ep-cool-host.neon.tech");
+	});
+
+	it.each([
+		["a string", "boom", "boom"],
+		["a number", 42, "42"],
+		["null", null, "null"],
+		["an object", { reason: "x" }, "[object Object]"],
+	])("logs a thrown %s with String(value) as its message", (_kind, value, message) => {
+		logUnhandledError({ ...context, error: value });
+
+		expect(onlyRecord().error).toEqual({ name: "NonError", message });
+	});
+
+	it("does not throw for a value String() cannot convert", () => {
+		expect(() =>
+			logUnhandledError({ ...context, error: Object.create(null) as unknown }),
+		).not.toThrow();
+		expect(onlyRecord().error).toEqual({ name: "NonError", message: "[object Object]" });
+	});
+
+	it("redacts a secret inside a non-Error value too", () => {
+		logUnhandledError({
+			...context,
+			env: { DATABASE_PASSWORD: "npg_secret_pw" },
+			error: "auth failed for npg_secret_pw",
+		});
+
+		expect(onlyRecord().error.message).toBe("auth failed for [redacted]");
+	});
+
+	it("redacts nothing when env is not an object", () => {
+		logUnhandledError({ ...context, env: undefined, error: new Error("boom") });
+
+		expect(onlyRecord().error.message).toBe("boom");
 	});
 });
 

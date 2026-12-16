@@ -46,14 +46,19 @@ interface LoggedFailure {
 	error: { name: string; message: string; stack?: string };
 }
 
-/** The single record the handler is expected to have emitted. */
-function onlyRecord(): LoggedFailure {
+/** The single line `console.error` was handed: one JSON string (contract point 6). */
+function onlyLine(): string {
 	expect(logged, "exactly one log record per unexpected failure").toHaveLength(1);
 	const args = logged[0] ?? [];
-	expect(args, "the record is one structured argument, not a formatted string").toHaveLength(1);
-	const [payload] = args;
-	expect(typeof payload, "a bare string is not queryable — log an object").toBe("object");
-	return payload as LoggedFailure;
+	expect(args, "the record is one argument").toHaveLength(1);
+	const [line] = args;
+	expect(typeof line, "the record is written with JSON.stringify").toBe("string");
+	return line as string;
+}
+
+/** The single record the handler is expected to have emitted, parsed back. */
+function onlyRecord(): LoggedFailure {
+	return JSON.parse(onlyLine()) as LoggedFailure;
 }
 
 describe("an unexpected failure is written to the log as structured context", () => {
@@ -306,20 +311,36 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 
 	it("answers an unexpected Error with a generic 500, keeping its message for the log", async () => {
 		// Drizzle's message carries the SQL and its parameters, which can be personal data.
-		const leaky =
-			"Failed query: select * from clients where email = $1\nparams: person@example.com";
-		const { res, body } = await bodyOf(new Error(leaky));
+		const leaky = "Failed query: select * from clients where email = $1\nparams: ada@example.com";
+		const thrown = new Error(leaky);
+
+		const res = await workerThatThrows(thrown).fetch(
+			new Request("http://localhost/clients/c-1", { headers: { "x-request-id": "req-7" } }),
+			env,
+		);
+		const text = await res.text();
 
 		expect(res.status).toBe(500);
-		expect(body).toEqual({
+		expect(JSON.parse(text)).toEqual({
 			error: "Internal server error",
 			code: "INTERNAL",
 			requestId: "req-7",
 		});
-		expect(onlyRecord().error.message, "the log still has the detail").toBe(leaky);
+		expect(text).not.toContain("select");
+		expect(text).not.toContain("ada@example.com");
+
+		expect(logged, "console.error is called once").toHaveLength(1);
+		expect(JSON.parse(onlyLine()), "the log still has the detail").toEqual({
+			message: "unhandled_error",
+			requestId: "req-7",
+			method: "GET",
+			route: "/clients/:id",
+			error: { name: "Error", message: leaky, stack: thrown.stack },
+		});
 	});
 });
 
+/** Each case reads the JSON line `logUnhandledError` wrote, as the log pipeline sees it. */
 describe("the log record carries no credentials and no caller data", () => {
 	const SESSION = "better-auth.session_token=a-real-looking-session-value";
 	const BEARER = "Bearer the-callers-api-token";
@@ -336,7 +357,7 @@ describe("the log record carries no credentials and no caller data", () => {
 			}),
 			env,
 		);
-		return JSON.stringify(onlyRecord());
+		return onlyLine();
 	}
 
 	it("does not carry the Authorization header", async () => {
@@ -366,7 +387,7 @@ describe("the log record carries no credentials and no caller data", () => {
 			DATABASE_PASSWORD: secret,
 		} as Env);
 
-		const serialised = JSON.stringify(onlyRecord());
+		const serialised = onlyLine();
 		expect(serialised, "an upstream driver can echo the credential it was given").not.toContain(
 			secret,
 		);

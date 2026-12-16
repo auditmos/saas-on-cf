@@ -1,30 +1,12 @@
-import { AppError, codeForStatus, type ErrorResponse } from "@repo/data-ops/errors";
+import {
+	AppError,
+	codeForStatus,
+	type ErrorResponse,
+	logUnhandledError,
+} from "@repo/data-ops/errors";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-
-/**
- * Env values that must never reach the log. The handler never reads a request's
- * credentials, but an upstream driver can echo the one it was handed back inside
- * an error message, and that message is passed through verbatim.
- */
-const SECRET_ENV_KEYS = [
-	"DATABASE_PASSWORD",
-	"DATABASE_USERNAME",
-	"API_TOKEN",
-	"BETTER_AUTH_SECRET",
-] as const;
-
-/** Short values would match too much unrelated text to be worth substituting. */
-const MIN_REDACTABLE_LENGTH = 8;
-
-interface LoggedFailure {
-	message: "unhandled_error";
-	requestId: string;
-	method: string;
-	route: string;
-	error: { name: string; message: string; stack?: string };
-}
 
 /**
  * What every thrown error reaches the caller as. It extends the body the
@@ -105,51 +87,20 @@ function appErrorBody(err: AppError, requestId: string): ErrorBody {
 	};
 }
 
-function secretValues(env: unknown): string[] {
-	if (typeof env !== "object" || env === null) return [];
-	const record = env as Record<string, unknown>;
-	const found: string[] = [];
-	for (const key of SECRET_ENV_KEYS) {
-		const value = record[key];
-		if (typeof value === "string" && value.length >= MIN_REDACTABLE_LENGTH) found.push(value);
-	}
-	return found;
-}
-
-function redact(text: string, secrets: string[]): string {
-	let out = text;
-	for (const secret of secrets) out = out.replaceAll(secret, "[redacted]");
-	return out;
-}
-
-function describeError(err: Error, secrets: string[]): LoggedFailure["error"] {
-	return {
-		name: err.name,
-		message: redact(err.message, secrets),
-		...(err.stack ? { stack: redact(err.stack, secrets) } : {}),
-	};
-}
-
 /**
  * A 5xx is the only thing worth waking someone for: every 4xx here is a
- * deliberate answer the API chose to give. The record carries the correlation
- * id, the matched route and the stack — never the URL, headers, cookies or body,
- * so nothing the caller sent can be read back out of the log.
+ * deliberate answer the API chose to give. `route` is the matched pattern
+ * (`/clients/:id`), never the URL, so nothing the caller sent reaches the log.
  */
-function logUnexpectedFailure(c: Context, err: Error, status: number, requestId: string): void {
+function logServerError(c: Context, err: Error, status: number, requestId: string): void {
 	if (status < 500) return;
-
-	const payload: LoggedFailure = {
-		message: "unhandled_error",
+	logUnhandledError({
+		error: err,
 		requestId,
 		method: c.req.method,
 		route: c.req.routePath,
-		error: describeError(err, secretValues(c.env)),
-	};
-
-	// A single object argument is what Workers observability indexes as fields.
-	// biome-ignore lint/suspicious/noConsole: this function is the log pipeline
-	console.error(payload);
+		env: c.env,
+	});
 }
 
 /**
@@ -164,19 +115,19 @@ export async function onErrorHandler(err: Error, c: Context) {
 
 	if (err instanceof AppError) {
 		const status = toContentfulStatusCode(err.status);
-		logUnexpectedFailure(c, err, status, requestId);
+		logServerError(c, err, status, requestId);
 		return c.json(appErrorBody(err, requestId), status);
 	}
 
 	if (err instanceof HTTPException) {
 		const status = toContentfulStatusCode(err.status);
-		logUnexpectedFailure(c, err, status, requestId);
+		logServerError(c, err, status, requestId);
 		keepSentHeaders(c, err);
 		return c.json(await httpExceptionBody(err, status, requestId), status);
 	}
 
 	// The message stays in the log: a driver error carries SQL and its parameters.
-	logUnexpectedFailure(c, err, 500, requestId);
+	logServerError(c, err, 500, requestId);
 	return c.json(
 		{ error: INTERNAL_SERVER_ERROR, code: codeForStatus(500), requestId } satisfies ErrorBody,
 		500,

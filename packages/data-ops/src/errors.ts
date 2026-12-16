@@ -93,6 +93,92 @@ export function unwrap<T>(result: Result<T>): T {
 	return result.data;
 }
 
+/**
+ * Env values that must never reach the log. No caller passes a request's
+ * credentials in, but an upstream driver can echo the one it was handed back
+ * inside an error message, and that message is logged verbatim.
+ */
+const SECRET_ENV_KEYS = [
+	"DATABASE_PASSWORD",
+	"DATABASE_USERNAME",
+	"API_TOKEN",
+	"BETTER_AUTH_SECRET",
+] as const;
+
+/** Short values would match too much unrelated text to be worth substituting. */
+const MIN_REDACTABLE_LENGTH = 8;
+
+function secretValues(env: unknown): string[] {
+	if (typeof env !== "object" || env === null) return [];
+	const record = env as Record<string, unknown>;
+	const found: string[] = [];
+	for (const key of SECRET_ENV_KEYS) {
+		const value = record[key];
+		if (typeof value === "string" && value.length >= MIN_REDACTABLE_LENGTH) found.push(value);
+	}
+	return found;
+}
+
+function redact(text: string, secrets: string[]): string {
+	let out = text;
+	for (const secret of secrets) out = out.replaceAll(secret, "[redacted]");
+	return out;
+}
+
+/** `String(value)`, or the tag of an object that has no `toString` (`Object.create(null)`). */
+function describeValue(value: unknown): string {
+	try {
+		return String(value);
+	} catch {
+		return Object.prototype.toString.call(value);
+	}
+}
+
+function describeError(
+	error: unknown,
+	secrets: string[],
+): { name: string; message: string; stack?: string } {
+	if (!(error instanceof Error)) {
+		return { name: "NonError", message: redact(describeValue(error), secrets) };
+	}
+	return {
+		name: error.name,
+		message: redact(error.message, secrets),
+		...(error.stack ? { stack: redact(error.stack, secrets) } : {}),
+	};
+}
+
+/**
+ * The one log record of an unexpected error (#72, point 6), written as a JSON
+ * string. It carries the correlation id, the matched route pattern and the
+ * stack, never the URL, headers, cookies or body, so nothing the caller sent
+ * can be read back out of the log. `error` is `unknown` because a server
+ * function can throw anything.
+ */
+export function logUnhandledError({
+	error,
+	requestId,
+	method,
+	route,
+	env,
+}: {
+	error: unknown;
+	requestId: string;
+	method: string;
+	route: string;
+	env: unknown;
+}): void {
+	const record = {
+		message: "unhandled_error",
+		requestId,
+		method,
+		route,
+		error: describeError(error, secretValues(env)),
+	};
+	// biome-ignore lint/suspicious/noConsole: this function is the log pipeline
+	console.error(JSON.stringify(record));
+}
+
 /** Postgres `23505`. Drizzle keeps it in `error.cause.code`; `error.message` holds only the SQL. */
 export function isUniqueViolation(error: unknown): boolean {
 	if (!(error instanceof Error)) return false;
