@@ -4,12 +4,15 @@
  * `taze` runs in minor mode, which treats a pre-1.0 minor bump as breaking —
  * correct, and the reason those bumps never land automatically. The cost is
  * that they never surface either: a package can sit majors behind with nothing
- * scheduled to say so. This lane reports; it does not upgrade. The decision to
- * take a breaking change stays a human one.
+ * scheduled to say so. taze also never rewrites an exact pin, in any mode, so a
+ * pinned package falls behind even on patch releases. This lane reports; it
+ * does not upgrade. The decision to take a breaking change stays a human one.
  */
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export interface OutdatedEntry {
@@ -18,7 +21,13 @@ export interface OutdatedEntry {
 	dependentPackages?: { name: string; location: string }[];
 }
 
-export type UpdateKind = "major" | "pre-1.0";
+export interface Manifest {
+	dependencies?: Record<string, string>;
+	devDependencies?: Record<string, string>;
+	optionalDependencies?: Record<string, string>;
+}
+
+export type UpdateKind = "major" | "pre-1.0" | "pinned";
 
 export interface FrozenUpdate {
 	name: string;
@@ -48,11 +57,36 @@ function classify(current: string, latest: string): UpdateKind | null {
 	return null;
 }
 
-export function findFrozenUpdates(outdated: Record<string, OutdatedEntry>): FrozenUpdate[] {
+/** taze's own test for a locked version: it skips any specifier that starts with a digit. */
+function isExactPin(spec: string | undefined): boolean {
+	return spec !== undefined && /^\d/.test(spec);
+}
+
+function isPinned(
+	name: string,
+	entry: OutdatedEntry,
+	manifests: Record<string, Manifest>,
+): boolean {
+	return (entry.dependentPackages ?? []).some(({ location }) => {
+		const manifest = manifests[location];
+		return isExactPin(
+			manifest?.dependencies?.[name] ??
+				manifest?.devDependencies?.[name] ??
+				manifest?.optionalDependencies?.[name],
+		);
+	});
+}
+
+/** `manifests` maps each dependent package's location to its package.json. */
+export function findFrozenUpdates(
+	outdated: Record<string, OutdatedEntry>,
+	manifests: Record<string, Manifest> = {},
+): FrozenUpdate[] {
 	const updates: FrozenUpdate[] = [];
 
 	for (const [name, entry] of Object.entries(outdated)) {
-		const kind = classify(entry.current, entry.latest);
+		const kind =
+			classify(entry.current, entry.latest) ?? (isPinned(name, entry, manifests) ? "pinned" : null);
 		if (!kind) continue;
 		updates.push({
 			name,
@@ -87,6 +121,7 @@ function fingerprintOf(updates: FrozenUpdate[]): string {
 const KIND_LABEL: Record<UpdateKind, string> = {
 	major: "major",
 	"pre-1.0": "pre-1.0 minor",
+	pinned: "exact pin",
 };
 
 export function renderReport(updates: FrozenUpdate[]): Report {
@@ -114,6 +149,11 @@ export function renderReport(updates: FrozenUpdate[]): Report {
 		"pre-1.0 minor as breaking. That is the right default — loosening it would",
 		"auto-merge breaking changes — so these updates need a human to take them.",
 		"",
+		"taze also never rewrites an exact pin (no `^` or `~`), in any mode. `@biomejs/biome`",
+		"is pinned on purpose: a Biome release can change formatting or add recommended",
+		"rules, and the weekly job runs `lint:ci` before it opens its PR, so a Biome bump",
+		"that fails lint would hold back every other bump in that run.",
+		"",
 		"## How to take one",
 		"",
 		"```bash",
@@ -121,6 +161,10 @@ export function renderReport(updates: FrozenUpdate[]): Report {
 		"pnpm run deps:major:update # write the bumps, then read the changelogs",
 		"pnpm install && pnpm run lint:ci && pnpm run types && pnpm run test && pnpm run knip",
 		"```",
+		"",
+		"`deps:major:update` skips exact pins too: set the new version in `package.json` by",
+		"hand. For Biome, run `pnpm exec biome migrate --write` and `pnpm run lint:fix` after",
+		"`pnpm install`, then the same checks.",
 		"",
 		"This issue is rewritten in place as the set changes, and closed once it empties.",
 	].join("\n");
@@ -205,6 +249,26 @@ function readOutdated(): Record<string, OutdatedEntry> {
 	}
 }
 
+/** Reads the package.json of every package that depends on an outdated entry. */
+function readManifests(outdated: Record<string, OutdatedEntry>): Record<string, Manifest> {
+	const locations = new Set(
+		Object.values(outdated).flatMap((entry) =>
+			(entry.dependentPackages ?? []).map((p) => p.location),
+		),
+	);
+	const manifests: Record<string, Manifest> = {};
+	for (const location of locations) {
+		try {
+			manifests[location] = JSON.parse(
+				readFileSync(join(location, "package.json"), "utf8"),
+			) as Manifest;
+		} catch (error) {
+			throw new ReportError("read package.json", `${location}: ${(error as Error).message}`);
+		}
+	}
+	return manifests;
+}
+
 function gh(args: string[], input?: string): string {
 	try {
 		return execFileSync("gh", args, { encoding: "utf8", input, maxBuffer: 8 * 1024 * 1024 });
@@ -234,7 +298,8 @@ function findOpenReports(title: string): OpenReport[] {
 
 function main(): void {
 	const dryRun = process.argv.includes("--dry-run");
-	const report = renderReport(findFrozenUpdates(readOutdated()));
+	const outdated = readOutdated();
+	const report = renderReport(findFrozenUpdates(outdated, readManifests(outdated)));
 
 	console.log(`${report.count} update(s) held back — fingerprint ${report.fingerprint}`);
 
@@ -278,7 +343,7 @@ function main(): void {
 				"close",
 				String(plan.issue),
 				"--comment",
-				"Every major and pre-1.0 update reported here has landed. Reopened automatically if another appears.",
+				"Every update reported here has landed. Reopened automatically if another appears.",
 			]);
 			console.log(`Closed issue #${plan.issue}.`);
 			return;

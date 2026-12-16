@@ -3,9 +3,10 @@ name: Deps major report
 # The weekly "Deps update" job runs taze in minor mode, which treats a pre-1.0
 # minor as breaking and so never lands one. That is deliberate. The cost is that
 # those updates, and every major, are invisible — a package can drift majors
-# behind with nothing scheduled to say so. This job reports them into a single
-# tracking issue and changes nothing in the tree; taking a breaking change stays
-# a human decision.
+# behind with nothing scheduled to say so. taze also never rewrites an exact pin
+# (`@biomejs/biome`), so a pinned package falls behind even on patch releases.
+# This job reports all of them into a single tracking issue and changes nothing
+# in the tree; taking a breaking change stays a human decision.
 
 on:
   schedule:
@@ -52,7 +53,7 @@ jobs:
       # Reconciles one tracking issue: opens it, rewrites it in place as the set
       # changes, and closes it once nothing is held back. Re-running against an
       # unchanged set is a no-op, so the schedule can be as frequent as it likes.
-      - name: Report major + pre-1.0 updates
+      - name: Report major, pre-1.0 and exact-pin updates
         run: pnpm run deps:report
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
