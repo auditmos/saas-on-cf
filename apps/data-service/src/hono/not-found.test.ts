@@ -8,6 +8,7 @@
 
 import { env } from "cloudflare:test";
 import { ErrorResponseSchema } from "@repo/data-ops/errors";
+import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 
@@ -36,15 +37,35 @@ function send(method: string, path: string, headers: Record<string, string> = {}
 
 const BEARER = { Authorization: `Bearer ${TOKEN}` };
 
+/** The headers the rate limiter adds under `/clients`, as it did before #82. */
+function metered(id: string): Record<string, string> {
+	const rule = RATE_LIMIT_POLICY.find((r) => r.id === id);
+	if (!rule) throw new Error(`the policy no longer declares ${id}`);
+	return { "x-ratelimit-limit": String(rule.limit), "x-ratelimit-reset": String(rule.period) };
+}
+
+/** Every way of not matching: unknown path, root, trailing slash, wrong method, under the session check. */
+const UNMATCHED = [
+	{ method: "GET", path: "/nope", headers: {}, metering: {} },
+	{ method: "GET", path: "/", headers: {}, metering: {} },
+	{ method: "GET", path: "/health/", headers: {}, metering: {} },
+	{ method: "POST", path: "/health/live", headers: {}, metering: {} },
+	{
+		method: "PATCH",
+		path: `/clients/${CLIENT_ID}`,
+		headers: BEARER,
+		metering: metered("ds:clients:write"),
+	},
+	{
+		method: "GET",
+		path: `/clients/${CLIENT_ID}/nope`,
+		headers: BEARER,
+		metering: metered("ds:clients:read"),
+	},
+];
+
 describe("an unmatched route answers the contract's 404 body", () => {
-	it.each([
-		{ method: "GET", path: "/nope", headers: {} },
-		{ method: "GET", path: "/", headers: {} },
-		{ method: "GET", path: "/health/", headers: {} },
-		{ method: "POST", path: "/health/live", headers: {} },
-		{ method: "PATCH", path: `/clients/${CLIENT_ID}`, headers: BEARER },
-		{ method: "GET", path: `/clients/${CLIENT_ID}/nope`, headers: BEARER },
-	])(
+	it.each(UNMATCHED)(
 		"$method $path: 404 NOT_FOUND as JSON, requestId the X-Request-Id header",
 		async ({ method, path, headers }) => {
 			const res = await send(method, path, headers);
@@ -86,18 +107,21 @@ const HEADERS_BEFORE_82 = {
 };
 
 describe("an unmatched route's 404 headers and log", () => {
-	it("carries the CORS and secure headers it carried before #82", async () => {
-		const res = await send("GET", "/nope", { origin: BROWSER });
-		const headers = Object.fromEntries(res.headers);
-		delete headers["content-type"];
-		delete headers["content-length"];
-		delete headers["x-request-id"];
+	it.each(UNMATCHED)(
+		"$method $path carries the CORS and secure headers it carried before #82",
+		async ({ method, path, headers: sent, metering }) => {
+			const res = await send(method, path, { ...sent, origin: BROWSER });
+			const headers = Object.fromEntries(res.headers);
+			delete headers["content-type"];
+			delete headers["content-length"];
+			delete headers["x-request-id"];
 
-		expect(res.status).toBe(404);
-		expect(headers).toEqual(HEADERS_BEFORE_82);
-	});
+			expect(res.status).toBe(404);
+			expect(headers).toEqual({ ...HEADERS_BEFORE_82, ...metering });
+		},
+	);
 
-	it("writes no log record", async () => {
+	it.each(UNMATCHED)("$method $path writes no log record", async ({ method, path, headers }) => {
 		const calls: unknown[][] = [];
 		const record = (...args: unknown[]) => {
 			calls.push(args);
@@ -106,7 +130,7 @@ describe("an unmatched route's 404 headers and log", () => {
 			vi.spyOn(console, level).mockImplementation(record);
 		}
 
-		const res = await send("GET", "/nope");
+		const res = await send(method, path, headers);
 
 		expect(res.status).toBe(404);
 		expect(calls).toEqual([]);
