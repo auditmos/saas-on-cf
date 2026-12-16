@@ -60,6 +60,59 @@ describe("an unmatched route answers the contract's 404 body", () => {
 	);
 });
 
+/**
+ * The headers an unmatched route carried before it had a JSON body: the CORS
+ * headers for an allowed origin and every secure header. Only `content-type`
+ * (and its length) changed, from text to JSON; `x-request-id` is the request's.
+ */
+const HEADERS_BEFORE_82 = {
+	"access-control-allow-credentials": "true",
+	"access-control-allow-origin": BROWSER,
+	"access-control-expose-headers": "X-Total-Count,X-Request-Id",
+	vary: "Origin",
+	"content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+	"cross-origin-opener-policy": "same-origin",
+	"cross-origin-resource-policy": "same-origin",
+	"origin-agent-cluster": "?1",
+	"permissions-policy": "camera=(), microphone=(), geolocation=()",
+	"referrer-policy": "strict-origin-when-cross-origin",
+	"strict-transport-security": "max-age=31536000; includeSubDomains",
+	"x-content-type-options": "nosniff",
+	"x-dns-prefetch-control": "off",
+	"x-download-options": "noopen",
+	"x-frame-options": "DENY",
+	"x-permitted-cross-domain-policies": "none",
+	"x-xss-protection": "0",
+};
+
+describe("an unmatched route's 404 headers and log", () => {
+	it("carries the CORS and secure headers it carried before #82", async () => {
+		const res = await send("GET", "/nope", { origin: BROWSER });
+		const headers = Object.fromEntries(res.headers);
+		delete headers["content-type"];
+		delete headers["content-length"];
+		delete headers["x-request-id"];
+
+		expect(res.status).toBe(404);
+		expect(headers).toEqual(HEADERS_BEFORE_82);
+	});
+
+	it("writes no log record", async () => {
+		const calls: unknown[][] = [];
+		const record = (...args: unknown[]) => {
+			calls.push(args);
+		};
+		for (const level of ["error", "warn", "log", "info", "debug"] as const) {
+			vi.spyOn(console, level).mockImplementation(record);
+		}
+
+		const res = await send("GET", "/nope");
+
+		expect(res.status).toBe(404);
+		expect(calls).toEqual([]);
+	});
+});
+
 describe("HEAD and OPTIONS on an unmatched route", () => {
 	it("HEAD /nope answers 404 with no body", async () => {
 		const res = await send("HEAD", "/nope");
