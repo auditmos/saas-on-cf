@@ -3,7 +3,7 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
-import { FieldError, FormErrorAlert, placeError } from "@/components/form-error";
+import { FormErrorAlert, FormInput, placeError, usePlacedError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,13 +117,15 @@ function DirectUpdatePage() {
 		},
 	});
 
-	const placed = placeError(updateMutation.error, CLIENT_INPUTS);
+	const placed = usePlacedError(updateMutation.error, CLIENT_INPUTS);
 
 	const handleStartEdit = () => {
 		if (client) {
 			form.setFieldValue("name", client.name);
 			form.setFieldValue("surname", client.surname);
 			form.setFieldValue("email", client.email);
+			// Each input changed back to the client's value: the server's messages about the old ones go.
+			for (const input of CLIENT_INPUTS) placed.changed(input);
 			navigate({ to: "/dashboard/direct/update", search: { clientId, editing: true } });
 		}
 	};
@@ -213,23 +215,18 @@ Response → Success: keep optimistic
 										validators={{ onChange: ({ value }) => (!value ? "Required" : undefined) }}
 									>
 										{(field) => (
-											<div className="space-y-1">
-												<label htmlFor="direct-name" className="text-sm font-medium">
-													Name
-												</label>
-												<Input
-													id="direct-name"
-													value={field.state.value}
-													onChange={(e) => field.handleChange(e.target.value)}
-													onBlur={field.handleBlur}
-												/>
-												{field.state.meta.errors.map((err) => (
-													<p key={String(err)} className="text-destructive text-sm">
-														{err}
-													</p>
-												))}
-												<FieldError message={placed.fields[field.name]} />
-											</div>
+											<FormInput
+												id="direct-name"
+												label="Name"
+												value={field.state.value}
+												onChange={(e) => {
+													field.handleChange(e.target.value);
+													placed.changed(field.name);
+												}}
+												onBlur={field.handleBlur}
+												errors={field.state.meta.errors}
+												serverMessage={placed.fields[field.name]}
+											/>
 										)}
 									</form.Field>
 
@@ -238,23 +235,18 @@ Response → Success: keep optimistic
 										validators={{ onChange: ({ value }) => (!value ? "Required" : undefined) }}
 									>
 										{(field) => (
-											<div className="space-y-1">
-												<label htmlFor="direct-surname" className="text-sm font-medium">
-													Surname
-												</label>
-												<Input
-													id="direct-surname"
-													value={field.state.value}
-													onChange={(e) => field.handleChange(e.target.value)}
-													onBlur={field.handleBlur}
-												/>
-												{field.state.meta.errors.map((err) => (
-													<p key={String(err)} className="text-destructive text-sm">
-														{err}
-													</p>
-												))}
-												<FieldError message={placed.fields[field.name]} />
-											</div>
+											<FormInput
+												id="direct-surname"
+												label="Surname"
+												value={field.state.value}
+												onChange={(e) => {
+													field.handleChange(e.target.value);
+													placed.changed(field.name);
+												}}
+												onBlur={field.handleBlur}
+												errors={field.state.meta.errors}
+												serverMessage={placed.fields[field.name]}
+											/>
 										)}
 									</form.Field>
 
@@ -268,24 +260,19 @@ Response → Success: keep optimistic
 										}}
 									>
 										{(field) => (
-											<div className="space-y-1">
-												<label htmlFor="direct-email" className="text-sm font-medium">
-													Email
-												</label>
-												<Input
-													id="direct-email"
-													type="email"
-													value={field.state.value}
-													onChange={(e) => field.handleChange(e.target.value)}
-													onBlur={field.handleBlur}
-												/>
-												{field.state.meta.errors.map((err) => (
-													<p key={String(err)} className="text-destructive text-sm">
-														{err}
-													</p>
-												))}
-												<FieldError message={placed.fields[field.name]} />
-											</div>
+											<FormInput
+												id="direct-email"
+												label="Email"
+												type="email"
+												value={field.state.value}
+												onChange={(e) => {
+													field.handleChange(e.target.value);
+													placed.changed(field.name);
+												}}
+												onBlur={field.handleBlur}
+												errors={field.state.meta.errors}
+												serverMessage={placed.fields[field.name]}
+											/>
 										)}
 									</form.Field>
 

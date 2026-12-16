@@ -1,28 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FieldError, FormErrorAlert } from "@/components/form-error";
+import { FormErrorAlert } from "@/components/form-error";
 
 /**
  * The markup a screen reader gets, rendered to a string: no DOM environment.
- * Before #77 every save error sat in an `<Alert>` (`role="alert"`), so it was
- * announced; a message placed under its input has to be announced too.
+ * A message under an input is `FormInput`'s, tested in `form-input.test.ts`.
  */
 const markup = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
 	renderToStaticMarkup(element);
-
-describe("FieldError — the message placeError put under an input", () => {
-	it("is announced: the message sits in an element with role alert", () => {
-		const html = markup(createElement(FieldError, { message: "Email already exists" }));
-
-		expect(html).toMatch(/^<p[^>]* role="alert"[^>]*>Email already exists<\/p>$/);
-	});
-
-	it("renders nothing without a message", () => {
-		expect(markup(createElement(FieldError, { message: undefined }))).toBe("");
-		expect(markup(createElement(FieldError, { message: "" }))).toBe("");
-	});
-});
 
 describe("FormErrorAlert — the whole-form alert placeError chose", () => {
 	it("is announced and shows the message with the request id line under it", () => {

@@ -3,10 +3,11 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * user-application has no DOM test environment (#77), so the pages are held to
- * the placement rule by their source: each passes its error through
- * `placeError` and renders only what it returns. The rendering itself is
- * checked by hand.
+ * The pages are held to the placement rule by their source: each passes its
+ * error through `placeError` (a form's through `usePlacedError`) and renders
+ * only what it returns. `form-pages.test.ts` renders the six forms in a DOM
+ * and checks what each shows; the list, read and delete pages are checked by
+ * hand, apart from `detail-pages.test.ts`.
  */
 const DASHBOARD = resolve(import.meta.dirname, "../../routes/_auth/dashboard");
 const source = (page: string) => readFileSync(resolve(DASHBOARD, page), "utf8");
@@ -59,12 +60,15 @@ describe.each(FORM_PAGES)(
 
 		it("places the mutation's error among the inputs name, surname and email", () => {
 			expect(code).toContain('const CLIENT_INPUTS = ["name", "surname", "email"] as const;');
-			expect(code).toContain(`const placed = placeError(${mutation}.error, CLIENT_INPUTS);`);
+			expect(code).toContain(`const placed = usePlacedError(${mutation}.error, CLIENT_INPUTS);`);
 		});
 
-		it("shows the whole-form part once and the field part under each of the three inputs", () => {
+		it("shows the whole-form part once and each input through FormInput with both its messages", () => {
 			expect(count(code, "alert={placed.form}")).toBe(1);
-			expect(count(code, "<FieldError message={placed.fields[field.name]} />")).toBe(3);
+			expect(count(code, "<FormInput")).toBe(3);
+			expect(count(code, "errors={field.state.meta.errors}")).toBe(3);
+			expect(count(code, "serverMessage={placed.fields[field.name]}")).toBe(3);
+			expect(count(code, "placed.changed(field.name);")).toBe(3);
 		});
 
 		it("keeps no alert of its own for the mutation's error", () => {
