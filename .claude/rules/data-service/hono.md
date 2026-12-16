@@ -15,6 +15,8 @@ paths:
 
 The order is fixed in `src/hono/app.ts` and listed in this app's `AGENTS.md`: requestId → secure headers → onError → cors → rateLimiter, then route-level session check and `validate`. The rate limiter runs before the session check so an unauthenticated flood does not cost a session lookup per request.
 
+`requestId` is Hono's built-in `requestId()` from `hono/request-id`, with `generator: (c) => c.req.header("cf-ray") ?? crypto.randomUUID()`; don't write a request-id middleware of your own. Its rules are Hono's, unchanged: a caller's `X-Request-Id` is kept when it is 1–255 characters of `[A-Za-z0-9_=-]`, else `cf-ray`, else a random UUID. It sets the `X-Request-Id` header before the handler runs and declares `requestId` on `ContextVariableMap`, so `c.get("requestId")` is typed. CORS exposes the header (`exposeHeaders` in `middleware/cors.ts`).
+
 ## Route Structure
 
 - Handlers: thin wrappers, call services

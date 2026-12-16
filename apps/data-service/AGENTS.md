@@ -17,7 +17,7 @@ src/
     ├── app.ts            # Hono app, middleware chain, routes
     ├── handlers/         # Route handlers (thin, delegate to services)
     ├── services/         # Business logic, calls data-ops queries
-    └── middleware/       # request-id, cors, auth, rate-limiter, error-handler
+    └── middleware/       # cors, secure-headers, session-auth, rate-limiter, error-handler
 ```
 
 This Worker serves HTTP and nothing else. Adding a cron, queue, Durable Object,
@@ -37,7 +37,7 @@ See `hono.md` and `error-handling.md` rules for handler/service/query patterns a
 <important if="you are adding or modifying middleware in data-service">
 ## Middleware Order (in app.ts)
 
-1. `requestId()` - generates/passes correlation ID
+1. `requestId()` - Hono's built-in (`hono/request-id`): keeps a caller's `X-Request-Id` of 1–255 characters of `[A-Za-z0-9_=-]`, else `cf-ray`, else a random UUID; sets the header before the handler runs
 2. `createSecureHeadersMiddleware()` - response security headers
 3. `onError` - global error handler
 4. `createCorsMiddleware()` - CORS headers

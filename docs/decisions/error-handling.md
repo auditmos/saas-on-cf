@@ -27,7 +27,7 @@ saas-on-cf follows the error contract shared by the four Cloudflare templates (t
 | 1, 4 for errors that are not thrown | open: an unmatched route answers Hono's plain-text `404 Not Found` (no issue yet); `GET /health/ready` writes its own 503 readiness body, unlogged | `apps/data-service/src/hono/app.ts`, `apps/data-service/src/hono/handlers/health-handlers.ts` |
 | 5 in data-service | built (#74) | `packages/data-ops/src/errors.ts` (`validationError`), `apps/data-service/src/hono/validation.ts` |
 | 5 in user-application's server functions | open | #76 |
-| 7 | open: request id is the hand-written middleware | #75 |
+| 7 in data-service | built (#75) | `apps/data-service/src/hono/app.ts` |
 | 8, and user-application's codes | open: user-application keeps its own `AppError` in `apps/user-application/src/core/errors.ts` | #76 |
 | 3 (`ApiError`) | open | #77 |
 | 3 (`InvariantError` at the wiring sites) | the class exists; the per-site wiring classes remain | #78 |
@@ -50,6 +50,12 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 - **`validate(target, schema)`** in `apps/data-service/src/hono/validation.ts` is `zValidator(target, schema, hook)`, whose hook throws `validationError(result.error)`; `onErrorHandler` answers it with the `requestId`. Every handler uses it; `scripts/validate-entry-point.test.ts` fails when another data-service file names `@hono/zod-validator`.
 - **A body that is not JSON**, sent with a JSON `Content-Type`, never reaches the hook: Hono throws `HTTPException(400, { message: "Malformed JSON in request body" })`, which `codeForStatus` already makes `VALIDATION`. Without that header Hono reads the body as `{}`, and it fails the schema on its first required field.
 - The tests: `packages/data-ops/src/errors.test.ts` (`validationError`), `apps/data-service/src/hono/validation.test.ts` (every request of #74's table through `App.fetch`, and the `c.req.valid()` types), `apps/user-application/src/lib/api-client.test.ts` (the message reaches the caller).
+
+### Request id (#75)
+
+- **`requestId()` from `hono/request-id`** is the first middleware in `apps/data-service/src/hono/app.ts`, with `generator: (c) => c.req.header("cf-ray") ?? crypto.randomUUID()`. Its rules are Hono's, unchanged: a caller's `X-Request-Id` is kept when it is 1–255 characters of `[A-Za-z0-9_=-]`, else `cf-ray`, else a random UUID. It sets the `X-Request-Id` header before the handler runs, so `onErrorHandler` only reads `c.get("requestId")` and never writes the header itself.
+- It replaced a hand-written middleware that allowed only `[a-zA-Z0-9-]` and 64 characters, a rule that differed from the other templates'.
+- The test: `apps/data-service/src/hono/request-id.test.ts` (every row of #75's table through `App.fetch` on a 401, and one id in header, body and log record for a 500).
 
 ## Decisions
 
