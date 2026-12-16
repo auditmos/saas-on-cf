@@ -1,0 +1,5 @@
+language js
+
+`c.json($...)` as $call where {
+	register_diagnostic(span=$call, message="Middleware must throw `HTTPException`, so `onErrorHandler` writes the error body with its `requestId`.")
+}

@@ -44,6 +44,8 @@ See `hono.md` and `error-handling.md` rules for handler/service/query patterns a
 4. `createCorsMiddleware()` - CORS headers
 5. `rateLimiter("data-service")` - metering, ahead of every route's session check
 6. Route-specific: `requireSession`, `zValidator`
+
+Middleware rejects a request by throwing `HTTPException`, never with `c.json`, so `onErrorHandler` writes the body with its `requestId`. Pass `{ res }` to keep a prepared response's fields and headers. The `no-middleware-json-response` Biome plugin enforces it.
 </important>
 
 ## Dev

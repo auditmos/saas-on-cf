@@ -1,3 +1,4 @@
+import type { ErrorResponse } from "@repo/data-ops/client";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -26,13 +27,12 @@ interface LoggedFailure {
 }
 
 /**
- * What every thrown error reaches the caller as. `error` and `code` match what
- * `resultToResponse` sends for a service failure, so `ErrorResponseSchema`
- * reads both; `requestId` joins the body to the log record.
+ * What every thrown error reaches the caller as. It extends the body the
+ * frontend parses, so renaming a field there fails the type-check here;
+ * `requestId` joins the body to the log record.
  */
-interface ErrorBody {
+interface ErrorBody extends ErrorResponse {
 	[field: string]: unknown;
-	error: string;
 	code: string;
 	requestId: string;
 }

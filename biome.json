@@ -83,6 +83,14 @@
 					}
 				}
 			}
+		},
+		{
+			"includes": [
+				"apps/*/src/hono/middleware/**",
+				"!apps/*/src/hono/middleware/error-handler.ts",
+				"!**/*.test.ts"
+			],
+			"plugins": ["./.biome-plugins/no-middleware-json-response.grit"]
 		}
 	],
 	"files": {

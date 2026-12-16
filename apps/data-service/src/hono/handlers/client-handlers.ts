@@ -3,6 +3,7 @@ import { getAuth } from "@repo/data-ops/auth/server";
 import {
 	ClientCreateRequestSchema,
 	ClientUpdateRequestSchema,
+	type ErrorResponse,
 	IdParamSchema,
 	PaginationRequestSchema,
 } from "@repo/data-ops/client";
@@ -20,7 +21,7 @@ function resultToResponse<T>(
 ) {
 	if (!result.ok)
 		return c.json(
-			{ error: result.error.message, code: result.error.code },
+			{ error: result.error.message, code: result.error.code } satisfies ErrorResponse,
 			result.error.status as ContentfulStatusCode,
 		);
 	return c.json(result.data, successStatus);
@@ -73,7 +74,7 @@ clients.delete("/:id", zValidator("param", IdParamSchema), async (c) => {
 	const result = await clientService.deleteClient(id);
 	if (!result.ok)
 		return c.json(
-			{ error: result.error.message, code: result.error.code },
+			{ error: result.error.message, code: result.error.code } satisfies ErrorResponse,
 			result.error.status as ContentfulStatusCode,
 		);
 	return c.body(null, 204);
