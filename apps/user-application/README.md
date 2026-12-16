@@ -565,10 +565,10 @@ Shared utilities and client libraries.
 - **`auth-client.ts`** - Better Auth client configuration
 - **`api-client.ts`** - Browser client for the public data-service API (Pattern 3); authenticates with the session cookie only
 - **`data-service.ts`** - `fetchDataService()`, a thin wrapper over the `DATA_SERVICE` service binding
-- **`data-service-url.ts`** - `dataServiceUrl()`, the public data-service URL (`VITE_DATA_SERVICE_URL`, else `http://localhost:8788`) that `api-client.ts` calls and the dev server's CSP allows
+- **`data-service-url.ts`** - `dataServiceUrl()`, the public data-service URL (`VITE_DATA_SERVICE_URL`, else `http://localhost:8788`) that `api-client.ts` calls; the dev server's CSP takes its extra `connect-src` origin from it (rule under "Public API URL (Pattern 3)" below)
 - **`query-keys.ts`** - TanStack Query key factories and query options
 - **`rate-limit.ts`** - Applies the shared rate-limit policy from `@repo/data-ops/rate-limit` around every request in `src/server.ts`
-- **`security-headers.ts`** - Security headers applied in `src/server.ts`; under the dev server `connect-src` also allows the data-service's `http:` origin
+- **`security-headers.ts`** - Security headers applied in `src/server.ts`; under the dev server `connect-src` can also allow the data-service's `http:` origin (rule under "Public API URL (Pattern 3)" below)
 - **`utils.ts`** - Utility functions
 
 ### Service Bindings vs Environment Variables
@@ -609,9 +609,9 @@ const response = await env.DATA_SERVICE.fetch(
 
 #### Public API URL (Pattern 3)
 
-The browser demo (`dashboard/api/*`, via [`lib/api-client.ts`](./src/lib/api-client.ts)) calls the data-service over the public internet at `VITE_DATA_SERVICE_URL`, a build-time Vite variable that falls back to `http://localhost:8788`. [`lib/data-service-url.ts`](./src/lib/data-service-url.ts) is the one place that reads the variable and its fallback. It sends the Better Auth session cookie (`credentials: "include"`) and no bearer token. The data-service already carries the CORS middleware this needs.
+The browser demo (`dashboard/api/*`, via [`lib/api-client.ts`](./src/lib/api-client.ts)) calls the data-service over the public internet at `VITE_DATA_SERVICE_URL`, a build-time Vite variable that falls back to `http://localhost:8788`. It sends the Better Auth session cookie (`credentials: "include"`) and no bearer token. The data-service already carries the CORS middleware this needs. [`lib/data-service-url.ts`](./src/lib/data-service-url.ts) is the one place that reads the variable and its fallback.
 
-The CSP's `connect-src` is `'self' https:`. Under the dev server (`vite dev`) it also allows the `http:` origin of that URL, so the local data-service is reachable; an `https:` URL or a value that is not an absolute URL adds nothing. A built app (`vite build`, `vite preview` included) never adds it.
+The CSP's `connect-src` is `'self' https:`. Under the dev server (`vite dev`) it also allows the origin of that URL when the URL is an absolute `http:` URL whose host CSP can name, so the local data-service is reachable. Anything else adds nothing: an `https:` URL (`https:` already allows it), a value that is not an absolute URL, another scheme (`ws:`, `ftp:`), or a host CSP cannot name (an IPv6 literal such as `[::1]`, or a host with `_` or `;`). A built app (`vite build`, `vite preview` included) never adds an origin.
 
 To use it outside local development:
 1. Uncomment and set the custom-domain `routes` in `apps/data-service/wrangler.jsonc`
