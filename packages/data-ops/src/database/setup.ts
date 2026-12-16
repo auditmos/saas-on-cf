@@ -2,13 +2,6 @@
 import { drizzle } from "drizzle-orm/neon-http";
 import { InvariantError } from "../errors";
 
-export class MissingDatabaseEnvError extends Error {
-	constructor() {
-		super("Missing required DATABASE_* environment variables");
-		this.name = "MissingDatabaseEnvError";
-	}
-}
-
 let db: ReturnType<typeof drizzle>;
 
 export function initDatabase(connection: { host: string; username: string; password: string }) {
