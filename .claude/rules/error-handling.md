@@ -62,7 +62,7 @@ data-service writes the body of every thrown error in the shape of `ErrorRespons
 | Thrown | Status | Body |
 |--------|--------|------|
 | `AppError` (a service's failed `Result`, via `unwrap`; a schema failure, via `validate`) | its `status` | `{ error, code, field?, requestId }` |
-| `HTTPException` | its status | `{ error, code: codeForStatus(status), requestId }`; built from a prepared JSON response, it keeps that response's fields, headers and `code` (the 429 keeps `retryAfter`, `Retry-After`) |
+| `HTTPException` | its status | `{ error, code: codeForStatus(status), requestId }`; built from a prepared JSON response, it keeps that response's fields, headers and `code` (the 429 keeps `retryAfter`, `Retry-After`), except its `X-Request-Id`: the header is always the request's id |
 | anything else, `InvariantError` included | 500 | `{ error: "Internal server error", code: "INTERNAL", requestId }` |
 
 `codeForStatus`: 400 `VALIDATION`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `CONFLICT`, 429 `RATE_LIMITED`, any other 4xx `BAD_REQUEST`, 5xx `INTERNAL`. Every thrown error answered with a 5xx is logged; a 4xx is not.

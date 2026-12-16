@@ -53,9 +53,9 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 
 ### Request id (#75)
 
-- **`requestId()` from `hono/request-id`** is the first middleware in `apps/data-service/src/hono/app.ts`, with `generator: (c) => c.req.header("cf-ray") ?? crypto.randomUUID()`. Its rules are Hono's, unchanged: a caller's `X-Request-Id` is kept when it is 1–255 characters of `[A-Za-z0-9_=-]`, else `cf-ray`, else a random UUID. It sets the `X-Request-Id` header before the handler runs, so `onErrorHandler` only reads `c.get("requestId")` and never writes the header itself.
+- **`requestId()` from `hono/request-id`** is the first middleware in `apps/data-service/src/hono/app.ts`, with `generator: (c) => c.req.header("cf-ray") ?? crypto.randomUUID()`. Its rules are Hono's, unchanged: a caller's `X-Request-Id` is kept when it is 1–255 characters of `[A-Za-z0-9_=-]`, else `cf-ray`, else a random UUID. It sets the `X-Request-Id` header before the handler runs, so `onErrorHandler` only reads `c.get("requestId")` and never writes the header itself. Of an `HTTPException`'s prepared response it keeps every header but `Content-Type`, `Content-Length` and `X-Request-Id`, so the header stays the request's id.
 - It replaced a hand-written middleware that allowed only `[a-zA-Z0-9-]` and 64 characters, a rule that differed from the other templates'.
-- The test: `apps/data-service/src/hono/request-id.test.ts` (every row of #75's table through `App.fetch` on a 401, and one id in header, body and log record for a 500).
+- The tests: `apps/data-service/src/hono/request-id.test.ts` (every row of #75's table through `App.fetch` on a 401, and one id in header, body and log record for a 500), and "an error answer's X-Request-Id is the request's id" in `apps/data-service/src/hono/middleware/error-handler.test.ts` (prepared responses with and without their own `X-Request-Id`).
 
 ## Decisions
 
