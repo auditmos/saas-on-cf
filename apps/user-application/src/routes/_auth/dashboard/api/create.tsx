@@ -211,7 +211,7 @@ const handleResponse = async <T>(response: Response): Promise<T> => {
 
 // Component - errors thrown as ApiError, placed by placeError
 const mutation = useMutation({
-  mutationFn: (data) => createClientApi(data),
+  mutationFn: (data: { name: string; surname: string; email: string }) => createClientApi(data),
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: clientKeys.all });
     form.reset();

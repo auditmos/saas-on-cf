@@ -357,13 +357,20 @@ const navigate = useNavigate();
 
 // Navigate updates URL search params
 const handleStartEdit = () => {
-  navigate({ to: '/dashboard/api/update', search: { clientId, editing: true } });
+  if (client) {
+    form.setFieldValue('name', client.name);
+    form.setFieldValue('surname', client.surname);
+    form.setFieldValue('email', client.email);
+    navigate({ to: '/dashboard/api/update', search: { clientId, editing: true } });
+  }
 };
 
 // Mutation with optimistic updates
 const updateMutation = useMutation({
-  mutationFn: (data) => updateClientApi(clientId, data),
+  mutationFn: (data: { name?: string; surname?: string; email?: string }) =>
+    updateClientApi(id, data),
   onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: clientKeys.lists() });
     navigate({ to: '/dashboard/api/update', search: { clientId, editing: false } });
   },
 });`}

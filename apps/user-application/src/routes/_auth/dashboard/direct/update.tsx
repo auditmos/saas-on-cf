@@ -346,19 +346,25 @@ Response → Success: keep optimistic
 				<CardContent>
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`const updateMutation = useMutation({
-  mutationFn: (data) => updateClientDirect({ data: { id: clientId, data } }),
+  mutationFn: (data: { name?: string; surname?: string; email?: string }) =>
+    updateClientDirect({ data: { id, data } }),
   onMutate: async (newData) => {
-    const previous = queryClient.getQueryData(clientKeys.detail(clientId, 'direct'));
-    queryClient.setQueryData(clientKeys.detail(clientId, 'direct'), (old) => ({
-      ...old, ...newData
-    }));
-    return { previous };
+    await queryClient.cancelQueries({ queryKey: clientKeys.detail(id, 'direct') });
+    const previousClient = queryClient.getQueryData<Client | null>(
+      clientKeys.detail(id, 'direct'),
+    );
+    queryClient.setQueryData<Client | null>(clientKeys.detail(id, 'direct'), (old) =>
+      old ? { ...old, ...newData } : old,
+    );
+    return { previousClient };
   },
-  onError: (err, newData, ctx) => {
-    queryClient.setQueryData(clientKeys.detail(clientId, 'direct'), ctx.previous);
+  onError: (_err, _newData, context) => {
+    if (context?.previousClient) {
+      queryClient.setQueryData(clientKeys.detail(id, 'direct'), context.previousClient);
+    }
   },
   onSettled: () => {
-    queryClient.invalidateQueries({ queryKey: clientKeys.detail(clientId, 'direct') });
+    queryClient.invalidateQueries({ queryKey: clientKeys.detail(id, 'direct') });
   },
 });`}
 					</pre>

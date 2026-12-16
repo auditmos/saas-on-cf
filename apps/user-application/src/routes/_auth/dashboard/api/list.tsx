@@ -163,9 +163,13 @@ export async function fetchClients(params: PaginationRequest): Promise<ClientLis
   return handleResponse<ClientListResponse>(response);
 }
 
-// Component - simple client-side usage
-const [pagination, setPagination] = useState({ limit: 5, offset: 0 });
-const { data } = useQuery(clientApiQueries.list(pagination));`}
+// Component - pagination lives in the URL, no SSR loader
+const pagination = Route.useSearch();
+const navigate = useNavigate();
+
+const { data, isLoading, error, isFetching, refetch } = useQuery(
+  clientApiQueries.list(pagination),
+);`}
 					</pre>
 				</CardContent>
 			</Card>

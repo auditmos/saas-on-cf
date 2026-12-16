@@ -198,7 +198,8 @@ export const createClientDirect = createServerFn({ method: 'POST' })
 
 // Component — a taken email arrives as AppError(field: "email")
 const mutation = useMutation({
-  mutationFn: (data) => createClientDirect({ data }),
+  mutationFn: (data: { name: string; surname: string; email: string }) =>
+    createClientDirect({ data }),
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: clientKeys.all });
     form.reset();

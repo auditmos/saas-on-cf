@@ -192,18 +192,20 @@ Response → Invalidate queries → UI refresh`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`const deleteMutation = useMutation({
   mutationFn: (id: string) => deleteClientDirect({ data: { id } }),
-  onSuccess: (result) => {
-    if (result.success) {
-      queryClient.invalidateQueries({ queryKey: clientKeys.lists() });
-      setDeleteClientId(null);
-    }
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: clientKeys.lists() });
+    setDeleteClientId(null);
   },
 });
 
 // Confirmation gate
 <Dialog open={!!deleteClientId} onOpenChange={() => setDeleteClientId(null)}>
-  <Button onClick={() => deleteMutation.mutate(deleteClientId)}>
-    Delete
+  <Button
+    variant="destructive"
+    onClick={() => deleteClientId && deleteMutation.mutate(deleteClientId)}
+    disabled={deleteMutation.isPending}
+  >
+    {deleteMutation.isPending ? "Deleting..." : "Delete"}
   </Button>
 </Dialog>`}
 					</pre>

@@ -149,21 +149,29 @@ Response → React Query cache → Component`}
 				<CardContent>
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// Route with SSR + URL params
-const searchSchema = z.object({ clientId: z.string().default('1') });
+const searchSchema = z.object({
+  clientId: z.string().optional(),
+});
 
 export const Route = createFileRoute('/_auth/dashboard/direct/read')({
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => ({ clientId: search.clientId }),
   loader: async ({ context, deps }) => {
-    await context.queryClient.ensureQueryData(
-      clientDirectQueries.detail(deps.clientId)
-    );
+    if (deps.clientId) {
+      await context.queryClient.ensureQueryData(clientDirectQueries.detail(deps.clientId));
+    }
   },
 });
 
 // Component uses cached data
-const { data: client } = useQuery({
-  ...clientDirectQueries.detail(clientId),
+const {
+  data: client,
+  isLoading,
+  error,
+  isFetching,
+} = useQuery({
+  ...clientDirectQueries.detail(clientId ?? ''),
+  enabled: !!clientId,
   placeholderData: (prev) => prev,
 });`}
 					</pre>

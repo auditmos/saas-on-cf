@@ -1,19 +1,23 @@
 /**
- * Guardrail: a dashboard page's "Key Code" snippet that names a source file
- * shows that file's code as it is.
+ * Guardrail: every section of a dashboard page's "Key Code" snippet is the
+ * current code it claims to show.
  *
  * The demo pages print code next to the behaviour it produces. A snippet that
- * drifts from the file it names teaches the reader code the repository no
- * longer runs (#77: `throw new Error` where binding.ts throws `toApiError`, a
- * `{ message, code }` body data-service never sends).
+ * drifts teaches the reader code the repository no longer runs (#77: `throw new
+ * Error` where binding.ts throws `toApiError`, a `{ message, code }` body
+ * data-service never sends, an `onSuccess: (result) => …` for a function that
+ * returns nothing).
  *
- * A section starts at a line `// <path>.ts` and runs to the next blank line.
- * Every line of it that is not a comment has to be a line of `<path>` under
- * `apps/user-application/src`; indentation, a trailing ` // …` remark and the
- * quote character aside.
+ * A section runs from a non-blank line to the next blank line. One that starts
+ * with `// <path>.ts` shows that file under `apps/user-application/src`; any
+ * other shows the page's own code (its `Route`, search schema, queries,
+ * mutations). Every line of it that is not a comment has to be a line of that
+ * code; indentation, a trailing ` // …` remark and the quote character aside.
+ * Leaving lines out is fine; changing one is not. The page is read without its
+ * snippets, so a snippet cannot vouch for itself.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -22,9 +26,15 @@ const appSrc = resolve(
 	"..",
 	"apps/user-application/src",
 );
-const dashboard = join(appSrc, "routes/_auth/dashboard");
+const DASHBOARD = "routes/_auth/dashboard";
+
+/** The 15 pages that show a "Key Code" card. */
+const PAGES = ["direct", "binding", "api"].flatMap((pattern) =>
+	["create", "read", "update", "delete", "list"].map((page) => `${pattern}/${page}.tsx`),
+);
 
 const SNIPPET = /<pre[^>]*>\s*\{`([\s\S]*?)`\}\s*<\/pre>/g;
+const KEY_CODE = /Key Code[^<]*<\/CardTitle>[\s\S]*?<pre[^>]*>\s*\{`([\s\S]*?)`\}\s*<\/pre>/g;
 const FILE_HEADER = /^\/\/ ((?:lib|core)\/[\w./-]+\.tsx?)$/;
 
 /** The text a template literal displays: `\``, `\${` and `\\` unescaped. */
@@ -37,6 +47,13 @@ const asCode = (line: string) =>
 		.trim()
 		.replaceAll("'", '"');
 
+const read = (file: string) => readFileSync(join(appSrc, file), "utf8");
+
+/** The lines of `file` as code; a dashboard page without its own snippets. */
+function codeOf(file: string): Set<string> {
+	return new Set(read(file).replace(SNIPPET, "").split("\n").map(asCode));
+}
+
 interface Section {
 	page: string;
 	file: string;
@@ -45,43 +62,54 @@ interface Section {
 
 function sectionsOf(page: string): Section[] {
 	const sections: Section[] = [];
-	const source = readFileSync(join(dashboard, page), "utf8");
-	for (const [, raw] of source.matchAll(SNIPPET)) {
+	for (const [, raw] of read(`${DASHBOARD}/${page}`).matchAll(KEY_CODE)) {
 		let current: Section | null = null;
 		for (const line of displayed(raw ?? "").split("\n")) {
-			const header = FILE_HEADER.exec(line.trim());
-			if (header?.[1]) {
-				current = { page, file: header[1], lines: [] };
-				sections.push(current);
-			} else if (line.trim() === "") {
+			const text = line.trim();
+			if (text === "") {
 				current = null;
-			} else if (current && !line.trim().startsWith("//")) {
-				current.lines.push(asCode(line));
+				continue;
 			}
+			if (!current) {
+				const header = FILE_HEADER.exec(text);
+				current = { page, file: header?.[1] ?? `${DASHBOARD}/${page}`, lines: [] };
+				sections.push(current);
+				if (header) continue;
+			}
+			if (!text.startsWith("//")) current.lines.push(asCode(line));
 		}
 	}
-	return sections;
+	return sections.filter((section) => section.lines.length > 0);
 }
 
-const pages = readdirSync(dashboard, { recursive: true, encoding: "utf8" }).filter((path) =>
-	path.endsWith(".tsx"),
-);
-const sections = pages.flatMap(sectionsOf);
+const sections = PAGES.flatMap(sectionsOf);
+const label = ({ page, file }: Section) =>
+	`${page} → ${file === `${DASHBOARD}/${page}` ? "the page" : file}`;
 
-describe("dashboard snippets show the code of the file they name", () => {
-	it("finds the snippets the pages show (guards against a parser that matches nothing)", () => {
-		const named = new Set(sections.map(({ page, file }) => `${page} → ${file}`));
+describe("dashboard snippets show the current code", () => {
+	it.each(PAGES)("finds a Key Code snippet with code in %s (guards the parser)", (page) => {
+		expect(sections.some((section) => section.page === page)).toBe(true);
+	});
+
+	it("finds the sections #77 named", () => {
+		const named = new Set(sections.map(label));
 		expect(named).toContain("api/delete.tsx → lib/api-client.ts");
 		expect(named).toContain("binding/list.tsx → core/functions/clients/binding.ts");
 		expect(named).toContain("binding/read.tsx → core/functions/clients/binding.ts");
+		expect(named).toContain("direct/delete.tsx → the page");
 	});
 
-	it.each(sections.map((section) => [`${section.page} → ${section.file}`, section] as const))(
-		"%s",
-		(_, { file, lines }) => {
-			const actual = new Set(readFileSync(join(appSrc, file), "utf8").split("\n").map(asCode));
-			expect(lines.length).toBeGreaterThan(0);
-			expect(lines.filter((line) => !actual.has(line))).toEqual([]);
-		},
-	);
+	it("reads a page without its snippets, so a snippet cannot vouch for itself", () => {
+		expect(codeOf(`${DASHBOARD}/direct/create.tsx`)).not.toContain(
+			asCode("// core/functions/clients/direct.ts"),
+		);
+		expect(codeOf(`${DASHBOARD}/direct/create.tsx`)).toContain(
+			asCode("const placed = placeError(mutation.error, CLIENT_INPUTS);"),
+		);
+	});
+
+	it.each(sections.map((section) => [label(section), section] as const))("%s", (_, section) => {
+		const actual = codeOf(section.file);
+		expect(section.lines.filter((line) => !actual.has(line))).toEqual([]);
+	});
 });

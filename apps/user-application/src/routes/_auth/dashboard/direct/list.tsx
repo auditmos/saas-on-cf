@@ -165,10 +165,10 @@ export const clientDirectQueries = createEntityQueryOptions<Client | null, Clien
 
 // Route with SSR
 export const Route = createFileRoute('/_auth/dashboard/direct/list')({
-  loader: async ({ context }) => {
-    await context.queryClient.ensureQueryData(
-      clientDirectQueries.list(defaultPagination)
-    );
+  validateSearch: paginationSchema,
+  loaderDeps: ({ search }) => ({ limit: search.limit, offset: search.offset }),
+  loader: async ({ context, deps }) => {
+    await context.queryClient.ensureQueryData(clientDirectQueries.list(deps));
   },
 });`}
 					</pre>
