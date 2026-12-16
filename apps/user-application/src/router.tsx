@@ -14,11 +14,9 @@ export const getRouter = () => {
 		context: { ...rqContext },
 		defaultPreload: "intent",
 		defaultPreloadStaleTime: 0,
-		Wrap: (props: { children: React.ReactNode }) => {
-			return <TanstackQuery.Provider {...rqContext}>{props.children}</TanstackQuery.Provider>;
-		},
 	});
 
+	// Also wraps the app in QueryClientProvider for rqContext.queryClient.
 	setupRouterSsrQueryIntegration({ router, queryClient: rqContext.queryClient });
 
 	return router;

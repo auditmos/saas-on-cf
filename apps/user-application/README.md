@@ -511,9 +511,9 @@ Landing page components.
 Third-party integrations.
 
 ##### [`src/integrations/tanstack-query/`](./src/integrations/tanstack-query/)
-TanStack Query setup and providers.
+TanStack Query setup.
 
-- **`root-provider.tsx`** - Query client provider
+- **`root-provider.tsx`** - Query client for the router context (`setupRouterSsrQueryIntegration` in `router.tsx` provides it to the app)
 - **`devtools.tsx`** - Development tools
 
 #### [`src/lib/`](./src/lib/)
