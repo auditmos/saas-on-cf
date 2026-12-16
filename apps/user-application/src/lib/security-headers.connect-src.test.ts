@@ -80,6 +80,7 @@ const ROWS: Row[] = [
 	{ build: "dev server", url: "http://a,b.example", connectSrc: BASE },
 	{ build: "dev server", url: "http://a'b.example", connectSrc: BASE },
 	{ build: "dev server", url: "http://[::1]:9000", connectSrc: BASE },
+	{ build: "dev server", url: "http://my_host:9000", connectSrc: BASE },
 ];
 
 afterEach(() => {
