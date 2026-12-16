@@ -160,6 +160,25 @@ function rejectSaves(form: Form, input: Input) {
 	});
 }
 
+/** The next save stays pending until the returned function fails it with an error about `input`. */
+function holdSave(form: Form, input: Input) {
+	let fail: (error: unknown) => void = () => {};
+	form.save.mockImplementation(
+		() =>
+			new Promise((_, reject) => {
+				fail = reject;
+			}),
+	);
+	return () => fail(form.serverError(input));
+}
+
+/** A valid value other than `VALUES`, so typing it is a change. */
+const OTHER_VALID: Record<Input, string> = {
+	name: "Grace2",
+	surname: "Hopper2",
+	email: "grace2@example.com",
+};
+
 /** Fills every input with `VALUES` and submits; resolves once the server's message about `input` shows. */
 async function submitRejected(form: Form, input: Input) {
 	rejectSaves(form, input);
@@ -217,6 +236,33 @@ describe.each(FORMS)("$page: each message under an input is tied to it and annou
 		});
 		for (const other of INPUTS.filter((each) => each !== input)) expectNoMessage(LABEL[other]);
 	});
+
+	it.each(INPUTS)(
+		"describes %s by both, validator first, when it changed while the save was pending",
+		async (input) => {
+			await openForm(form);
+			const failSave = holdSave(form, input);
+			for (const each of INPUTS) type(LABEL[each], VALUES[each]);
+			submitFrom("Email");
+			await waitFor(() => expect(form.save).toHaveBeenCalledTimes(1));
+
+			typeInvalid(input);
+			expect(describedBy(LABEL[input]).messages).toEqual([
+				announced(validatorMessage(form, input)),
+			]);
+			failSave();
+
+			await waitFor(() => expect(describedBy(LABEL[input]).messages).toHaveLength(2));
+			expect(describedBy(LABEL[input])).toMatchObject({
+				ariaInvalid: "true",
+				messages: [announced(validatorMessage(form, input)), announced(SERVER[input].message)],
+			});
+			expect(duplicateIds()).toEqual([]);
+
+			type(LABEL[input], OTHER_VALID[input]);
+			expectNoMessage(LABEL[input]);
+		},
+	);
 
 	it("names only ids that exist, once each, and no two elements share an id", async () => {
 		await openForm(form);
