@@ -17,7 +17,7 @@ afterEach(() => {
 
 const TOKEN = "s2s-token-for-not-found-tests";
 const CLIENT_ID = "11111111-1111-4111-8111-111111111111";
-const _BROWSER = "http://localhost:3000";
+const BROWSER = "http://localhost:3000";
 
 function randIp() {
 	const o = () => Math.floor(Math.random() * 250) + 1;
@@ -58,4 +58,26 @@ describe("an unmatched route answers the contract's 404 body", () => {
 			expect(ErrorResponseSchema.safeParse(body).success).toBe(true);
 		},
 	);
+});
+
+describe("HEAD and OPTIONS on an unmatched route", () => {
+	it("HEAD /nope answers 404 with no body", async () => {
+		const res = await send("HEAD", "/nope");
+
+		expect(res.status).toBe(404);
+		expect(res.body).toBeNull();
+		expect(await res.text()).toBe("");
+	});
+
+	it("OPTIONS /nope from an allowed origin still answers the 204 preflight", async () => {
+		const res = await send("OPTIONS", "/nope", {
+			origin: BROWSER,
+			"access-control-request-method": "GET",
+		});
+
+		expect(res.status).toBe(204);
+		expect(await res.text()).toBe("");
+		expect(res.headers.get("access-control-allow-origin")).toBe(BROWSER);
+		expect(res.headers.get("access-control-allow-methods")).toContain("GET");
+	});
 });
