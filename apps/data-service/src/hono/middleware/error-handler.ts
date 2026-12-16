@@ -104,7 +104,7 @@ function logServerError(c: Context, err: Error, status: number, requestId: strin
 }
 
 /**
- * The one place an error body is written. A service's expected failure arrives
+ * Writes the body of every thrown error. A service's expected failure arrives
  * as the `AppError` that `unwrap` threw; middleware throws `HTTPException`;
  * anything else is unexpected. Hono hands `onError` only `Error` instances;
  * anything else thrown propagates past it.

@@ -23,7 +23,8 @@ saas-on-cf follows the error contract shared by the four Cloudflare templates (t
 
 | Points | State | Where |
 |---|---|---|
-| 1–4, 6 in data-service | built (#73) | `packages/data-ops/src/errors.ts`, `apps/data-service/src/hono/middleware/error-handler.ts` |
+| 1–4, 6 in data-service, for every thrown error | built (#73) | `packages/data-ops/src/errors.ts`, `apps/data-service/src/hono/middleware/error-handler.ts` |
+| 1, 4 for errors that are not thrown | open: a `zValidator` failure answers the validator's default 400 body (#74); an unmatched route answers Hono's plain-text `404 Not Found` (no issue yet); `GET /health/ready` writes its own 503 readiness body, unlogged | `apps/data-service/src/hono/app.ts`, `apps/data-service/src/hono/handlers/health-handlers.ts` |
 | 5 | open: `zValidator` still answers its default 400 body | #74 |
 | 7 | open: request id is the hand-written middleware | #75 |
 | 8, and user-application's codes | open: user-application keeps its own `AppError` in `apps/user-application/src/core/errors.ts` | #76 |
@@ -39,7 +40,7 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 
 - **The errors module is `@repo/data-ops/errors`** (`packages/data-ops/src/errors.ts`), shared by data-service and user-application. The browser imports it too (`lib/api-client.ts` reads `ErrorResponseSchema`), so it imports nothing but `zod`; `errors.test.ts` reads its import lines to hold that.
 - It holds `ErrorCode` (the eight core codes plus the domain code `NOT_APPROVED`), `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `isUniqueViolation`, `ErrorResponseSchema` / `ErrorResponse`, and `logUnhandledError` with its redaction.
-- **data-service** renders in `onErrorHandler` only: an `AppError` as `{ error, code, field?, requestId }` under its status; an `HTTPException` with `codeForStatus` unless its prepared body has a `code`, keeping that body's fields and headers; anything else, `InvariantError` included, as the generic 500. Every 5xx it answers, an `AppError` with a 5xx status included, is logged through `logUnhandledError`.
+- **data-service** renders every thrown error in `onErrorHandler`: an `AppError` as `{ error, code, field?, requestId }` under its status; an `HTTPException` with `codeForStatus` unless its prepared body has a `code`, keeping that body's fields and headers; anything else, `InvariantError` included, as the generic 500. Every 5xx it answers, an `AppError` with a 5xx status included, is logged through `logUnhandledError`.
 - `ApiError` and `toApiError` will live in user-application's `core/errors.ts` (#77). `zValidator` stays, with a hook that throws (#74).
 
 ## Decisions
@@ -56,7 +57,7 @@ data-service's `onErrorHandler` already had a generic 500, a redacted log record
 
 - Keep `ErrorResponseSchema` in `@repo/data-ops/client` and re-export it from `errors`: two import paths for one schema, and the error body is not a client-domain type.
 - Keep the log record as an object argument: Workers observability indexes it, but the contract fixes one JSON string so all four templates log alike.
-- Log no `AppError` at all: an `AppError` with a 5xx status is still a server error someone should see, and the existing handler already logged every 5xx.
+- Log no `AppError` at all: an `AppError` with a 5xx status is still a server error someone should see, and the existing handler already logged every 5xx it answered.
 
 ## Trade-offs accepted
 

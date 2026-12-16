@@ -7,14 +7,14 @@
 | DB | Drizzle wraps pg errors in `DrizzleQueryError` | data-ops |
 | Shared errors module | `ErrorCode`, `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `isUniqueViolation` | `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`, imports only zod) |
 | API services | Return `Result<T>`; handlers `unwrap` | data-service `hono/services/` |
-| API renderer | `onErrorHandler` writes every error body | data-service `hono/middleware/error-handler.ts` |
+| API renderer | `onErrorHandler` writes the body of every thrown error | data-service `hono/middleware/error-handler.ts` |
 | Frontend | Throw `AppError` from server fns + API client | user-application `core/errors.ts` |
 
 The cross-template contract (#72), this template's adaptation and its decisions: `docs/decisions/error-handling.md`.
 
 ## Unexpected errors
 
-`onErrorHandler` logs every 5xx it answers through `logUnhandledError({ error, requestId, method, route, env })` from `@repo/data-ops/errors`: one `console.error(JSON.stringify(record))`, record `{ message: "unhandled_error", requestId, method, route, error: { name, message, stack } }`. `route` is the matched pattern (`/clients/:id`), never the URL. Values of `DATABASE_PASSWORD`, `DATABASE_USERNAME`, `API_TOKEN` and `BETTER_AUTH_SECRET` of 8+ characters become `[redacted]`. A thrown non-`Error` is logged as `{ name: "NonError", message: String(value) }`. The logger never throws: a `name` or `message` that is not a string is logged as `String(value)` (`[unreadable]` if its getter throws), and a `stack` that is not a string is left out.
+`onErrorHandler` logs every thrown error it answers with a 5xx through `logUnhandledError({ error, requestId, method, route, env })` from `@repo/data-ops/errors`: one `console.error(JSON.stringify(record))`, record `{ message: "unhandled_error", requestId, method, route, error: { name, message, stack } }`. `route` is the matched pattern (`/clients/:id`), never the URL. Values of `DATABASE_PASSWORD`, `DATABASE_USERNAME`, `API_TOKEN` and `BETTER_AUTH_SECRET` of 8+ characters become `[redacted]`. A thrown non-`Error` is logged as `{ name: "NonError", message: String(value) }`. The logger never throws: a `name` or `message` that is not a string is logged as `String(value)` (`[unreadable]` if its getter throws), and a `stack` that is not a string is left out.
 
 ## Drizzle Error Unwrapping
 
@@ -38,7 +38,7 @@ function isUniqueViolation(error: unknown): boolean {
 
 Services return `Result<T>` from `@repo/data-ops/errors` for failures their caller should expect, and never throw them (nor `HTTPException`).
 A failure is `new AppError(message, code, status, field?)`: `code` is an `ErrorCode`, e.g. `new AppError("Email already exists", "CONFLICT", 409, "email")`.
-Handlers answer `c.json(unwrap(await service.x()), status)`: `unwrap` returns the data or throws the `AppError`, which reaches `onErrorHandler`. A handler never writes error JSON.
+Handlers answer `c.json(unwrap(await service.x()), status)`: `unwrap` returns the data or throws the `AppError`, which reaches `onErrorHandler`, so a handler never writes the error JSON of a failed `Result` itself.
 
 ```ts
 clients.get("/:id", zValidator("param", IdParamSchema), async (c) => {
@@ -49,9 +49,9 @@ clients.get("/:id", zValidator("param", IdParamSchema), async (c) => {
 
 ## Error Body (data-service → user-application)
 
-data-service writes every error body in the shape of `ErrorResponseSchema` from `@repo/data-ops/errors`: `{ error, code, field?, requestId }`. It is exported from that module only; `@repo/data-ops/client` does not re-export it.
+data-service writes the body of every thrown error in the shape of `ErrorResponseSchema` from `@repo/data-ops/errors`: `{ error, code, field?, requestId }`. It is exported from that module only; `@repo/data-ops/client` does not re-export it.
 
-`onErrorHandler` is the only writer:
+`onErrorHandler` writes every thrown error's body:
 
 | Thrown | Status | Body |
 |--------|--------|------|
@@ -59,7 +59,9 @@ data-service writes every error body in the shape of `ErrorResponseSchema` from 
 | `HTTPException` | its status | `{ error, code: codeForStatus(status), requestId }`; built from a prepared JSON response, it keeps that response's fields, headers and `code` (the 429 keeps `retryAfter`, `Retry-After`) |
 | anything else, `InvariantError` included | 500 | `{ error: "Internal server error", code: "INTERNAL", requestId }` |
 
-`codeForStatus`: 400 `VALIDATION`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `CONFLICT`, 429 `RATE_LIMITED`, any other 4xx `BAD_REQUEST`, 5xx `INTERNAL`. Every 5xx is logged; a 4xx is not.
+`codeForStatus`: 400 `VALIDATION`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `CONFLICT`, 429 `RATE_LIMITED`, any other 4xx `BAD_REQUEST`, 5xx `INTERNAL`. Every thrown error answered with a 5xx is logged; a 4xx is not.
+
+Error responses that do not pass through `onErrorHandler`, so carry no `code` or `requestId` in the body: a `zValidator` failure (see the exception below), an unmatched route (Hono's plain-text `404 Not Found`; `app.ts` registers no `notFound`), and the 503 body `GET /health/ready` writes itself, which is not logged.
 
 - Middleware throws `HTTPException`; it never answers with `c.json`. The `no-middleware-json-response` Biome plugin enforces this everywhere in `middleware/` except `error-handler.ts`
 - A 500 answers `"Internal server error"`. The real message goes only to the log, because a Drizzle message carries the SQL and its parameters. Never write `err.message` into a response

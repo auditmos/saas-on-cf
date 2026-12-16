@@ -54,7 +54,7 @@ const data = ClientCreateRequestSchema.parse(body)
 
 ## Errors and Responses
 
-Services return `Result<T>` from `@repo/data-ops/errors` for expected failures, with an `AppError` as the error; they don't throw `HTTPException`. Handlers `unwrap` the result and answer the data; a failed result throws its `AppError`. `onErrorHandler` in `middleware/error-handler.ts` is the one function that writes error JSON (see `error-handling.md`): it logs 5xx and answers `{ error, code, field?, requestId }`. An `HTTPException` built with `{ res }` keeps that response's JSON fields, headers and `code`.
+Services return `Result<T>` from `@repo/data-ops/errors` for expected failures, with an `AppError` as the error; they don't throw `HTTPException`. Handlers `unwrap` the result and answer the data; a failed result throws its `AppError`. `onErrorHandler` in `middleware/error-handler.ts` writes the body of every **thrown** error (see `error-handling.md`): it answers `{ error, code, field?, requestId }` and logs a thrown 5xx. An `HTTPException` built with `{ res }` keeps that response's JSON fields, headers and `code`. Three error responses do not pass through it: a `zValidator` failure answers the validator's default 400 body (`{ success: false, error: <ZodError> }`, no `code`, no `requestId`); an unmatched route answers Hono's plain-text `404 Not Found`; `GET /health/ready` writes its own 503 readiness body, unlogged.
 
 ```ts
 // Success: the data itself, no envelope. Failure: unwrap throws the AppError

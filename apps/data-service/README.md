@@ -17,7 +17,7 @@ Hono Framework.
 Route definitions with validation.
 
 ##### [`src/hono/middleware/`](./src/hono/middleware)
-Auth (bearer token), rate limiting, and `onErrorHandler`, the one function that writes error JSON: every error answers `{ error, code, field?, requestId }`, and every 5xx is logged once through `logUnhandledError`.
+Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every **thrown** error as `{ error, code, field?, requestId }` and logs each thrown 5xx once through `logUnhandledError`. Not through it: a `zValidator` failure (the validator's default 400 body), an unmatched route (Hono's plain-text 404) and the `/health/ready` 503 body.
 
 ##### [`src/hono/services/`](./src/hono/services)
 Business logic layer. Services return `Result<T>` from `@repo/data-ops/errors` for expected failures; handlers `unwrap` it, so a failure reaches `onErrorHandler` as an `AppError`.
