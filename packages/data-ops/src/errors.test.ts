@@ -276,6 +276,167 @@ describe("logUnhandledError", () => {
 
 		expect(onlyRecord().error.message).toBe("boom");
 	});
+
+	/**
+	 * The rule (#73, round 1): whatever is thrown, the logger writes exactly one
+	 * record that parses, with `name` and `message` strings, `stack` a string or
+	 * absent, and every secret redacted, and it never throws itself. A field
+	 * that is not a string is logged as `String(value)`; one that cannot be read
+	 * as `[unreadable]`, one that cannot be converted as `[unprintable]`; a
+	 * `stack` that is not a string is left out.
+	 */
+	describe("whatever is thrown, writes one safe record and never throws", () => {
+		const SECRET = "12345678";
+		const UNREADABLE = Symbol("a getter that throws");
+
+		/** Every value a field of a thrown `Error` can hold at runtime. */
+		const FORMS: [string, unknown][] = [
+			["undefined", undefined],
+			["null", null],
+			["a number", 42],
+			["a bigint", 10n],
+			["a symbol", Symbol("s")],
+			["an object", { a: 1 }],
+			["an array", [1, 2]],
+			["an object String() cannot convert", Object.create(null)],
+			["a string holding the secret", `leaked ${SECRET}`],
+			["a getter that throws", UNREADABLE],
+		];
+		const FIELDS = ["name", "message", "stack"] as const;
+
+		function errorWith(field: (typeof FIELDS)[number], form: unknown): Error {
+			const error = new Error(`failed with ${SECRET}`);
+			Object.defineProperty(
+				error,
+				field,
+				form === UNREADABLE
+					? {
+							configurable: true,
+							get() {
+								throw new Error(`unreadable ${SECRET}`);
+							},
+						}
+					: { configurable: true, writable: true, value: form },
+			);
+			return error;
+		}
+
+		function revokedProxy(): unknown {
+			const { proxy, revoke } = Proxy.revocable(new Error(`revoked ${SECRET}`), {});
+			revoke();
+			return proxy;
+		}
+
+		/** Whole thrown values, `Error` or not. */
+		const WHOLE: [string, () => unknown][] = [
+			["a revoked Proxy (instanceof throws)", revokedProxy],
+			[
+				"a Proxy whose getPrototypeOf trap throws",
+				() =>
+					new Proxy(new Error(`x ${SECRET}`), {
+						getPrototypeOf() {
+							throw new Error("trap");
+						},
+					}),
+			],
+			[
+				"a Proxy of an Error whose get trap throws",
+				() =>
+					new Proxy(new Error(`x ${SECRET}`), {
+						get() {
+							throw new Error("trap");
+						},
+					}),
+			],
+			["a DOMException", () => new DOMException(`aborted ${SECRET}`, "AbortError")],
+			["an AggregateError", () => new AggregateError([new Error("a")], `many ${SECRET}`)],
+			["an Error subclass", () => new InvariantError(`not initialised ${SECRET}`)],
+			["undefined", () => undefined],
+			["a bigint", () => 10n],
+			["a symbol", () => Symbol(SECRET)],
+			["a function", () => () => SECRET],
+			["Object.create(null)", () => Object.create(null)],
+			[
+				"an object whose toString and valueOf throw",
+				() => ({
+					toString() {
+						throw new Error("no");
+					},
+					valueOf() {
+						throw new Error("no");
+					},
+				}),
+			],
+			[
+				"an object whose Symbol.toPrimitive throws",
+				() => ({
+					[Symbol.toPrimitive]() {
+						throw new Error("no");
+					},
+				}),
+			],
+			["a string holding the secret", () => `leaked ${SECRET}`],
+		];
+
+		const CASES: [string, () => unknown][] = [
+			...FIELDS.flatMap((field) =>
+				FORMS.map(([form, value]): [string, () => unknown] => [
+					`an Error whose ${field} is ${form}`,
+					() => errorWith(field, value),
+				]),
+			),
+			...WHOLE,
+		];
+
+		describe.each([
+			["no secret set", {}],
+			["a secret set", { API_TOKEN: SECRET }],
+		])("with %s", (envName, env) => {
+			it.each(CASES)("%s", (_case, makeError) => {
+				expect(() => logUnhandledError({ ...context, env, error: makeError() })).not.toThrow();
+
+				const line = onlyRecordLine();
+				const record = JSON.parse(line) as { error: Record<string, unknown> };
+				expect(typeof record.error.name).toBe("string");
+				expect(typeof record.error.message).toBe("string");
+				expect(["string", "undefined"]).toContain(typeof record.error.stack);
+				if (envName === "a secret set") expect(line).not.toContain(SECRET);
+			});
+		});
+
+		function onlyRecordLine(): string {
+			expect(logged, "exactly one record").toHaveLength(1);
+			const args = logged[0] ?? [];
+			expect(args, "one argument").toHaveLength(1);
+			expect(typeof args[0], "a JSON string").toBe("string");
+			return args[0] as string;
+		}
+
+		it.each([
+			["message", { a: 1 }, "message", "[object Object]"],
+			["message", undefined, "message", "undefined"],
+			["message", 10n, "message", "10"],
+			["name", Symbol("s"), "name", "Symbol(s)"],
+			["name", Object.create(null), "name", "[object Object]"],
+			["message", UNREADABLE, "message", "[unreadable]"],
+		] as const)("logs a %s of %o as String(value)", (field, form, key, expected) => {
+			logUnhandledError({ ...context, error: errorWith(field, form) });
+
+			expect(onlyRecord().error[key]).toBe(expected);
+		});
+
+		it("leaves out a stack that is not a string", () => {
+			logUnhandledError({ ...context, error: errorWith("stack", { frames: [] }) });
+
+			expect(onlyRecord().error).not.toHaveProperty("stack");
+		});
+
+		it("logs a value it can neither read nor convert as [unprintable]", () => {
+			logUnhandledError({ ...context, error: revokedProxy() });
+
+			expect(onlyRecord().error).toEqual({ name: "NonError", message: "[unprintable]" });
+		});
+	});
 });
 
 describe("isUniqueViolation", () => {

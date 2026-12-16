@@ -100,6 +100,23 @@ describe("an unexpected failure is written to the log as structured context", ()
 		expect(typeof record.error.stack, "the stack is the code path").toBe("string");
 	});
 
+	it("answers and logs an Error whose message is not a string, with a secret set", async () => {
+		const app = workerThatThrows(Object.assign(new Error("x"), { message: { a: 1 } }));
+
+		const res = await app.fetch(
+			new Request("http://localhost/clients/c-1", { headers: { "x-request-id": "req-43" } }),
+			{ ...env, API_TOKEN: "12345678" } as Env,
+		);
+
+		expect(res.status).toBe(500);
+		expect(await res.json()).toEqual({
+			error: "Internal server error",
+			code: "INTERNAL",
+			requestId: "req-43",
+		});
+		expect(onlyRecord().error).toMatchObject({ name: "Error", message: "[object Object]" });
+	});
+
 	it("records the failure even when no correlation id was assigned", async () => {
 		const app = new Hono<{ Bindings: Env }>();
 		app.onError(onErrorHandler);

@@ -125,26 +125,63 @@ function redact(text: string, secrets: string[]): string {
 	return out;
 }
 
-/** `String(value)`, or the tag of an object that has no `toString` (`Object.create(null)`). */
-function describeValue(value: unknown): string {
+/**
+ * `String(value)`; the tag of an object `String()` cannot convert
+ * (`Object.create(null)`); `[unprintable]` when even that throws (a revoked Proxy).
+ */
+function toText(value: unknown): string {
+	if (typeof value === "string") return value;
 	try {
 		return String(value);
 	} catch {
-		return Object.prototype.toString.call(value);
+		try {
+			return Object.prototype.toString.call(value);
+		} catch {
+			return "[unprintable]";
+		}
 	}
 }
 
+/** `instanceof` itself throws for a revoked Proxy or a throwing `getPrototypeOf` trap. */
+function isError(value: unknown): value is Error {
+	try {
+		return value instanceof Error;
+	} catch {
+		return false;
+	}
+}
+
+const UNREADABLE = Symbol("unreadable");
+
+/** A field of a thrown `Error`, which may be a getter that throws. */
+function readField(error: Error, key: "name" | "message" | "stack"): unknown {
+	try {
+		return error[key];
+	} catch {
+		return UNREADABLE;
+	}
+}
+
+/**
+ * Never throws, whatever was thrown: a field that is not a string is logged as
+ * `String(value)`, one that cannot be read as `[unreadable]`, and a `stack`
+ * that is not a string is left out.
+ */
 function describeError(
 	error: unknown,
 	secrets: string[],
 ): { name: string; message: string; stack?: string } {
-	if (!(error instanceof Error)) {
-		return { name: "NonError", message: redact(describeValue(error), secrets) };
-	}
+	if (!isError(error)) return { name: "NonError", message: redact(toText(error), secrets) };
+
+	const field = (key: "name" | "message"): string => {
+		const value = readField(error, key);
+		return redact(value === UNREADABLE ? "[unreadable]" : toText(value), secrets);
+	};
+	const stack = readField(error, "stack");
 	return {
-		name: error.name,
-		message: redact(error.message, secrets),
-		...(error.stack ? { stack: redact(error.stack, secrets) } : {}),
+		name: field("name"),
+		message: field("message"),
+		...(typeof stack === "string" && stack ? { stack: redact(stack, secrets) } : {}),
 	};
 }
 
