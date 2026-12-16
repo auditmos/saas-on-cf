@@ -1,4 +1,4 @@
-import { AppError, type ErrorCode } from "@repo/data-ops/errors";
+import { AppError, type ErrorCode, isErrorCode } from "@repo/data-ops/errors";
 import { createSerializationAdapter } from "@tanstack/react-router";
 
 interface SerializedAppError {
@@ -21,3 +21,46 @@ export const appErrorAdapter = createSerializationAdapter({
 	fromSerializable: ({ message, code, status, field }: SerializedAppError) =>
 		new AppError(message, code, status, field),
 });
+
+/**
+ * A failed call to data-service, rebuilt from the body its `onErrorHandler`
+ * writes, so a page can branch on `status`, `code` and `field`. `requestId` is
+ * the id data-service logged the request under: what a user quotes. Build it
+ * with `toApiError`.
+ */
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		public readonly status: number,
+		public readonly code?: ErrorCode,
+		public readonly field?: string,
+		public readonly requestId?: string,
+	) {
+		super(message);
+		this.name = "ApiError";
+	}
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null;
+}
+
+/**
+ * Turns a non-OK response into an `ApiError`. The body is read defensively: a
+ * gateway may answer with HTML or nothing, and then `fallback` becomes the
+ * message while the real status is kept. The request id comes from the body,
+ * else from the `X-Request-Id` header, which data-service sets on every
+ * response, a plain-text 404 included.
+ */
+export async function toApiError(res: Response, fallback: string): Promise<ApiError> {
+	const body: unknown = await res.json().catch(() => null);
+	const fields = isRecord(body) ? body : {};
+	const message = typeof fields.error === "string" && fields.error ? fields.error : fallback;
+	const code = isErrorCode(fields.code) ? fields.code : undefined;
+	const field = typeof fields.field === "string" ? fields.field : undefined;
+	const requestId =
+		typeof fields.requestId === "string"
+			? fields.requestId
+			: (res.headers.get("X-Request-Id") ?? undefined);
+	return new ApiError(message, res.status, code, field, requestId);
+}

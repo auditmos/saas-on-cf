@@ -35,6 +35,11 @@ const ERROR_CODES = [
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
+/** Whether `value` is one of this template's codes, so a client can trust a code it read. */
+export function isErrorCode(value: unknown): value is ErrorCode {
+	return ERROR_CODES.some((code) => code === value);
+}
+
 const CODE_BY_STATUS: Partial<Record<number, ErrorCode>> = {
 	400: "VALIDATION",
 	401: "UNAUTHORIZED",
