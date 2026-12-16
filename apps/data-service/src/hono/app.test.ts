@@ -1,4 +1,5 @@
 import { env } from "cloudflare:test";
+import { ErrorResponseSchema } from "@repo/data-ops/errors";
 import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
 import { describe, expect, it } from "vitest";
 import { App } from "./app";
@@ -194,14 +195,18 @@ describe("a rejected request reaches the caller as a readable error", () => {
 		for (let i = 0; i < READ.limit; i++) await fromBrowser(ip, `req-${i}`);
 
 		const res = await fromBrowser(ip, "req-429");
+		const body: unknown = await res.json();
 
 		expect(res.status).toBe(429);
-		expect(await res.json()).toEqual({
+		expect(body).toEqual({
 			error: "Too many requests",
 			code: "RATE_LIMITED",
 			retryAfter: READ.period,
 			requestId: "req-429",
 		});
+		expect(ErrorResponseSchema.safeParse(body).success, "the policy's 429 is a contract body").toBe(
+			true,
+		);
 		expect(res.headers.get("Retry-After")).toBe(String(READ.period));
 		expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
 		expect(res.headers.get("x-request-id")).toBe("req-429");
