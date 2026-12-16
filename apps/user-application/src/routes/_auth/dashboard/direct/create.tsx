@@ -190,7 +190,7 @@ Response → queryClient.invalidateQueries()`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/direct.ts
 export const createClientDirect = createServerFn({ method: 'POST' })
-  .validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+  .validator((data: unknown): ClientCreateInput => parseInput(ClientCreateRequestSchema, data))
   .handler(async (ctx): Promise<Client> => {
     const client = await rejectTakenEmail(createClient(ctx.data));
     return ClientSchema.parse(client);

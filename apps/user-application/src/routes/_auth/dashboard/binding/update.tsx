@@ -353,7 +353,7 @@ Response → Success: keep optimistic
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const updateClientBinding = createServerFn({ method: 'POST' })
-  .validator((data: unknown) => UpdateClientInput.parse(data))
+  .validator((data: unknown) => parseInput(UpdateClientInput, data))
   .handler(async (ctx): Promise<Client> => {
     const { id, data: updateData } = ctx.data;
     const response = await makeBindingRequest(\`/clients/\${id}\`, {

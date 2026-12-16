@@ -154,7 +154,7 @@ Response → React Query cache → Component`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const getClientBinding = createServerFn()
-  .validator((data: z.infer<typeof GetClientInput>) => GetClientInput.parse(data))
+  .validator((data: z.infer<typeof GetClientInput>) => parseInput(GetClientInput, data))
   .handler(async (ctx): Promise<Client | null> => {
     const response = await makeBindingRequest(\`/clients/\${ctx.data.id}\`);
     if (response.status === 404) return null;

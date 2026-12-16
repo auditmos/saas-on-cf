@@ -213,7 +213,7 @@ const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
 // core/functions/clients/binding.ts
 // a 409 arrives in the browser as ApiError(field: "email")
 export const createClientBinding = createServerFn({ method: 'POST' })
-  .validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+  .validator((data: unknown): ClientCreateInput => parseInput(ClientCreateRequestSchema, data))
   .handler(async (ctx): Promise<Client> => {
     const response = await makeBindingRequest('/clients', {
       method: 'POST',

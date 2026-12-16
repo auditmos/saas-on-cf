@@ -157,7 +157,9 @@ Response → React Query cache → Table render`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const getClientsBinding = createServerFn()
-  .validator((data: z.infer<typeof PaginationRequestSchema>) => PaginationRequestSchema.parse(data))
+  .validator((data: z.infer<typeof PaginationRequestSchema>) =>
+    parseInput(PaginationRequestSchema, data),
+  )
   .handler(async (ctx): Promise<ClientListResponse> => {
     const params = new URLSearchParams({
       limit: String(ctx.data.limit),
