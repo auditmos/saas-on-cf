@@ -353,14 +353,15 @@ Response → Success: keep optimistic
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const updateClientBinding = createServerFn({ method: 'POST' })
-  .validator((data) => UpdateUserInput.parse(data))
-  .handler(async (ctx) => {
-    const response = await makeBindingRequest(\`/clients/\${ctx.data.id}\`, {
+  .validator((data: unknown) => UpdateClientInput.parse(data))
+  .handler(async (ctx): Promise<Client> => {
+    const { id, data: updateData } = ctx.data;
+    const response = await makeBindingRequest(\`/clients/\${id}\`, {
       method: 'PUT',
-      body: JSON.stringify(ctx.data.data),
+      body: JSON.stringify(updateData),
     });
-    if (!response.ok) return { success: false, error: '...' };
-    return { success: true, client: ClientSchema.parse(await response.json()) };
+    if (!response.ok) throw await toApiError(response, 'Failed to update client');
+    return ClientSchema.parse(await response.json());
   });`}
 					</pre>
 				</CardContent>

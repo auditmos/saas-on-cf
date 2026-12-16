@@ -200,10 +200,22 @@ export async function deleteClientApi(id: string): Promise<void> {
     headers: JSON_HEADERS,
     credentials: CREDENTIALS,
   });
-  if (!response.ok) {
-    // errorData: the data-service's { message, code } body
-    throw new AppError(errorData.message || 'Failed to delete client', errorData.code || 'API_ERROR', response.status);
-  }
+  if (!response.ok) throw await toApiError(response, 'Failed to delete client');
+}
+
+// core/errors.ts
+// reads the body data-service sends: { error, code, field?, requestId }
+export async function toApiError(res: Response, fallback: string): Promise<ApiError> {
+  const body: unknown = await res.json().catch(() => null);
+  const fields = isRecord(body) ? body : {};
+  const message = typeof fields.error === 'string' && fields.error ? fields.error : fallback;
+  const code = isErrorCode(fields.code) ? fields.code : undefined;
+  const field = typeof fields.field === 'string' ? fields.field : undefined;
+  const requestId =
+    typeof fields.requestId === 'string'
+      ? fields.requestId
+      : (res.headers.get('X-Request-Id') ?? undefined);
+  return new ApiError(message, res.status, code, field, requestId);
 }
 
 // Component

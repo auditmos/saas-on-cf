@@ -203,13 +203,21 @@ export async function createClientApi(data: ClientCreateInput): Promise<Client> 
   return handleResponse<Client>(response);
 }
 
-// Component - errors thrown as AppError
+// lib/api-client.ts
+const handleResponse = async <T>(response: Response): Promise<T> => {
+  if (!response.ok) throw await toApiError(response, 'Request failed');
+  return response.json();
+};
+
+// Component - errors thrown as ApiError, placed by placeError
 const mutation = useMutation({
   mutationFn: (data) => createClientApi(data),
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: clientKeys.all });
+    form.reset();
   },
-});`}
+});
+const placed = placeError(mutation.error, CLIENT_INPUTS);`}
 					</pre>
 				</CardContent>
 			</Card>

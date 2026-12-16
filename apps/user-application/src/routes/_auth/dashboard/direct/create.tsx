@@ -190,19 +190,21 @@ Response → queryClient.invalidateQueries()`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/direct.ts
 export const createClientDirect = createServerFn({ method: 'POST' })
-  .validator((data) => ClientCreateRequestSchema.parse(data))
-  .handler(async (ctx) => {
-    const client = await createClient(ctx.data);
-    return { success: true, client };
+  .validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+  .handler(async (ctx): Promise<Client> => {
+    const client = await rejectTakenEmail(createClient(ctx.data));
+    return ClientSchema.parse(client);
   });
 
-// Component
+// Component — a taken email arrives as AppError(field: "email")
 const mutation = useMutation({
   mutationFn: (data) => createClientDirect({ data }),
-  onSuccess: (result) => {
-    if (result.success) queryClient.invalidateQueries({ queryKey: clientKeys.all });
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: clientKeys.all });
+    form.reset();
   },
-});`}
+});
+const placed = placeError(mutation.error, CLIENT_INPUTS);`}
 					</pre>
 				</CardContent>
 			</Card>

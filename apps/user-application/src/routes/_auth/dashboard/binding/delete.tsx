@@ -198,13 +198,12 @@ Response → Invalidate queries → UI refresh`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const deleteClientBinding = createServerFn({ method: 'POST' })
-  .validator((data) => DeleteUserInput.parse(data))
-  .handler(async (ctx) => {
+  .validator((data: unknown) => DeleteClientInput.parse(data))
+  .handler(async (ctx): Promise<void> => {
     const response = await makeBindingRequest(\`/clients/\${ctx.data.id}\`, {
       method: 'DELETE',
     });
-    if (!response.ok) return { success: false, error: '...' };
-    return { success: true };
+    if (!response.ok) throw await toApiError(response, 'Failed to delete client');
   });`}
 					</pre>
 				</CardContent>

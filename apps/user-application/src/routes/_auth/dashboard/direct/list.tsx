@@ -152,12 +152,16 @@ Response → React Query cache → Table render`}
 				<CardContent>
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// lib/query-keys.ts
-export const clientDirectQueries.list = (params) =>
-  queryOptions({
-    queryKey: clientKeys.list(params, 'direct'),
-    queryFn: () => getClientsDirect({ data: params }),
-    placeholderData: (prev) => prev,
-  });
+export const clientDirectQueries = createEntityQueryOptions<Client | null, ClientListResponse>({
+  keys: {
+    detail: (id) => clientKeys.detail(id, 'direct'),
+    list: (params) => clientKeys.list(params, 'direct'),
+  },
+  fns: {
+    getOne: (id) => getClientDirect({ data: { id } }),
+    getList: (params) => getClientsDirect({ data: params }),
+  },
+});
 
 // Route with SSR
 export const Route = createFileRoute('/_auth/dashboard/direct/list')({

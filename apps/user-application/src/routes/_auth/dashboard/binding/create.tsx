@@ -197,8 +197,8 @@ Response → queryClient.invalidateQueries()`}
 				<CardContent>
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
-const makeBindingRequest = async (path, options = {}) =>
-  env.DATA_SERVICE.fetch(
+const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
+  return env.DATA_SERVICE.fetch(
     new Request(\`https://data-service\${path}\`, {
       headers: {
         'Content-Type': 'application/json',
@@ -206,19 +206,21 @@ const makeBindingRequest = async (path, options = {}) =>
         ...options.headers,
       },
       ...options,
-    })
+    }),
   );
+};
 
+// core/functions/clients/binding.ts
+// a 409 arrives in the browser as ApiError(field: "email")
 export const createClientBinding = createServerFn({ method: 'POST' })
-  .validator((data) => ClientCreateRequestSchema.parse(data))
-  .handler(async (ctx) => {
+  .validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+  .handler(async (ctx): Promise<Client> => {
     const response = await makeBindingRequest('/clients', {
       method: 'POST',
       body: JSON.stringify(ctx.data),
     });
-    if (!response.ok) return { success: false, error: '...' };
-    const client = ClientSchema.parse(await response.json());
-    return { success: true, client };
+    if (!response.ok) throw await toApiError(response, 'Failed to create client');
+    return ClientSchema.parse(await response.json());
   });`}
 					</pre>
 				</CardContent>
