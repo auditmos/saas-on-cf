@@ -449,6 +449,33 @@ describe("serverFnErrors — an unexpected error", () => {
 	});
 });
 
+describe("serverFnErrors — a wiring mistake (InvariantError)", () => {
+	it("getClientDirect before initDatabase arrives as INTERNAL 500 and is logged once", async () => {
+		mockGetSession.mockResolvedValue(APPROVED_SESSION);
+		// The real query, so the real getDb() throws: nothing in this file calls initDatabase.
+		const real =
+			await vi.importActual<typeof import("@repo/data-ops/client")>("@repo/data-ops/client");
+		dbSpies.getClient.mockImplementation(real.getClient);
+		request.headers = { "cf-ray": "8f1c2d3e4a5b6c7d-WAW" };
+
+		const outcome = await invoke(await serverFn("direct", "getClientDirect"), { id: CLIENT.id });
+
+		const payload = await expectArrival(outcome, INTERNAL);
+		expect(payload).not.toContain("Database not initialized");
+		expect(loggedRecord()).toEqual({
+			message: "unhandled_error",
+			requestId: "8f1c2d3e4a5b6c7d-WAW",
+			method: "POST",
+			route: "serverFn:getClientDirect",
+			error: {
+				name: "InvariantError",
+				message: "Database not initialized",
+				stack: expect.any(String),
+			},
+		});
+	});
+});
+
 describe("serverFnErrors — what it lets through", () => {
 	beforeEach(() => {
 		mockGetSession.mockResolvedValue(APPROVED_SESSION);

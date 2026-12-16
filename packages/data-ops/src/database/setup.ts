@@ -1,12 +1,6 @@
 // packages/data-ops/database/setup.ts
 import { drizzle } from "drizzle-orm/neon-http";
-
-export class DatabaseNotInitializedError extends Error {
-	constructor() {
-		super("Database not initialized");
-		this.name = "DatabaseNotInitializedError";
-	}
-}
+import { InvariantError } from "../errors";
 
 export class MissingDatabaseEnvError extends Error {
 	constructor() {
@@ -28,7 +22,7 @@ export function initDatabase(connection: { host: string; username: string; passw
 
 export function getDb() {
 	if (!db) {
-		throw new DatabaseNotInitializedError();
+		throw new InvariantError("Database not initialized");
 	}
 	return db;
 }

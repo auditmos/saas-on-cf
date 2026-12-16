@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { ErrorResponseSchema } from "@repo/data-ops/errors";
 import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 
 const rule = (id: string) => {
@@ -211,5 +211,48 @@ describe("a rejected request reaches the caller as a readable error", () => {
 		expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
 		expect(res.headers.get("x-request-id")).toBe("req-429");
 		expect(res.headers.get("access-control-allow-origin")).toBe(BROWSER);
+	});
+});
+
+describe("a wiring mistake answers the generic 500", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	// Only `DataService`'s constructor calls `initDatabase`; `App` alone never does.
+	it("GET /clients/:id before initDatabase: 500 INTERNAL, one record naming InvariantError", async () => {
+		const lines: unknown[][] = [];
+		vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+			lines.push(args);
+		});
+		const token = "s2s-token-for-invariant-tests";
+
+		const res = await App.fetch(
+			new Request("http://localhost/clients/11111111-1111-4111-8111-111111111111", {
+				headers: {
+					Authorization: `Bearer ${token}`,
+					"cf-connecting-ip": randIp(),
+					"x-request-id": "req-invariant",
+				},
+			}),
+			{ ...env, API_TOKEN: token },
+		);
+
+		expect(res.status).toBe(500);
+		expect(await res.json()).toEqual({
+			error: "Internal server error",
+			code: "INTERNAL",
+			requestId: "req-invariant",
+		});
+		expect(lines, "one log record").toHaveLength(1);
+		const record = JSON.parse(String(lines[0]?.[0])) as {
+			route: string;
+			error: { name: string; message: string };
+		};
+		expect(record.route).toBe("/clients/:id");
+		expect(record.error).toMatchObject({
+			name: "InvariantError",
+			message: "Database not initialized",
+		});
 	});
 });
