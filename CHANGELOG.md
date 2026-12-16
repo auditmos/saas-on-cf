@@ -1,3 +1,35 @@
+# [1.15.0](https://github.com/auditmos/saas-on-cf/compare/v1.14.5...v1.15.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **data-ops:** logUnhandledError never throws, whatever was thrown ([#73](https://github.com/auditmos/saas-on-cf/issues/73)) ([ae09fa2](https://github.com/auditmos/saas-on-cf/commit/ae09fa2dcca3385656d2d59f9637b979818f0270))
+* **data-ops:** redact DATA_SERVICE_API_TOKEN in the error log ([#76](https://github.com/auditmos/saas-on-cf/issues/76)) ([db9d03c](https://github.com/auditmos/saas-on-cf/commit/db9d03cdfab6f15724cbd082015b31fb7e2a57bb))
+* **data-service:** a prepared response's X-Request-Id no longer replaces the request's ([#75](https://github.com/auditmos/saas-on-cf/issues/75)) ([9d3071f](https://github.com/auditmos/saas-on-cf/commit/9d3071ff7a5fd3a3e6db8fee799e113811f92afa))
+* **user-application:** a failed load shows its request id in the catch boundary ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([85f733f](https://github.com/auditmos/saas-on-cf/commit/85f733f179d9c5ac9627d130d66c841a22eef5ed))
+* **user-application:** a message placed under its input is announced again ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([30eddf7](https://github.com/auditmos/saas-on-cf/commit/30eddf747916089d2bd70224ac0a836138a5a257))
+* **user-application:** dashboard snippets show the code they name ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([e89a4db](https://github.com/auditmos/saas-on-cf/commit/e89a4db06315ddd0ec8d83df516b9f6ae85a07a6))
+* **user-application:** every Key Code section matches the page it sits on ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([cf9406d](https://github.com/auditmos/saas-on-cf/commit/cf9406d5adc3b2336e34bc2744b2973ae7c6cf13))
+
+
+### Features
+
+* **data-ops:** ErrorCode, codeForStatus, AppError, InvariantError, unwrap ([#73](https://github.com/auditmos/saas-on-cf/issues/73)) ([d9a035a](https://github.com/auditmos/saas-on-cf/commit/d9a035ae268623bf68596fe2fd093b3bed24f3b6)), closes [#72](https://github.com/auditmos/saas-on-cf/issues/72)
+* **data-ops:** validationError maps a Zod failure to the VALIDATION body ([#74](https://github.com/auditmos/saas-on-cf/issues/74)) ([8d31bf1](https://github.com/auditmos/saas-on-cf/commit/8d31bf161302895fe3705d4a4da82a03e2fbfd63))
+* **data-service:** one error renderer with the contract's codes ([#73](https://github.com/auditmos/saas-on-cf/issues/73)) ([9ba0d81](https://github.com/auditmos/saas-on-cf/commit/9ba0d814892b465745bdcd713e6a8aad8ffdfc91))
+* **data-service:** request id from Hono's built-in requestId ([#75](https://github.com/auditmos/saas-on-cf/issues/75)) ([5365716](https://github.com/auditmos/saas-on-cf/commit/5365716e49709bcdfb5a24bbaf66ea22573880a9))
+* **data-service:** validate answers a schema failure as 400 VALIDATION ([#74](https://github.com/auditmos/saas-on-cf/issues/74)) ([ce52291](https://github.com/auditmos/saas-on-cf/commit/ce522912699e019996d18b84fbb0b5c646d59e49))
+* logUnhandledError in @repo/data-ops/errors logs one JSON string ([#73](https://github.com/auditmos/saas-on-cf/issues/73)) ([74daa50](https://github.com/auditmos/saas-on-cf/commit/74daa5023ccd864c873549b7371f3422adf43bc3))
+* **user-application:** a binding call's ApiError reaches the browser whole ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([0c0736b](https://github.com/auditmos/saas-on-cf/commit/0c0736be91dc6a1a364aea47d819fd221c2c7e71))
+* **user-application:** ApiError and toApiError keep data-service's field and requestId ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([e712682](https://github.com/auditmos/saas-on-cf/commit/e712682db173086dc501a4955c41721be6457999))
+* **user-application:** appErrorAdapter carries AppError's code, status and field to the browser ([#76](https://github.com/auditmos/saas-on-cf/issues/76)) ([f2413fc](https://github.com/auditmos/saas-on-cf/commit/f2413fcba4bf6fda066a621fc3ac98461d410deb))
+* **user-application:** create and update pages place errors under their input ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([dbdff4d](https://github.com/auditmos/saas-on-cf/commit/dbdff4dd17e1b2bf147f12a0ecf966f79d1aa545))
+* **user-application:** list, read and delete pages show the request id ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([17ceb18](https://github.com/auditmos/saas-on-cf/commit/17ceb18d0e0842679cc7a6c55f42530923c1f85e))
+* **user-application:** one AppError class and the contract's codes ([#76](https://github.com/auditmos/saas-on-cf/issues/76)) ([ee767dd](https://github.com/auditmos/saas-on-cf/commit/ee767dd7c123be8d57494058318a4bf640f39943))
+* **user-application:** one placement rule for a failed request's message ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([299ece1](https://github.com/auditmos/saas-on-cf/commit/299ece16e4fd7ae61a075318c941a124b31dbc38))
+* **user-application:** serverFnErrors, the one error boundary of server functions ([#76](https://github.com/auditmos/saas-on-cf/issues/76)) ([de28e15](https://github.com/auditmos/saas-on-cf/commit/de28e15a7d015b942349285208d34d34a5ca36e1))
+* **user-application:** the browser API client throws toApiError ([#77](https://github.com/auditmos/saas-on-cf/issues/77)) ([cecc334](https://github.com/auditmos/saas-on-cf/commit/cecc334b84d03b693205df8766e71574dff99f5c))
+
 ## [1.14.5](https://github.com/auditmos/saas-on-cf/compare/v1.14.4...v1.14.5) (2026-12-16)
 
 ## [1.14.4](https://github.com/auditmos/saas-on-cf/compare/v1.14.3...v1.14.4) (2026-12-16)
