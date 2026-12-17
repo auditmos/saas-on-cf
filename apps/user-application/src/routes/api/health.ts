@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { logHealthCheckFailure } from "@repo/data-ops/errors";
 import { checkDatabase, type LivenessResponse } from "@repo/data-ops/health";
 import { createFileRoute } from "@tanstack/react-router";
 import { fetchDataService } from "@/lib/data-service";
@@ -14,12 +15,14 @@ interface HealthResponse {
 
 type DataServiceStatus = LivenessResponse | { status: "error"; message: string };
 
+/** A fixed message: the failure's own goes to the log only, redacted (contract point 6). */
 async function checkDataService(): Promise<DataServiceStatus> {
 	try {
 		const response = await fetchDataService("/health/live");
 		return (await response.json()) as LivenessResponse;
-	} catch (e) {
-		return { status: "error", message: e instanceof Error ? e.message : String(e) };
+	} catch (error) {
+		logHealthCheckFailure({ check: "dataServiceBinding", error, env });
+		return { status: "error", message: "Data service unreachable" };
 	}
 }
 

@@ -385,6 +385,29 @@ export function logUnhandledError({
 	console.error(JSON.stringify(record));
 }
 
+/**
+ * The log line of a failed health check, which answers a fixed message rather
+ * than `error`'s: `{ message: "health_check_failed", check, error }`, `error`
+ * described and redacted as `logUnhandledError` describes it. Never throws.
+ */
+export function logHealthCheckFailure({
+	check,
+	error,
+	env,
+}: {
+	check: string;
+	error: unknown;
+	env: unknown;
+}): void {
+	const line = {
+		message: "health_check_failed",
+		check,
+		error: describeError(error, secretValues(env)),
+	};
+	// biome-ignore lint/suspicious/noConsole: this function is the health check's log pipeline
+	console.error(JSON.stringify(line));
+}
+
 /** `error.cause.code` when it is a string; nothing when reading it throws. */
 function causeCode(error: Error): string | undefined {
 	try {

@@ -1,4 +1,4 @@
-import { InvariantError, logUnhandledError } from "./errors";
+import { InvariantError, logHealthCheckFailure, logUnhandledError } from "./errors";
 
 /**
  * Contract point 6: one record per unexpected error, written as a JSON string,
@@ -340,6 +340,49 @@ describe("logUnhandledError", () => {
 			logUnhandledError({ ...context, error: revokedProxy() });
 
 			expect(onlyRecord().error).toEqual({ name: "NonError", message: "[unprintable]" });
+		});
+	});
+});
+
+describe("logHealthCheckFailure", () => {
+	let logged: unknown[][] = [];
+
+	beforeEach(() => {
+		logged = [];
+		vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+			logged.push(args);
+		});
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("writes one JSON line, its error described and redacted as the unhandled_error record's", () => {
+		const error = new TypeError("connect failed for 12345678");
+
+		logHealthCheckFailure({ check: "dataServiceBinding", error, env: { API_TOKEN: "12345678" } });
+
+		expect(logged).toHaveLength(1);
+		expect(JSON.parse(logged[0]?.[0] as string)).toEqual({
+			message: "health_check_failed",
+			check: "dataServiceBinding",
+			error: {
+				name: "TypeError",
+				message: "connect failed for [redacted]",
+				stack: error.stack?.replace("12345678", "[redacted]"),
+			},
+		});
+	});
+
+	it("never throws, whatever was thrown", () => {
+		const { proxy, revoke } = Proxy.revocable(new Error("x"), {});
+		revoke();
+
+		expect(() => logHealthCheckFailure({ check: "x", error: proxy, env: undefined })).not.toThrow();
+		expect(JSON.parse(logged[0]?.[0] as string).error).toEqual({
+			name: "NonError",
+			message: "[unprintable]",
 		});
 	});
 });
