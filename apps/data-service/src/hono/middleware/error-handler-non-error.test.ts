@@ -22,6 +22,15 @@ App.get("/probe/middleware-throws/:id", (c) => c.json({ id: c.req.param("id") })
 App.get("/probe/secret-throws", () => {
 	throw `connect failed with ${SECRET}`;
 });
+App.get("/probe/throws", (c) => {
+	if (c.req.query("as") === "error") throw new Error("the route threw an Error");
+	throw "the route threw a string";
+});
+
+/** Every header but `content-length`, which differs with the body's length. */
+function headerSet(res: Response): [string, string][] {
+	return [...res.headers].filter(([name]) => name !== "content-length");
+}
 
 let logged: unknown[][] = [];
 
@@ -70,6 +79,25 @@ describe("a thrown value that is not an Error", () => {
 			});
 		},
 	);
+
+	it("answers with the security and CORS headers an Error's 500 carries (2026-12-17)", async () => {
+		const fetchProbe = (as: string) =>
+			App.fetch(
+				new Request(`http://localhost/probe/throws?as=${as}`, {
+					headers: { "x-request-id": "req-9", origin: "http://localhost:3000" },
+				}),
+				env,
+			);
+
+		const fromError = await fetchProbe("error");
+		const fromString = await fetchProbe("string");
+
+		expect(fromError.status).toBe(500);
+		expect(fromString.status).toBe(500);
+		expect(fromError.headers.get("content-security-policy")).not.toBeNull();
+		expect(fromError.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
+		expect(headerSet(fromString)).toEqual(headerSet(fromError));
+	});
 
 	it("redacts a secret the thrown value carries", async () => {
 		const res = await App.fetch(new Request("http://localhost/probe/secret-throws"), {

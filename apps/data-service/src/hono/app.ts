@@ -13,8 +13,6 @@ export const App = new Hono<{ Bindings: Env }>();
 // A caller's well-formed X-Request-Id wins; otherwise Cloudflare's ray id, so one
 // id finds the request in both this Worker's logs and the edge's.
 App.use("*", requestId({ generator: (c) => c.req.header("cf-ray") ?? crypto.randomUUID() }));
-// Hono hands `onError` only an `Error`; this hands it anything else thrown after this point.
-App.use("*", catchNonError);
 App.use("*", createSecureHeadersMiddleware());
 App.onError(onErrorHandler);
 // Thrown, not answered: `onErrorHandler` stays the only writer of error bodies.
@@ -23,6 +21,9 @@ App.notFound(() => {
 	throw new HTTPException(404);
 });
 App.use("*", createCorsMiddleware());
+// Hono hands `onError` only an `Error`; this hands it anything else thrown after this point.
+// After the middlewares that only add headers, so its 500 carries them; ahead of everything else.
+App.use("*", catchNonError);
 // Ahead of every route, and ahead of the session check inside them: metering an
 // unauthenticated flood should not cost a session lookup per request. Which
 // routes this actually touches is the policy module's decision, not this file's.

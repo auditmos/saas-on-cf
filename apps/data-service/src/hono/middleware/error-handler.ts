@@ -224,11 +224,14 @@ export async function onErrorHandler(err: unknown, c: Context) {
 
 /**
  * Hono hands `onError` only an `Error`: a thrown string or any other value
- * passes it by, and the runtime answers its own 500, unlogged. Registered
- * right after `requestId()` in app.ts, this hands such a value from any later
- * middleware or handler to `onErrorHandler`, which logs it as `NonError` and
- * answers the generic 500. An `Error` never gets here: Hono's own `onError`
- * has already answered it where it was thrown.
+ * passes it by, and the runtime answers its own 500, unlogged. Registered in
+ * app.ts after the middlewares that only add headers (`requestId()`, secure
+ * headers, CORS) and ahead of every other middleware and route, this hands such
+ * a value to `onErrorHandler`, which logs it as `NonError` and answers the
+ * generic 500, so that 500 carries the headers any other error response
+ * carries. A value those header middlewares threw would escape it; they throw
+ * none. An `Error` never gets here: Hono's own `onError` has already answered
+ * it where it was thrown.
  */
 export const catchNonError: MiddlewareHandler = async (c, next) => {
 	try {
