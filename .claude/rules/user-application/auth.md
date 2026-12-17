@@ -11,6 +11,12 @@ paths:
 the auth handler is same-origin at `routes/api/auth.$.tsx`, which is Better Auth's
 default base path. Call methods on it; it has no destructured exports.
 
+The route answers only what Better Auth throws (`onAPIError: { throw: true }`): it logs it
+once through `logUnhandledError` (`route: "/api/auth/$"`) and returns a 500 without a body,
+with `X-Request-Id` from `requestIdOf(request)` (`core/middleware/server-fn-errors.ts`), never
+an id of its own. An `APIError` keeps Better Auth's own `{ message, code }`. Don't give either
+the `{ error, code, requestId }` body: Better Auth's client parses its own shape.
+
 ```tsx
 import { authClient } from '@/lib/auth-client'
 
@@ -62,7 +68,7 @@ its headers on the prototype, and the copy fails with "Headers is required".
 
 Uses standard `form-patterns.md` template. Auth-specific notes:
 
-- `mutationFn` wraps `authClient.signIn.email(data)` — check `result.error` and throw
+- `mutationFn` wraps `authClient.signIn.email(data)` — check `result.error` and throw an `AppError` with Better Auth's message and `codeForStatus(status ?? 400)` (`authError` in `components/auth/email-auth.tsx`)
 - Use `mutateAsync` + `navigate({ to: "/dashboard" })` in `onSubmit`, catching the rejection (`form-patterns.md`, "mutate vs mutateAsync")
 - No `onSuccess` on mutation — navigation happens in form's `onSubmit`
 

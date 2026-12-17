@@ -15,6 +15,11 @@ TanStack Start frontend with SSR on Cloudflare Workers.
 src/
 ├── server.ts                 # Worker entry, DB + auth init
 ├── router.tsx                # TanStack Router config
+├── start.tsx                 # Global server-fn middleware (serverFnErrors first) + serialization adapters
+├── core/
+│   ├── errors.ts             # ApiError, toApiError, appErrorAdapter, apiErrorAdapter
+│   ├── middleware/           # server-fn-errors.ts (serverFnErrors, parseInput, requestIdOf), auth.ts
+│   └── functions/            # Server functions: {domain}/direct.ts, binding.ts
 ├── routes/                   # File-based routing
 │   ├── __root.tsx            # Root layout
 │   ├── index.tsx             # Landing page
@@ -32,8 +37,11 @@ src/
     ├── navigation/           # Nav bar
     ├── theme/                # Theme toggle + provider
     ├── auth/                 # Auth components
+    ├── form-error/           # placeError, FormInput, FormErrorAlert: where an error is shown
     └── ui/                   # Radix/shadcn primitives
 ```
+
+Errors (`AppError` / `ApiError`, the `serverFnErrors` boundary, `parseInput`, the request id): see the `error-handling.md` rule.
 
 ## Dev
 
@@ -70,6 +78,7 @@ const response = await fetchDataService("/health/live");
 const data = await response.json();
 ```
 
+- In a server function, throw a failed response as `if (!response.ok) throw await toApiError(response, "<fallback>")` (`core/functions/clients/binding.ts`); the boundary passes that `ApiError` through with data-service's `requestId`. Never parse the error body yourself
 - Server-only — uses `env` from `cloudflare:workers`
 - No HTTP/DNS overhead — internal Worker-to-Worker RPC
 - Health check: `GET /api/health` verifies binding, DB, and env

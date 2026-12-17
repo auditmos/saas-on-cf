@@ -44,7 +44,7 @@ See `hono.md` and `error-handling.md` rules for handler/service/query patterns a
 5. `rateLimiter("data-service")` - metering, ahead of every route's session check
 6. Route-specific: `requireSession`, `validate` (`src/hono/validation.ts`: `zValidator` whose failure throws `validationError`, answered as 400 `VALIDATION`)
 
-Middleware rejects a request by throwing an `AppError` or an `HTTPException`, never with `c.json`, so `onErrorHandler` writes the body with its `requestId`. Pass `{ res }` to keep a prepared response's fields and headers: its cookies are appended beside the ones already set, its `Vary` merged, its `X-Request-Id` (which stays the request's id) and the old body's headers ignored, and any other header (`Retry-After`) replaces one of the same name. The `no-middleware-json-response` Biome plugin enforces it.
+Middleware rejects a request by throwing an `AppError` or an `HTTPException`, never with `c.json` or by returning a prepared `Response`, so `onErrorHandler` writes the body with its `requestId`. Pass `{ res }` to keep a prepared response's fields and headers: its cookies are appended beside the ones already set, its `Vary` merged, its `X-Request-Id` (which stays the request's id) and the old body's headers ignored, and any other header (`Retry-After`) replaces one of the same name. The `no-middleware-json-response` Biome plugin enforces the `c.json` half only.
 </important>
 
 ## Dev

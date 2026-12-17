@@ -98,6 +98,12 @@ To change a limit:
 threshold appears at a call site, or if the legacy `unsafe` escape hatch returns.
 The platform accepts only `10` or `60` for `period`.
 
+A throttled caller gets `throttledResponse(rule)`: 429 `{ error: "Too many requests",
+code: "RATE_LIMITED", retryAfter }`, `retryAfter` in seconds and equal to its
+`Retry-After` header. data-service's `rateLimiter` throws it as
+`HTTPException(429, { res })`, so `onErrorHandler` adds `requestId` and keeps the
+headers; never return it from Hono middleware.
+
 Key derivation is session-first, address-second, and deliberately not overridable
 per call site: a session keyed on its token cannot reset its budget by changing
 address, and an anonymous caller keyed on address cannot reset it by dropping

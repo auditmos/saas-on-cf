@@ -9,8 +9,8 @@
 - Prefer discriminated unions over boolean flags
 
 ```ts
-// Good: discriminated union
-type Result<T> = { ok: true; data: T } | { ok: false; error: Error }
+// Good: discriminated union (for errors, import `Result<T>` from `@repo/data-ops/errors`; don't redeclare it)
+type Result<T> = { ok: true; data: T } | { ok: false; error: AppError }
 
 // Bad: boolean flag
 type Result<T> = { success: boolean; data?: T; error?: Error }
@@ -18,14 +18,14 @@ type Result<T> = { success: boolean; data?: T; error?: Error }
 
 ## Error Handling
 
-- Don't write a new error class: throw one of the two in `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`). user-application adds `ApiError` for a failed data-service response, built only by `toApiError`; test helpers may keep their own
+- Don't write a new error class: throw one of the two in `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`). user-application adds `ApiError` for a failed data-service response, built only by `toApiError`; test helpers may keep their own. No lint rule catches a new `extends Error`; review does
   - `AppError(message, code, status, field?)`: an expected failure, one a caller can cause or act on. Its message, code and field reach the client
   - `InvariantError(message)`: the code or its wiring is wrong (not initialised, missing config, a broken contract). It is not an `AppError`, so data-service and the server functions log it and answer a generic 500
 - Never `throw new Error(string)`—use typed errors. The `no-raw-throw` Biome plugin enforces this in `apps/*/src`, `packages/*/src` and `packages/*/config`; tests and `scripts/` are exempt
 - Use `await`, never a `.then()` chain. The `no-then-chains` Biome plugin enforces this everywhere
 - Never `// @ts-ignore`. Biome's `noTsIgnore` fails lint on it; use `// @ts-expect-error` with a reason when a suppression is unavoidable.
 - Use `Result<T>` pattern for recoverable errors
-- Let unexpected errors propagate for logging
+- Let unexpected errors propagate for logging; never log one yourself (`console.error(err)`): the boundary logs it once, redacted (`error-handling.md`)
 
 ```ts
 import { AppError, InvariantError } from '@repo/data-ops/errors'

@@ -24,15 +24,13 @@ export type User = z.infer<typeof UserSchema>
 
 ## Validation Patterns
 
-- Use `safeParse()` for error handling, not `parse()`
-- Return structured results, don't throw
-- Flatten errors with `z.flattenError(error)`; `error.flatten()` is deprecated
+- Caller input fails as `validationError(result.error)` from `src/errors.ts`, the one mapping to the error body: `AppError(<first issue's message>, "VALIDATION", 400, <its path joined by ".">)`, no `field` for an empty path. Never put `z.flattenError()`, `z.prettifyError()` or Zod's `error.message` in a failure: they list every issue. data-service reaches it through `validate`, server functions through `parseInput` (`error-handling.md`)
+- Data the server already holds (a stored row, a data-service body) is checked with `.parse()`: a failure there is a server error, the logged `INTERNAL` 500, never `VALIDATION`
+- `z.flattenError(error)` replaces the deprecated `error.flatten()`, for anything other than the error body
 
 ```ts
 const result = UserSchema.safeParse(input)
-if (!result.success) {
-  return { ok: false, errors: z.flattenError(result.error) }
-}
+if (!result.success) return { ok: false, error: validationError(result.error) } // Result<T>
 return { ok: true, data: result.data }
 ```
 

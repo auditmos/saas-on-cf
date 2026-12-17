@@ -5,7 +5,7 @@
 | Layer | Pattern | Location |
 |-------|---------|----------|
 | DB | Drizzle wraps pg errors in `DrizzleQueryError` | data-ops |
-| Shared errors module | `ErrorCode`, `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `validationError`, `isUniqueViolation` | `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`, imports only zod) |
+| Shared errors module | `ErrorCode`, `codeForStatus`, `AppError`, `InvariantError`, `Result<T>`, `unwrap`, `validationError`, `isUniqueViolation`, `ErrorResponseSchema`, `logUnhandledError`, `logAuthEvent` | `@repo/data-ops/errors` (`packages/data-ops/src/errors.ts`, imports only zod) |
 | API services | Return `Result<T>`; handlers `unwrap` | data-service `hono/services/` |
 | API renderer | `onErrorHandler` writes the body of every thrown error | data-service `hono/middleware/error-handler.ts` |
 | Server functions | `serverFnErrors` turns every thrown error into what the browser receives; `appErrorAdapter` / `apiErrorAdapter` carry an `AppError` / `ApiError` there whole | user-application `core/middleware/server-fn-errors.ts`, `core/errors.ts` |
@@ -15,7 +15,9 @@ The cross-template contract (#72), this template's adaptation and its decisions:
 
 ## Unexpected errors
 
-`onErrorHandler` logs a thrown `HTTPException` of 500 or more and anything else unexpected through `logUnhandledError({ error, requestId, method, route, env })` from `@repo/data-ops/errors`. It never logs an `AppError`, whatever its status: that is a failure the code chose to answer with. One `console.error(JSON.stringify(record))`, record `{ message: "unhandled_error", requestId, method, route, error: { name, message, stack } }`. `route` is the matched endpoint's pattern (`/clients/:id`), never the URL: `routePath(c, -1)` from `hono/route`, so a `*` middleware's throw logs the endpoint, not `/*`. Values of `DATABASE_HOST`, `DATABASE_PASSWORD`, `DATABASE_USERNAME`, `API_TOKEN`, `BETTER_AUTH_SECRET` and `DATA_SERVICE_API_TOKEN` of 8+ characters (counted as written) become `[redacted]`, as written and as `encodeURIComponent(value)`: every credential either Worker reads, and the database host, a secret in every template. `scripts/log-redaction.test.ts` fails when an env var declared in either app's `worker-configuration.d.ts` is not classified there as secret or readable, so add a new credential to `SECRET_ENV_KEYS` in `packages/data-ops/src/errors.ts` as well. `name` is the error's own; when that is empty, not a string or `"Error"`, its constructor's name (Hono's `HTTPException` logs `"HTTPException"`); else `"Error"`. A thrown non-`Error` is logged as `{ name: "NonError", message: String(value) }`. The logger never throws: a `message` that is not a string is logged as `String(value)` (`[unreadable]` if its getter throws), and a `stack` that is not a string is left out.
+`onErrorHandler` logs a thrown `HTTPException` of 500 or more and anything else unexpected through `logUnhandledError({ error, requestId, method, route, env })` from `@repo/data-ops/errors`. It never logs an `AppError`, whatever its status: that is a failure the code chose to answer with. One `console.error(JSON.stringify(record))`, record `{ message: "unhandled_error", requestId, method, route, error: { name, message, stack } }`. `route` is the matched endpoint's pattern (`/clients/:id`), never the URL: `routePath(c, -1)` from `hono/route`, so a `*` middleware's throw logs the endpoint, not `/*`. Values of `DATABASE_HOST`, `DATABASE_PASSWORD`, `DATABASE_USERNAME`, `API_TOKEN`, `BETTER_AUTH_SECRET` and `DATA_SERVICE_API_TOKEN` of 8+ characters (counted as written) become `[redacted]`, as written and as `encodeURIComponent(value)`: every credential either Worker reads, and the database host, a secret in every template. `scripts/log-redaction.test.ts` fails when an env var declared in either app's `worker-configuration.d.ts` is not classified there as secret or readable, so add a new credential to `SECRET_ENV_KEYS` in `packages/data-ops/src/errors.ts` as well. `name` is the error's own; when that is empty, not a string or `"Error"`, its constructor's name (Hono's `HTTPException` logs `"HTTPException"`); else `"Error"`. A thrown non-`Error` is logged as `{ name: "NonError", message: String(value) }`. The logger never throws: a `message` that is not a string is logged as `String(value)` (`[unreadable]` if its getter throws), and a `stack` that is not a non-empty string is left out.
+
+Log nothing yourself: no `console.error(err)`, no catch that logs and rethrows. The record is the one line per error and the only one redacted; Biome's `noConsole` only warns.
 
 **No query parameter reaches a log line.** A failed Drizzle query's message is `Failed query: <SQL>\nparams: <values>`, and the values are a session token, an email, a password hash. In every text `logUnhandledError` writes (`name`, `message`, `stack`, a thrown non-`Error`), everything after the first `\nparams: ` that follows a `Failed query: ` is `[redacted]`; the SQL stays, since it holds placeholders. A `stack` keeps its frames: each verbatim occurrence of the message loses only its own parameters; without the message verbatim, everything after `params: ` goes. These spans and the secrets' merge as one: spans that share a character become one `[redacted]`. Tests: `packages/data-ops/src/errors-query-params.test.ts`.
 
@@ -27,17 +29,13 @@ Better Auth's router prints an error that is not an `APIError` whole (`console.e
 
 `error.cause` holds original Postgres error, NOT `error.message`.
 `error.message` = `"Failed query: <SQL>\nparams: <values>"` — never contains constraint info.
-Check `error.cause.code` for pg codes (e.g. `23505` = unique violation).
+Check `error.cause.code` for pg codes (e.g. `23505` = unique violation) with `isUniqueViolation(error)` from `@repo/data-ops/errors`; don't redefine it or match on `error.message`. Rethrow anything else:
 
 ```ts
-function isUniqueViolation(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  const cause = error.cause
-  if (cause instanceof Error) {
-    const pgCode = (cause as Error & { code?: string }).code
-    if (pgCode === '23505') return true
-  }
-  return false
+// apps/data-service/src/hono/services/client-service.ts
+} catch (error) {
+  if (isUniqueViolation(error)) return { ok: false, error: emailTaken() }
+  throw error
 }
 ```
 
@@ -68,7 +66,7 @@ data-service writes the body of every thrown error in the shape of `ErrorRespons
 
 | Thrown | Status | Body |
 |--------|--------|------|
-| `AppError` (a service's failed `Result`, via `unwrap`; a schema failure, via `validate`) | its `status` | `{ error, code, field?, requestId }` |
+| `AppError` (a service's failed `Result`, via `unwrap`; a schema failure, via `validate`) | its `status` | `{ error, code, field?, requestId }`; `field` whenever the `AppError` has one, `""` included |
 | `HTTPException` | its status | `{ error, code, field?, requestId }` by the rule below; built from a prepared response, it keeps that response's other JSON fields (the 429 keeps `retryAfter`), and its headers by the rule below |
 | anything else, `InvariantError` included | 500 | `{ error: "Internal server error", code: "INTERNAL", requestId }` |
 
@@ -76,7 +74,7 @@ An `HTTPException`'s body, the same in the three Hono templates. The prepared bo
 
 - `error`: the prepared JSON object's non-empty `error`; else the non-empty `err.message`; else the prepared body's text when it is not JSON and not empty (`bearerAuth`'s `Unauthorized`); else the status text: 400 `Bad Request`, 401 `Unauthorized`, 403 `Forbidden`, 404 `Not Found`, 409 `Conflict`, 429 `Too Many Requests`, any other 4xx `Request failed`, any 5xx `Internal server error`
 - `code`: the prepared JSON's non-empty `code`, else `codeForStatus(status)`
-- `field`: the prepared JSON's `field` only when it is a string; else absent
+- `field`: the prepared JSON's `field` whenever it is a string, `""` included; else absent
 - `requestId`: always the request's
 
 Its prepared response's headers, the same in the three Hono templates, are added to the headers set before the throw:
@@ -94,7 +92,7 @@ One error response does not pass through `onErrorHandler`, deliberately, so it c
 
 **The session check.** `sessionAuth` (`middleware/session-auth.ts`) answers 401 `UNAUTHORIZED` only when the session is absent or not valid: no cookie, or Better Auth's `getSession` returns `null` for a malformed, forged or expired one. A lookup that throws (database unreachable, `InvariantError("Auth not initialized")`) is not caught: it reaches `onErrorHandler`, which logs one `unhandled_error` record and answers 500 `INTERNAL`. Either way the request is denied and the handler never runs. A valid bearer skips the lookup. `apps/data-service/src/session-lookup.test.ts` runs each case through the Worker entry with the real Better Auth.
 
-- Middleware throws (`AppError` or `HTTPException`); it never answers with `c.json`. The `no-middleware-json-response` Biome plugin enforces this everywhere in `middleware/` except `error-handler.ts`
+- Middleware throws (`AppError` or `HTTPException`); it never answers with `c.json`. The `no-middleware-json-response` Biome plugin enforces this everywhere in `middleware/` except `error-handler.ts`. It does not catch a returned `Response`: throw a prepared one as `HTTPException(status, { res })`, as `rateLimiter` throws its 429
 - A 500 answers `"Internal server error"`. The real message goes only to the log, because a Drizzle message carries the SQL and its parameters. Never write `err.message` into a response
 - The renderer's body type extends `ErrorResponse`, so renaming a schema field fails the type-check in data-service
 
