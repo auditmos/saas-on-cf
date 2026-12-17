@@ -71,7 +71,7 @@ export const probe: MiddlewareHandler = async (c, next) => {
 `,
 		);
 		expect(messages).toHaveLength(2);
-		for (const message of messages) expect(message).toMatch(/HTTPException/);
+		for (const message of messages) expect(message).toMatch(/`AppError` or `HTTPException`/);
 	});
 
 	it("allows middleware to read the request body", () => {
