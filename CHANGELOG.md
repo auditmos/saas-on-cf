@@ -1,3 +1,14 @@
+## [1.18.3](https://github.com/auditmos/saas-on-cf/compare/v1.18.2...v1.18.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **data-ops:** a failed seed writes one redacted seed_failed line ([5c0f66f](https://github.com/auditmos/saas-on-cf/commit/5c0f66f5015226e0e3dd6411ab8cdfc13ac8cff6))
+* **data-ops:** the logged error keeps its cause's name, message and code ([50b2c0a](https://github.com/auditmos/saas-on-cf/commit/50b2c0a8ac3c74c9eb7d777a70b4d8b8f2f33b53))
+* **data-service:** a thrown non-Error's 500 carries the security and CORS headers ([5f74c9d](https://github.com/auditmos/saas-on-cf/commit/5f74c9dab85c20d1a2c0f6c2480d4a92755ff76f))
+* the database health check logs its failure instead of swallowing it ([fe22dd0](https://github.com/auditmos/saas-on-cf/commit/fe22dd0a101e5831fa05ca56073ba953cae93afe))
+* **user-application:** the throttled 429 carries the security headers ([30aa004](https://github.com/auditmos/saas-on-cf/commit/30aa00413149822d9b23e6fe9d5992ce38114ef7))
+
 ## [1.18.2](https://github.com/auditmos/saas-on-cf/compare/v1.18.1...v1.18.2) (2026-12-17)
 
 
