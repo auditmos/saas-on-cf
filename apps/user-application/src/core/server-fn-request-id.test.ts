@@ -81,7 +81,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-function loggedRecord(): { requestId: string; route: string } {
+function loggedRecord(): { requestId: string; route: string; [key: string]: unknown } {
 	expect(consoleError).toHaveBeenCalledTimes(1);
 	return JSON.parse(String(consoleError.mock.calls[0]?.[0]));
 }
@@ -169,5 +169,39 @@ describe("serverFnErrors — the request id on the client's error", () => {
 
 		expect(isRedirect(thrown)).toBe(true);
 		expect(thrown).not.toHaveProperty("requestId");
+	});
+});
+
+/** Contract point 6 (2026-12-17): only a status from 400 to 599 makes an `AppError` an answer. */
+describe("serverFnErrors — an AppError whose status is not an integer from 400 to 599", () => {
+	it.each([600, 200, 302, 399, 404.5])(
+		"status %d: logged once, then replaced by INTERNAL 500 under the record's id",
+		async (status) => {
+			const thrown = await thrownFor(new AppError("Client not found", "NOT_FOUND", status, "id"));
+
+			expect(thrown).toBeInstanceOf(AppError);
+			expect(thrown).toMatchObject({
+				message: "Internal server error",
+				code: "INTERNAL",
+				status: 500,
+				requestId: CF_RAY,
+			});
+			expect(thrown).not.toHaveProperty("field");
+			expect(loggedRecord()).toMatchObject({
+				message: "unhandled_error",
+				requestId: CF_RAY,
+				method: "POST",
+				route: "serverFn:getClientDirect",
+				error: { name: "AppError", message: "Client not found" },
+			});
+		},
+	);
+
+	it.each([400, 404, 500, 503, 599])("status %d: passes as it is, not logged", async (status) => {
+		const appError = new AppError("Upstream unavailable", "INTERNAL", status);
+
+		expect(await thrownFor(appError)).toBe(appError);
+		expect(appError).toMatchObject({ status, requestId: CF_RAY });
+		expect(consoleError).not.toHaveBeenCalled();
 	});
 });

@@ -1,5 +1,10 @@
 import { env } from "cloudflare:workers";
-import { AppError, logUnhandledError, validationError } from "@repo/data-ops/errors";
+import {
+	AppError,
+	isAnswerableAppError,
+	logUnhandledError,
+	validationError,
+} from "@repo/data-ops/errors";
 import { isNotFound, isRedirect } from "@tanstack/react-router";
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
@@ -43,10 +48,11 @@ export function requestIdOf(request: Request): string {
 /**
  * What the browser gets for `error`. An `ApiError` (data-service already logged
  * it, under the id it carries), a `redirect()` and a `notFound()` pass
- * unchanged. An `AppError` (a validator's `parseInput` failure among them)
- * passes with the request's id set. Anything else, a `ZodError` included, is
- * logged once and replaced by a generic 500 under the same id, because its
- * message can carry SQL and its parameters.
+ * unchanged. An `AppError` with a status from 400 to 599 (a validator's
+ * `parseInput` failure among them) passes with the request's id set. Anything
+ * else, a `ZodError` included, is logged once and replaced by a generic 500
+ * under the same id, because its message can carry SQL and its parameters; so
+ * is an `AppError` with any other status, a wiring mistake.
  */
 function toClientError(error: unknown, name: string | undefined): unknown {
 	if (error instanceof ApiError) return error;
@@ -54,7 +60,7 @@ function toClientError(error: unknown, name: string | undefined): unknown {
 
 	const request = getRequest();
 	const requestId = requestIdOf(request);
-	if (error instanceof AppError) {
+	if (isAnswerableAppError(error)) {
 		error.requestId = requestId;
 		return error;
 	}

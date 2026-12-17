@@ -61,8 +61,20 @@ export function codeForStatus(status: number): ErrorCode {
 }
 
 /**
+ * Whether an `AppError` answers with its own body: its status is an integer
+ * from 400 to 599. Any other status (600, 200, 302) is a wiring mistake, which
+ * both boundaries, data-service's `onErrorHandler` and user-application's
+ * `serverFnErrors`, log and answer as the generic 500, like an `InvariantError`.
+ */
+export function isAnswerableAppError(error: unknown): error is AppError {
+	if (!(error instanceof AppError)) return false;
+	return Number.isInteger(error.status) && error.status >= 400 && error.status <= 599;
+}
+
+/**
  * An expected failure: its message, code and field reach the client. Without a
- * field the object has no `field` key at all.
+ * field the object has no `field` key at all. Its status is an integer from 400
+ * to 599; any other makes it a logged 500 (`isAnswerableAppError`).
  */
 export class AppError extends Error {
 	declare readonly field?: string;

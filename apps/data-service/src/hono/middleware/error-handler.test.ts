@@ -303,7 +303,7 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 
 		expect(res.status).toBe(status);
 		expect(body).toEqual({ error: "Upstream unavailable", code: "INTERNAL", requestId: "req-7" });
-		expect(logged, "an AppError is an answer the code chose, whatever its status").toHaveLength(0);
+		expect(logged, "an AppError with a 5xx status is still an answer").toHaveLength(0);
 	});
 
 	it("answers an InvariantError like any unexpected error: a logged, generic 500", async () => {
