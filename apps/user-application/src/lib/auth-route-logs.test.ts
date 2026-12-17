@@ -109,6 +109,9 @@ describe("the database is unreachable: no console line carries the email or the 
 
 		expect(res.status, "the failed lookup is a server error").toBe(500);
 		expect(await res.text(), "with no body, as Better Auth's router answered it").toBe("");
+		expect(res.headers.get("x-request-id"), "the record's id reaches the caller").toBe(
+			"auth-route-logs-ray",
+		);
 		expect(
 			queries.some((q) => q.includes('from "auth_user"')),
 			"the user was looked up by email",

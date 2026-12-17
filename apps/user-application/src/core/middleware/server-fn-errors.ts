@@ -27,8 +27,12 @@ export function parseInput<S extends z.ZodType>(schema: S, data: unknown): z.out
  */
 const requestIds = new WeakMap<Request, string>();
 
-/** `request`'s `cf-ray`, else a UUID drawn once for it. */
-function requestIdOf(request: Request): string {
+/**
+ * `request`'s `cf-ray`, else a UUID drawn once for it. The one source of a
+ * request's id in this app: the server-function boundary and the
+ * `/api/auth/$` route both read it.
+ */
+export function requestIdOf(request: Request): string {
 	const known = requestIds.get(request);
 	if (known !== undefined) return known;
 	const id = request.headers.get("cf-ray") ?? crypto.randomUUID();
