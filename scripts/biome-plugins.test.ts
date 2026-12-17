@@ -8,22 +8,31 @@ const ROOT = join(import.meta.dirname, "..");
 const BIOME = join(ROOT, "node_modules/.bin/biome");
 const MIDDLEWARE = "apps/data-service/src/hono/middleware";
 
-type Report = { diagnostics: { category: string; message: string }[] };
+type Diagnostic = { category: string; severity: string; message: string };
+type Report = { diagnostics: Diagnostic[] };
 
-function pluginMessages(relPath: string, cwd = ROOT): string[] {
+function lintReport(relPath: string, cwd: string): Diagnostic[] {
 	const result = spawnSync(BIOME, ["lint", "--reporter=json", relPath], {
 		cwd,
 		encoding: "utf8",
 		timeout: 30_000,
 		killSignal: "SIGKILL",
 	});
-	const report = JSON.parse(result.stdout) as Report;
-	return report.diagnostics.filter((d) => d.category === "plugin").map((d) => d.message);
+	return (JSON.parse(result.stdout) as Report).diagnostics;
 }
 
-// Plugins are scoped by path in biome.json, so each probe sits where real code of its kind sits:
-// at the same relative path under a copy of the config, outside the repository, because other
-// tests list the real source folders and read each file. Biome reports nothing for stdin input.
+function pluginOnly(diagnostics: Diagnostic[]): string[] {
+	return diagnostics.filter((d) => d.category === "plugin").map((d) => d.message);
+}
+
+function pluginMessages(relPath: string): string[] {
+	return pluginOnly(lintReport(relPath, ROOT));
+}
+
+// Plugins and rule overrides are scoped by path in biome.json, so each probe sits where real code
+// of its kind sits: at the same relative path under a copy of the config, outside the repository,
+// because other tests list the real source folders and read each file. Biome reports nothing for
+// stdin input.
 const PROBE_ROOT = mkdtempSync(join(tmpdir(), "biome-plugin-probe-"));
 cpSync(join(ROOT, "biome.json"), join(PROBE_ROOT, "biome.json"));
 cpSync(join(ROOT, ".biome-plugins"), join(PROBE_ROOT, ".biome-plugins"), { recursive: true });
@@ -31,16 +40,21 @@ afterAll(() => rmSync(PROBE_ROOT, { recursive: true, force: true }));
 
 let probeCount = 0;
 
-function probeAt(dir: string, source: string): string[] {
+// `ending` puts a probe under an override that matches file names: `.test.ts`, `.tsx`.
+function probeDiagnostics(dir: string, source: string, ending = ".ts"): Diagnostic[] {
 	probeCount += 1;
-	const relPath = `${dir}/zz-plugin-probe-${process.pid}-${probeCount}.ts`;
+	const relPath = `${dir}/zz-plugin-probe-${process.pid}-${probeCount}${ending}`;
 	mkdirSync(join(PROBE_ROOT, dir), { recursive: true });
 	writeFileSync(join(PROBE_ROOT, relPath), source);
 	try {
-		return pluginMessages(relPath, PROBE_ROOT);
+		return lintReport(relPath, PROBE_ROOT);
 	} finally {
 		rmSync(join(PROBE_ROOT, relPath));
 	}
+}
+
+function probeAt(dir: string, source: string): string[] {
+	return pluginOnly(probeDiagnostics(dir, source));
 }
 
 describe("no-middleware-json-response plugin", () => {
@@ -149,5 +163,44 @@ describe("no-then-chains plugin", () => {
 			"export async function probe(): Promise<number> {\n\treturn (await Promise.resolve(1)) + 1;\n}\n",
 		);
 		expect(messages).toEqual([]);
+	});
+});
+
+const NO_TS_IGNORE = "lint/suspicious/noTsIgnore";
+
+type BiomeConfig = {
+	linter: { rules: { suspicious: Record<string, unknown> } };
+	overrides: unknown[];
+};
+
+describe("noTsIgnore rule", () => {
+	it("is an error at the top level, and no override changes it", () => {
+		const config = JSON.parse(readFileSync(join(ROOT, "biome.json"), "utf8")) as BiomeConfig;
+		expect(config.linter.rules.suspicious.noTsIgnore).toBe("error");
+		for (const override of config.overrides) {
+			expect(JSON.stringify(override)).not.toContain("noTsIgnore");
+		}
+	});
+
+	// The test-file and scripts/ rows sit under the overrides that turn noConsole off.
+	it.each([
+		["// @ts-ignore", "apps/data-service/src", ".ts"],
+		["/* @ts-ignore */", "apps/data-service/src", ".ts"],
+		["// @ts-ignore", "apps/data-service/src", ".test.ts"],
+		["// @ts-ignore", "scripts", ".ts"],
+		["// @ts-ignore", "apps/user-application/src", ".tsx"],
+	])("fails %s in %s/*%s", (comment, dir, ending) => {
+		const diagnostics = probeDiagnostics(dir, `${comment}\nexport const probe = 1;\n`, ending);
+		expect(diagnostics).toEqual([
+			expect.objectContaining({ category: NO_TS_IGNORE, severity: "error" }),
+		]);
+	});
+
+	it("allows @ts-expect-error", () => {
+		const diagnostics = probeDiagnostics(
+			"apps/data-service/src",
+			'// @ts-expect-error\nexport const probe: number = "x";\n',
+		);
+		expect(diagnostics.map((d) => d.category)).not.toContain(NO_TS_IGNORE);
 	});
 });
