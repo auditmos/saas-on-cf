@@ -38,14 +38,14 @@ See `hono.md` and `error-handling.md` rules for handler/service/query patterns a
 ## Middleware Order (in app.ts)
 
 1. `requestId()` - Hono's built-in (`hono/request-id`): keeps a caller's `X-Request-Id` of 1–255 characters of `[A-Za-z0-9_=-]`, else `cf-ray`, else a random UUID; sets the header before the handler runs
-2. `catchNonError` (`middleware/error-handler.ts`) - hands a thrown value that is not an `Error`, which Hono's `onError` never sees, to `onErrorHandler`: a logged `NonError` record and the generic 500. Keep it right after `requestId()`
-3. `createSecureHeadersMiddleware()` - response security headers
-4. `onError` - global error handler
-5. `createCorsMiddleware()` - CORS headers
+2. `createSecureHeadersMiddleware()` - response security headers
+3. `onError` - global error handler
+4. `createCorsMiddleware()` - CORS headers
+5. `catchNonError` (`middleware/error-handler.ts`) - hands a thrown value that is not an `Error`, which Hono's `onError` never sees, to `onErrorHandler`: a logged `NonError` record and the generic 500. After the middlewares that only add headers, so its 500 carries them, and ahead of every other middleware and route: a new header-only middleware goes above it, anything else below
 6. `rateLimiter("data-service")` - metering, ahead of every route's session check
 7. Route-specific: `requireSession`, `validate` (`src/hono/validation.ts`: `zValidator` whose failure throws `validationError`, answered as 400 `VALIDATION`)
 
-Middleware rejects a request by throwing an `AppError` or an `HTTPException`, never by writing a response through its context (`c.json`, `c.text`, `c.body`, `c.html`, `c.newResponse`) or by returning a prepared `Response`, so `onErrorHandler` writes the body with its `requestId`. Pass `{ res }` to keep a prepared response's fields and headers: its cookies are appended beside the ones already set, its `Vary` merged, its `X-Request-Id` (which stays the request's id) and the old body's headers ignored, and any other header (`Retry-After`) replaces one of the same name. The `no-middleware-json-response` Biome plugin enforces the context half; a returned `Response` is review's to catch.
+Middleware rejects a request by throwing an `AppError` or an `HTTPException`, never by writing a response through its context (`c.json`, `c.text`, `c.body`, `c.html`, `c.newResponse`) or by returning a `Response` itself (`new Response(…)`, `Response.json(…)`), so `onErrorHandler` writes the body with its `requestId`. Pass `{ res }` to keep a prepared response's fields and headers: its cookies are appended beside the ones already set, its `Vary` merged, its `X-Request-Id` (which stays the request's id) and the old body's headers ignored, and any other header (`Retry-After`) replaces one of the same name. The `no-middleware-json-response` Biome plugin enforces both: the context's methods whatever the context is named, and a returned `new Response(…)` or `Response.json(…)` (2026-12-17). A destructured context passes it; review owns that.
 </important>
 
 ## Dev

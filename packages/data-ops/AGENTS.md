@@ -28,7 +28,8 @@ To fork:
 src/
 ├── errors.ts          # Error contract: ErrorCode, isErrorCode, codeForStatus, AppError, isAnswerableAppError, InvariantError,
 │                      # Result/unwrap, validationError, isUniqueViolation, ErrorResponseSchema,
-│                      # logUnhandledError, logAuthEvent (Better Auth's logger.log), logHealthCheckFailure
+│                      # logUnhandledError, logAuthEvent (Better Auth's logger.log), logHealthCheckFailure,
+│                      # describeLoggedError (the error lines' `error`, its cause included)
 ├── {domain}/          # Domain barrels (client/, health/, etc)
 │   ├── table.ts       # Drizzle table definition
 │   ├── schema.ts      # Zod schemas + types
@@ -41,7 +42,7 @@ src/
 │   └── migrations/    # Per-env dirs: dev/, staging/, production/
 ├── database/
 │   ├── setup.ts       # getDb() connection
-│   └── seed/          # Data seeding utilities
+│   └── seed/          # Data seeding script; a failure is one redacted `seed_failed` line, exit 1
 └── auth/
     ├── setup.ts       # Auth config (providers, plugins)
     └── server.ts      # Auth server instance
@@ -53,7 +54,7 @@ src/
 import { getClient, ClientSchema, type Client } from "@repo/data-ops/client"
 import { ClientCreateRequestSchema } from "@repo/data-ops/client/schema" // browser-safe schemas
 import { AppError, ErrorResponseSchema, isUniqueViolation, unwrap } from "@repo/data-ops/errors" // browser-safe: imports only zod
-import { checkDatabase, type LivenessResponse } from "@repo/data-ops/health"
+import { checkDatabase, type LivenessResponse } from "@repo/data-ops/health" // checkDatabase(env) logs a failure, redacted with env
 import { enforceRateLimit, RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit"
 ```
 

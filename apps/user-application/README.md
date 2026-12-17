@@ -43,7 +43,7 @@ Authenticated routes. [`route.tsx`](./src/routes/_auth/route.tsx) is the server-
 API route handlers.
 
 - **`auth.$.tsx`** - Better Auth API endpoints
-- **`health.ts`** - Health check; a failed data-service binding call answers `"Data service unreachable"`, never the error's own message, and is logged through `logHealthCheckFailure`
+- **`health.ts`** - Health check; a failed data-service binding call answers `"Data service unreachable"`, never the error's own message, and is logged through `logHealthCheckFailure`, as is a failed database check (`checkDatabase(env)`)
 
 #### [`src/core/`](./src/core/)
 Core business logic and server functions.
@@ -606,7 +606,7 @@ Shared utilities and client libraries.
 - **`data-service-url.ts`** - `dataServiceUrl()`, the public data-service URL (`VITE_DATA_SERVICE_URL`, else `http://localhost:8788`) that `api-client.ts` calls; the dev server's CSP takes its extra `connect-src` origin from it (rule under "Public API URL (Pattern 3)" below)
 - **`query-keys.ts`** - TanStack Query key factories and query options
 - **`rate-limit.ts`** - Applies the shared rate-limit policy from `@repo/data-ops/rate-limit` around every request in `src/server.ts`; a throttled request gets the policy's 429 with `requestId` (`requestIdOf`) in its body and as `X-Request-Id`, as data-service answers it
-- **`security-headers.ts`** - Security headers applied in `src/server.ts`; under the dev server `connect-src` can also allow the data-service's `http:` origin (rule under "Public API URL (Pattern 3)" below)
+- **`security-headers.ts`** - Security headers `src/server.ts` applies to every response it returns, the throttled 429 included; under the dev server `connect-src` can also allow the data-service's `http:` origin (rule under "Public API URL (Pattern 3)" below)
 - **`utils.ts`** - Utility functions
 
 ### Service Bindings vs Environment Variables
