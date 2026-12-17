@@ -1,0 +1,23 @@
+language js
+
+or {
+	`class $name extends $base { $body }`,
+	`class extends $base { $body }`,
+	`export default class extends $base { $body }`
+} as $class where {
+	$base <: or {
+		`Error`,
+		`TypeError`,
+		`RangeError`,
+		`SyntaxError`,
+		`ReferenceError`,
+		`EvalError`,
+		`URIError`,
+		`AggregateError`,
+		`AppError`,
+		`InvariantError`,
+		`ApiError`,
+		`HTTPException`
+	},
+	register_diagnostic(span=$class, message="Don't declare an error class: throw `AppError` or `InvariantError` from `@repo/data-ops/errors` (a failed data-service response is `toApiError`'s `ApiError`).")
+}

@@ -57,6 +57,8 @@ function probeAt(dir: string, source: string): string[] {
 	return pluginOnly(probeDiagnostics(dir, source));
 }
 
+const MIDDLEWARE_RESPONSE = /`AppError` or `HTTPException`/;
+
 describe("no-middleware-json-response plugin", () => {
 	it("rejects middleware that writes its own JSON response", () => {
 		const messages = probeAt(
@@ -71,7 +73,27 @@ export const probe: MiddlewareHandler = async (c, next) => {
 `,
 		);
 		expect(messages).toHaveLength(2);
-		for (const message of messages) expect(message).toMatch(/`AppError` or `HTTPException`/);
+		for (const message of messages) expect(message).toMatch(MIDDLEWARE_RESPONSE);
+	});
+
+	it.each([
+		'c.json({ error: "Blocked" }, 403)',
+		'c.text("Blocked", 403)',
+		"c.body(null, 403)",
+		'c.html("<p>Blocked</p>", 403)',
+		"c.newResponse(null, 403)",
+	])("rejects a response written through the context: %s", (call) => {
+		const messages = probeAt(
+			MIDDLEWARE,
+			`import type { MiddlewareHandler } from "hono";
+
+export const probe: MiddlewareHandler = async (c, next) => {
+	if (c.req.header("x-block")) return ${call};
+	await next();
+};
+`,
+		);
+		expect(messages).toEqual([expect.stringMatching(MIDDLEWARE_RESPONSE)]);
 	});
 
 	it("allows middleware to read the request body", () => {
@@ -81,6 +103,30 @@ export const probe: MiddlewareHandler = async (c, next) => {
 
 export const probe: MiddlewareHandler = async (c, next) => {
 	c.set("body", await c.req.json());
+	c.set("text", await c.req.text());
+	c.header("X-Probe", "1");
+	await next();
+};
+`,
+		);
+		expect(messages).toEqual([]);
+	});
+
+	it("allows a prepared Response thrown as an HTTPException's res", () => {
+		const messages = probeAt(
+			MIDDLEWARE,
+			`import type { MiddlewareHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
+
+function rateLimited(retryAfter: number): Response {
+	return Response.json(
+		{ error: "Too many requests", code: "RATE_LIMITED", retryAfter },
+		{ status: 429, headers: { "Retry-After": String(retryAfter) } },
+	);
+}
+
+export const probe: MiddlewareHandler = async (c, next) => {
+	if (c.req.header("x-block")) throw new HTTPException(429, { res: rateLimited(60) });
 	await next();
 };
 `,
@@ -102,6 +148,8 @@ const RAW_THROW = `export function probe(): never {
 }
 `;
 
+const RAW_THROW_MESSAGE = /instead of `Error` or one of its built-in subclasses/;
+
 describe("no-raw-throw plugin", () => {
 	it.each([
 		"apps/data-service/src",
@@ -110,24 +158,55 @@ describe("no-raw-throw plugin", () => {
 		"packages/data-ops/src",
 		"packages/data-ops/config",
 	])("rejects a bare Error thrown in %s", (dir) => {
-		expect(probeAt(dir, RAW_THROW)).toEqual([expect.stringMatching(/typed error class/)]);
+		expect(probeAt(dir, RAW_THROW)).toEqual([expect.stringMatching(RAW_THROW_MESSAGE)]);
 	});
 
-	it("allows a typed error class", () => {
-		const messages = probeAt(
-			"packages/data-ops/src",
-			`class ProbeError extends Error {}
+	it.each([
+		'throw new Error("x")',
+		"throw new Error()",
+		"throw new Error",
+		'throw new Error("x", { cause })',
+		'throw Error("x")',
+		"throw Error()",
+		'throw new TypeError("x")',
+		'throw new RangeError("x")',
+		'throw new SyntaxError("x")',
+		'throw new ReferenceError("x")',
+		'throw new EvalError("x")',
+		'throw new URIError("x")',
+		'throw new AggregateError([cause], "x")',
+	])("rejects %s", (statement) => {
+		const source = `export function probe(cause: unknown): never {\n\t${statement};\n}\n`;
+		expect(probeAt("apps/data-service/src", source)).toEqual([
+			expect.stringMatching(RAW_THROW_MESSAGE),
+		]);
+	});
 
-export function probe(): never {
-	throw new ProbeError("boom");
+	it.each([
+		'throw new AppError("Client not found", "NOT_FOUND", 404)',
+		'throw new InvariantError("Database not initialized")',
+		"throw new HTTPException(429)",
+		"throw err",
+	])("allows %s", (statement) => {
+		const source = `import { HTTPException } from "hono/http-exception";
+import { AppError, InvariantError } from "@repo/data-ops/errors";
+
+export function probe(err: unknown): never {
+	${statement};
 }
-`,
-		);
-		expect(messages).toEqual([]);
+`;
+		expect(probeAt("apps/data-service/src", source)).toEqual([]);
 	});
 
 	it("leaves scripts/ alone", () => {
 		expect(probeAt("scripts", RAW_THROW)).toEqual([]);
+	});
+
+	it("leaves the test helpers in apps/*/src/test alone", () => {
+		expect(probeAt("apps/user-application/src/test", RAW_THROW)).toEqual([]);
+		const helper = "apps/user-application/src/test/form-page.ts";
+		expect(readFileSync(join(ROOT, helper), "utf8")).toContain("throw new TypeError(");
+		expect(pluginMessages(helper)).toEqual([]);
 	});
 
 	it.each([
@@ -142,6 +221,112 @@ export function probe(): never {
 	it("leaves a throw inside a code sample alone", () => {
 		const sample = "export const SNIPPET = `if (!ok) throw new Error('Failed');`;\n";
 		expect(probeAt("apps/user-application/src", sample)).toEqual([]);
+	});
+});
+
+const SUBCLASS_MESSAGE = /Don't declare an error class/;
+
+describe("no-error-subclass plugin", () => {
+	it.each([
+		"class Probe extends Error {}",
+		"export class Probe extends Error {}",
+		"class Probe extends TypeError {}",
+		"class Probe extends RangeError {}",
+		"class Probe extends AggregateError {}",
+		"class Probe extends AppError {}",
+		"class Probe extends InvariantError {}",
+		"class Probe extends ApiError {}",
+		"class Probe extends HTTPException {}",
+		"export const Probe = class extends Error {}",
+		"export default class extends Error {}",
+		'class Probe extends Error {\n\tconstructor() {\n\t\tsuper("x");\n\t\tthis.name = "Probe";\n\t}\n}',
+	])("rejects %s", (declaration) => {
+		expect(probeAt("packages/data-ops/src", `${declaration}\n`)).toEqual([
+			expect.stringMatching(SUBCLASS_MESSAGE),
+		]);
+	});
+
+	it.each([
+		"apps/data-service/src",
+		MIDDLEWARE,
+		"apps/user-application/src/core",
+		"packages/data-ops/src",
+		"packages/data-ops/config",
+	])("rejects an error class declared in %s", (dir) => {
+		expect(probeAt(dir, "export class Probe extends Error {}\n")).toEqual([
+			expect.stringMatching(SUBCLASS_MESSAGE),
+		]);
+	});
+
+	it("allows a class that extends no error class", () => {
+		const source = `import { WorkerEntrypoint } from "cloudflare:workers";
+
+export class Plain {}
+export class Child extends Plain {}
+export default class Entry extends WorkerEntrypoint<Env> {}
+`;
+		expect(probeAt("apps/data-service/src", source)).toEqual([]);
+	});
+
+	it.each([
+		["packages/data-ops/src/errors.ts", "AppError and InvariantError"],
+		["apps/user-application/src/core/errors.ts", "ApiError"],
+	])("leaves the errors module %s alone (it declares %s)", (relPath) => {
+		expect(readFileSync(join(ROOT, relPath), "utf8")).toContain("extends Error {");
+		expect(pluginMessages(relPath)).toEqual([]);
+	});
+
+	it.each([
+		["apps/user-application/src/test/server-fn-harness.ts", "a test helper"],
+		["apps/user-application/src/test/cloudflare-workers.ts", "a test helper"],
+		["packages/data-ops/src/auth/setup.test.ts", "a test"],
+	])("leaves %s alone (it is %s)", (relPath) => {
+		expect(readFileSync(join(ROOT, relPath), "utf8")).toContain("extends Error {");
+		expect(pluginMessages(relPath)).toEqual([]);
+	});
+
+	it("leaves scripts/ alone", () => {
+		expect(probeAt("scripts", "export class Probe extends Error {}\n")).toEqual([]);
+	});
+});
+
+const NO_CONSOLE = "lint/suspicious/noConsole";
+
+describe("noConsole rule", () => {
+	it.each([
+		["apps/data-service/src", ".ts"],
+		[MIDDLEWARE, ".ts"],
+		["apps/user-application/src/components", ".tsx"],
+		["apps/user-application/src/routes", ".tsx"],
+		["packages/data-ops/src", ".ts"],
+	])("fails a console call in %s/*%s", (dir, ending) => {
+		const diagnostics = probeDiagnostics(
+			dir,
+			"export const probe = () => console.error(1);\n",
+			ending,
+		);
+		expect(diagnostics).toEqual([
+			expect.objectContaining({ category: NO_CONSOLE, severity: "error" }),
+		]);
+	});
+
+	it.each([
+		["scripts", ".ts"],
+		["apps/data-service/src", ".test.ts"],
+		["apps/user-application/src", ".test.tsx"],
+	])("allows a console call in %s/*%s", (dir, ending) => {
+		const diagnostics = probeDiagnostics(
+			dir,
+			"export const probe = () => console.error(1);\n",
+			ending,
+		);
+		expect(diagnostics.map((d) => d.category)).not.toContain(NO_CONSOLE);
+	});
+
+	it("allows a console call that carries a biome-ignore with its reason", () => {
+		const source =
+			"export const probe = () => {\n\t// biome-ignore lint/suspicious/noConsole: the log pipeline\n\tconsole.error(1);\n};\n";
+		expect(probeDiagnostics("packages/data-ops/src", source)).toEqual([]);
 	});
 });
 

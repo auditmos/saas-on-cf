@@ -1,5 +1,20 @@
 language js
 
-`throw new Error($msg)` as $throw where {
-	register_diagnostic(span=$throw, message="Throw a typed error class instead of a bare `Error`.")
+`throw $thrown` as $throw where {
+	$thrown <: or {
+		`new $class($...)`,
+		`new $class`,
+		`$class($...)`
+	},
+	$class <: or {
+		`Error`,
+		`TypeError`,
+		`RangeError`,
+		`SyntaxError`,
+		`ReferenceError`,
+		`EvalError`,
+		`URIError`,
+		`AggregateError`
+	},
+	register_diagnostic(span=$throw, message="Throw `AppError` or `InvariantError` from `@repo/data-ops/errors` instead of `Error` or one of its built-in subclasses.")
 }

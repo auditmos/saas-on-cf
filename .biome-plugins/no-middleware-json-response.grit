@@ -1,5 +1,12 @@
 language js
 
-`c.json($...)` as $call where {
+`c.$method($...)` as $call where {
+	$method <: or {
+		`json`,
+		`text`,
+		`body`,
+		`html`,
+		`newResponse`
+	},
 	register_diagnostic(span=$call, message="Middleware must throw (`AppError` or `HTTPException`), so `onErrorHandler` writes the error body with its `requestId`.")
 }
