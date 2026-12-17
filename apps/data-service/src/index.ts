@@ -12,13 +12,12 @@ export default class DataService extends WorkerEntrypoint<Env> {
 				"CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block",
 			);
 		}
-		const optionalEnv = env as unknown as Record<string, string | undefined>;
-		if (!optionalEnv.BETTER_AUTH_SECRET) {
+		if (!env.BETTER_AUTH_SECRET) {
 			throw new InvariantError(
 				"BETTER_AUTH_SECRET is required — set it in .dev.vars, or as a Worker secret, equal to user-application's",
 			);
 		}
-		if (!optionalEnv.BETTER_AUTH_BASE_URL) {
+		if (!env.BETTER_AUTH_BASE_URL) {
 			throw new InvariantError(
 				"BETTER_AUTH_BASE_URL is required — set it in .dev.vars, or as a Worker secret, equal to user-application's",
 			);
@@ -28,9 +27,10 @@ export default class DataService extends WorkerEntrypoint<Env> {
 			username: env.DATABASE_USERNAME,
 			password: env.DATABASE_PASSWORD,
 		});
+		const optionalEnv = env as unknown as Record<string, string | undefined>;
 		setAuth({
-			secret: optionalEnv.BETTER_AUTH_SECRET,
-			baseURL: optionalEnv.BETTER_AUTH_BASE_URL,
+			secret: env.BETTER_AUTH_SECRET,
+			baseURL: env.BETTER_AUTH_BASE_URL,
 			crossSubDomainCookieDomain: optionalEnv.BETTER_AUTH_COOKIE_DOMAIN || undefined,
 			adapter: {
 				drizzleDb: getDb(),

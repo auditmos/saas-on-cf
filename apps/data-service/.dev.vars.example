@@ -12,5 +12,7 @@ API_TOKEN=
 # http://localhost:3000 and http://127.0.0.1:3000 only.
 ALLOWED_ORIGINS=
 
+# This Worker's own Better Auth checks a browser's session cookie with these, so
+# both must equal user-application's. The Worker refuses to start without either.
 BETTER_AUTH_SECRET=
 BETTER_AUTH_BASE_URL=
