@@ -4,7 +4,7 @@ import { requestId } from "hono/request-id";
 import clients from "./handlers/client-handlers";
 import health from "./handlers/health-handlers";
 import { createCorsMiddleware } from "./middleware/cors";
-import { catchNonErrors, onErrorHandler } from "./middleware/error-handler";
+import { catchNonError, onErrorHandler } from "./middleware/error-handler";
 import { rateLimiter } from "./middleware/rate-limiter";
 import { createSecureHeadersMiddleware } from "./middleware/secure-headers";
 
@@ -14,7 +14,7 @@ export const App = new Hono<{ Bindings: Env }>();
 // id finds the request in both this Worker's logs and the edge's.
 App.use("*", requestId({ generator: (c) => c.req.header("cf-ray") ?? crypto.randomUUID() }));
 // Hono hands `onError` only an `Error`; this hands it anything else thrown after this point.
-App.use("*", catchNonErrors);
+App.use("*", catchNonError);
 App.use("*", createSecureHeadersMiddleware());
 App.onError(onErrorHandler);
 // Thrown, not answered: `onErrorHandler` stays the only writer of error bodies.

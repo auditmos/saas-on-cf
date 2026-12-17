@@ -195,7 +195,7 @@ function logServerError(c: Context, err: unknown, status: number, requestId: str
  * as the `AppError` that `unwrap` threw; middleware throws an `AppError` or an
  * `HTTPException`; anything else is unexpected, an `AppError` whose status is
  * not an integer from 400 to 599 included (a wiring mistake). Hono hands
- * `onError` only an `Error`; `catchNonErrors` hands it anything else thrown.
+ * `onError` only an `Error`; `catchNonError` hands it anything else thrown.
  */
 export async function onErrorHandler(err: unknown, c: Context) {
 	// `requestId()` runs first in app.ts and has already set the X-Request-Id header.
@@ -230,7 +230,7 @@ export async function onErrorHandler(err: unknown, c: Context) {
  * answers the generic 500. An `Error` never gets here: Hono's own `onError`
  * has already answered it where it was thrown.
  */
-export const catchNonErrors: MiddlewareHandler = async (c, next) => {
+export const catchNonError: MiddlewareHandler = async (c, next) => {
 	try {
 		await next();
 	} catch (thrown) {

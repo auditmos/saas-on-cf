@@ -38,7 +38,7 @@ See `hono.md` and `error-handling.md` rules for handler/service/query patterns a
 ## Middleware Order (in app.ts)
 
 1. `requestId()` - Hono's built-in (`hono/request-id`): keeps a caller's `X-Request-Id` of 1–255 characters of `[A-Za-z0-9_=-]`, else `cf-ray`, else a random UUID; sets the header before the handler runs
-2. `catchNonErrors` (`middleware/error-handler.ts`) - hands a thrown value that is not an `Error`, which Hono's `onError` never sees, to `onErrorHandler`: a logged `NonError` record and the generic 500. Keep it right after `requestId()`
+2. `catchNonError` (`middleware/error-handler.ts`) - hands a thrown value that is not an `Error`, which Hono's `onError` never sees, to `onErrorHandler`: a logged `NonError` record and the generic 500. Keep it right after `requestId()`
 3. `createSecureHeadersMiddleware()` - response security headers
 4. `onError` - global error handler
 5. `createCorsMiddleware()` - CORS headers
