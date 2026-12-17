@@ -16,3 +16,4 @@ ALLOWED_ORIGINS=
 # both must equal user-application's. The Worker refuses to start without either.
 BETTER_AUTH_SECRET=
 BETTER_AUTH_BASE_URL=
+BETTER_AUTH_COOKIE_DOMAIN=
