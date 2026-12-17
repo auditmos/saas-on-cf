@@ -186,11 +186,11 @@ describe("logUnhandledError", () => {
 
 	/**
 	 * The rule (#73, round 1): whatever is thrown, the logger writes exactly one
-	 * record that parses, with `name` and `message` strings, `stack` a string or
-	 * absent, and every secret redacted, and it never throws itself. A field
+	 * record that parses, with `name` and `message` strings, `stack` a non-empty
+	 * string or absent, and every secret redacted, and it never throws itself. A field
 	 * that is not a string is logged as `String(value)`; one that cannot be read
 	 * as `[unreadable]`, one that cannot be converted as `[unprintable]`; a
-	 * `stack` that is not a string is left out.
+	 * `stack` that is not a non-empty string is left out.
 	 */
 	describe("whatever is thrown, writes one safe record and never throws", () => {
 		const SECRET = "12345678";

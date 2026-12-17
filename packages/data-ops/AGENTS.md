@@ -26,9 +26,9 @@ To fork:
 
 ```
 src/
-├── errors.ts          # Error contract: ErrorCode, isErrorCode, codeForStatus, AppError, InvariantError,
+├── errors.ts          # Error contract: ErrorCode, isErrorCode, codeForStatus, AppError, isAnswerableAppError, InvariantError,
 │                      # Result/unwrap, validationError, isUniqueViolation, ErrorResponseSchema,
-│                      # logUnhandledError, logAuthEvent (Better Auth's logger.log)
+│                      # logUnhandledError, logAuthEvent (Better Auth's logger.log), logHealthCheckFailure
 ├── {domain}/          # Domain barrels (client/, health/, etc)
 │   ├── table.ts       # Drizzle table definition
 │   ├── schema.ts      # Zod schemas + types
@@ -102,7 +102,9 @@ A throttled caller gets `throttledResponse(rule)`: 429 `{ error: "Too many reque
 code: "RATE_LIMITED", retryAfter }`, `retryAfter` in seconds and equal to its
 `Retry-After` header. data-service's `rateLimiter` throws it as
 `HTTPException(429, { res })`, so `onErrorHandler` adds `requestId` and keeps the
-headers; never return it from Hono middleware.
+headers; never return it from Hono middleware. user-application's `withRateLimit`
+adds the same `requestId`, `requestIdOf(request)`, to the body and as
+`X-Request-Id`; never return the policy's response as it is.
 
 Key derivation is session-first, address-second, and deliberately not overridable
 per call site: a session keyed on its token cannot reset its budget by changing

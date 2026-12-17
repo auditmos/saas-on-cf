@@ -43,7 +43,7 @@ Authenticated routes. [`route.tsx`](./src/routes/_auth/route.tsx) is the server-
 API route handlers.
 
 - **`auth.$.tsx`** - Better Auth API endpoints
-- **`health.ts`** - Health check
+- **`health.ts`** - Health check; a failed data-service binding call answers `"Data service unreachable"`, never the error's own message, and is logged through `logHealthCheckFailure`
 
 #### [`src/core/`](./src/core/)
 Core business logic and server functions.
@@ -399,11 +399,11 @@ through it:
 
 | Thrown | The browser receives | Logged |
 |--------|----------------------|--------|
-| `AppError` | the same `AppError`, with the request's id as `requestId` | no |
+| `AppError` whose status is an integer from 400 to 599 | the same `AppError`, with the request's id as `requestId` | no |
 | a validator's `parseInput` failure (an `AppError`) | `validationError(error)`: `VALIDATION`, 400, the first issue's message, `field` = its path joined by ".", and the request's id | no |
 | `ApiError` (a binding call's) | the same `ApiError`, data-service's id unchanged | no: data-service logged it |
 | `redirect()`, `notFound()` | the same value | no |
-| anything else, any other `ZodError` included | `AppError("Internal server error", "INTERNAL", 500)`, with the request's id | once, through `logUnhandledError`, with `route: "serverFn:<name>"` and the request's id as `requestId` |
+| anything else, any other `ZodError`, an `AppError` with another status (a wiring mistake) and a thrown non-`Error` included | `AppError("Internal server error", "INTERNAL", 500)`, with the request's id | once, through `logUnhandledError`, with `route: "serverFn:<name>"` and the request's id as `requestId` |
 
 The request's id is its `cf-ray`, else a UUID drawn once per request, so the
 log record, the browser's error and every nested server function share it.
@@ -605,7 +605,7 @@ Shared utilities and client libraries.
 - **`data-service.ts`** - `fetchDataService()`, a thin wrapper over the `DATA_SERVICE` service binding
 - **`data-service-url.ts`** - `dataServiceUrl()`, the public data-service URL (`VITE_DATA_SERVICE_URL`, else `http://localhost:8788`) that `api-client.ts` calls; the dev server's CSP takes its extra `connect-src` origin from it (rule under "Public API URL (Pattern 3)" below)
 - **`query-keys.ts`** - TanStack Query key factories and query options
-- **`rate-limit.ts`** - Applies the shared rate-limit policy from `@repo/data-ops/rate-limit` around every request in `src/server.ts`
+- **`rate-limit.ts`** - Applies the shared rate-limit policy from `@repo/data-ops/rate-limit` around every request in `src/server.ts`; a throttled request gets the policy's 429 with `requestId` (`requestIdOf`) in its body and as `X-Request-Id`, as data-service answers it
 - **`security-headers.ts`** - Security headers applied in `src/server.ts`; under the dev server `connect-src` can also allow the data-service's `http:` origin (rule under "Public API URL (Pattern 3)" below)
 - **`utils.ts`** - Utility functions
 

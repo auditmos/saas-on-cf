@@ -345,7 +345,7 @@ function redactLogged(text: string, secrets: string[]): string {
 /**
  * Never throws, whatever was thrown: a `message` that is not a string is
  * logged as `String(value)`, one that cannot be read as `[unreadable]`; a
- * `name` follows `errorName`; a `stack` that is not a string is left out.
+ * `name` follows `errorName`; a `stack` that is not a non-empty string is left out.
  */
 function describeError(
 	error: unknown,
