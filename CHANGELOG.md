@@ -1,3 +1,12 @@
+## [1.18.1](https://github.com/auditmos/saas-on-cf/compare/v1.18.0...v1.18.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **data-ops:** Better Auth's log line names its error as logUnhandledError does ([477dc01](https://github.com/auditmos/saas-on-cf/commit/477dc0163726d0745a527db1d38c9604e3f1edf7))
+* **data-service:** an HTTPException's prepared headers keep cookies, merge Vary and skip the old body's ([2f12094](https://github.com/auditmos/saas-on-cf/commit/2f120940485253b60244015e6c8d65500906fbbb))
+* **user-application:** /api/auth/$ answers its 500 under the server functions' request id ([bebf399](https://github.com/auditmos/saas-on-cf/commit/bebf399068b99efbfaa362a8e1c57e1159d40bd3))
+
 # [1.18.0](https://github.com/auditmos/saas-on-cf/compare/v1.17.0...v1.18.0) (2026-12-17)
 
 
