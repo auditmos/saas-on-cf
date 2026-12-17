@@ -61,6 +61,8 @@ Required in `.dev.vars` (local) or Cloudflare dashboard (remote):
 - `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`
 - `API_TOKEN` - Bearer token for protected endpoints
 - `ALLOWED_ORIGINS` - comma-separated origins (prod/staging only)
+- `BETTER_AUTH_SECRET`, `BETTER_AUTH_BASE_URL` - this Worker's own Better Auth checks a browser's session cookie with them, so both must equal user-application's. The Worker throws an `InvariantError` at startup when either is unset or `""`
+- `BETTER_AUTH_COOKIE_DOMAIN` - optional (empty means none); when set, must equal user-application's
 
 `CLOUDFLARE_ENV` (dev | staging | production) is not set here: each env block in
 `wrangler.jsonc` declares it in `vars`, and the Worker throws at startup without it.
