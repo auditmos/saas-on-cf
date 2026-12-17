@@ -22,7 +22,7 @@ function DirectLayout() {
 				<span className="text-sm font-mono text-muted-foreground">Server Fn → data-ops → DB</span>
 			</div>
 
-			<nav className="inline-flex items-center justify-center rounded-lg bg-muted p-[3px] h-9">
+			<nav className="inline-flex max-w-full items-center justify-start overflow-x-auto rounded-lg bg-muted p-[3px] min-h-9">
 				{operations.map((op) => (
 					<Link
 						key={op.href}

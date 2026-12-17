@@ -678,8 +678,9 @@ Variables the code reads:
 - `DATABASE_HOST` - PostgreSQL database host
 - `DATABASE_USERNAME` - Database username
 - `DATABASE_PASSWORD` - Database password
-- `BETTER_AUTH_SECRET` - Authentication secret key
-- `BETTER_AUTH_BASE_URL` - The app's base URL, passed to Better Auth as `baseURL`
+- `BETTER_AUTH_SECRET` - Authentication secret key; must equal the data-service's, which checks the session cookie with its own Better Auth
+- `BETTER_AUTH_BASE_URL` - The app's base URL, passed to Better Auth as `baseURL`; must equal the data-service's
+- `BETTER_AUTH_COOKIE_DOMAIN` - Optional (empty means none): the domain Better Auth shares the session cookie across subdomains on; when set, must equal the data-service's
 - `DATA_SERVICE_API_TOKEN` - Bearer token for service-binding calls; must equal the data-service's `API_TOKEN`
 - `VITE_DATA_SERVICE_URL` - Public data-service URL for the browser API client (defaults to `http://localhost:8788`)
 

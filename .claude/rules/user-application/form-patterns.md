@@ -88,11 +88,17 @@ Render every input through `FormInput` from `components/form-error`, never `Inpu
 - `mutate()` = fire-and-forget. Use for in-place UI updates (cache invalidation via `onSuccess`)
 - `mutateAsync()` = awaitable. Use when you need to act after completion (navigate, redirect)
 
+A form that awaits `mutateAsync` catches its rejection. `form.handleSubmit()` rethrows what `onSubmit` throws, and the form's `onSubmit` calls it without awaiting it, so an uncaught failure becomes an unhandled promise rejection. The alert still shows it: it reads `mutation.error`, not the rejection. `components/auth/email-auth.tsx` is the example.
+
 ```ts
 // mutateAsync — navigate after success
 onSubmit: async ({ value }) => {
   mutation.reset()
-  await mutation.mutateAsync(value)
+  try {
+    await mutation.mutateAsync(value)
+  } catch {
+    return // the alert reads mutation.error
+  }
   navigate({ to: '/dashboard' })
 }
 ```

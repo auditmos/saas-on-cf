@@ -16,3 +16,4 @@ export {
 	resolveRateLimitRule,
 	throttledResponse,
 } from "./policy";
+export { startInsideOneWindow } from "./window";

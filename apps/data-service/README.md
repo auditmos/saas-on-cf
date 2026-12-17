@@ -70,6 +70,13 @@ the only example format this app carries, and `scripts/env-example-drift.test.ts
 keeps it exact in both directions: every var the Worker reads has a placeholder,
 and every placeholder is a var something reads.
 
+Variables the code reads:
+- `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` - PostgreSQL connection
+- `API_TOKEN` - Bearer token for service-binding calls; must equal user-application's `DATA_SERVICE_API_TOKEN`
+- `ALLOWED_ORIGINS` - Comma-separated CORS origins (staging and production; dev allows localhost:3000 only)
+- `BETTER_AUTH_SECRET`, `BETTER_AUTH_BASE_URL` - This Worker's own Better Auth checks a browser's session cookie with them, so both must equal user-application's. The Worker throws an `InvariantError` at startup when either is unset or `""`, and every request then answers 500
+- `BETTER_AUTH_COOKIE_DOMAIN` - Optional (empty means none); when set, must equal user-application's
+
 ### Type Definition Files
 
 This project uses two type definition files for different purposes:

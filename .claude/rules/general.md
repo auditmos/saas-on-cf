@@ -23,6 +23,7 @@ type Result<T> = { success: boolean; data?: T; error?: Error }
   - `InvariantError(message)`: the code or its wiring is wrong (not initialised, missing config, a broken contract). It is not an `AppError`, so data-service and the server functions log it and answer a generic 500
 - Never `throw new Error(string)`—use typed errors. The `no-raw-throw` Biome plugin enforces this in `apps/*/src`, `packages/*/src` and `packages/*/config`; tests and `scripts/` are exempt
 - Use `await`, never a `.then()` chain. The `no-then-chains` Biome plugin enforces this everywhere
+- Never `// @ts-ignore`. Biome's `noTsIgnore` fails lint on it; use `// @ts-expect-error` with a reason when a suppression is unavoidable.
 - Use `Result<T>` pattern for recoverable errors
 - Let unexpected errors propagate for logging
 

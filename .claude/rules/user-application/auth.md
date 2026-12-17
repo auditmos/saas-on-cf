@@ -63,7 +63,7 @@ its headers on the prototype, and the copy fails with "Headers is required".
 Uses standard `form-patterns.md` template. Auth-specific notes:
 
 - `mutationFn` wraps `authClient.signIn.email(data)` — check `result.error` and throw
-- Use `mutateAsync` + `navigate({ to: "/dashboard" })` in `onSubmit`
+- Use `mutateAsync` + `navigate({ to: "/dashboard" })` in `onSubmit`, catching the rejection (`form-patterns.md`, "mutate vs mutateAsync")
 - No `onSuccess` on mutation — navigation happens in form's `onSubmit`
 
 ## Security Patterns
