@@ -111,6 +111,14 @@ export const probe: MiddlewareHandler = async (c, next) => {
 			'export const probe = async (c: Context, next: Next) => {\n\tif (c.req.header("x-block")) return c.json({ error: "Blocked" }, 403);\n\tawait next();\n};',
 		],
 		[
+			"c.json in a one-parameter arrow",
+			'export const probe = async (c: Context) => c.json({ error: "Blocked" }, 403);',
+		],
+		[
+			"c.text in a one-parameter helper",
+			'export const probe = (c: Context) => {\n\treturn c.text("Blocked", 403);\n};',
+		],
+		[
 			"a returned new Response",
 			'export const probe: MiddlewareHandler = async (c, next) => {\n\tif (c.req.header("x-block")) return new Response("Blocked", { status: 403 });\n\tawait next();\n};',
 		],
