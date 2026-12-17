@@ -42,7 +42,9 @@ export const Route = createRootRouteWithContext<{
 	errorComponent: (props) => {
 		return (
 			<RootDocument>
-				<DefaultCatchBoundary {...props} />
+				<div className="min-h-screen bg-background">
+					<DefaultCatchBoundary {...props} />
+				</div>
 			</RootDocument>
 		);
 	},

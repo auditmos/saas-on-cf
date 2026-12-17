@@ -122,4 +122,13 @@ describe("the root errorComponent's tree, rendered to static markup", () => {
 		expect(onPage?.settings).toEqual(APP_SETTINGS);
 		expect(onError?.settings).toEqual(onPage?.settings);
 	});
+
+	it("paints the whole screen in the theme's background, as the app's layouts do", async () => {
+		const [provider] = providers(await errorScreen(new Error("Network down")));
+
+		// `bg-background` is the theme's page colour; without it a dark user sees a dark card on a white page.
+		const page = provider?.holds.match(/^<div class="([^"]*)">/)?.[1]?.split(" ") ?? [];
+		expect(page).toEqual(expect.arrayContaining(["min-h-screen", "bg-background"]));
+		expect(provider?.holds).toContain("Something went wrong");
+	});
 });
