@@ -92,8 +92,9 @@ function appErrorBody(err: AppError, requestId: string): ErrorBody {
 
 /**
  * A 5xx is the only thing worth waking someone for: every 4xx here is a
- * deliberate answer the API chose to give. `route` is the matched pattern
- * (`/clients/:id`), never the URL, so nothing the caller sent reaches the log.
+ * deliberate answer the API chose to give, and so is every `AppError`, which
+ * never reaches this. `route` is the matched pattern (`/clients/:id`), never
+ * the URL, so nothing the caller sent reaches the log.
  */
 function logServerError(c: Context, err: Error, status: number, requestId: string): void {
 	if (status < 500) return;
@@ -108,18 +109,17 @@ function logServerError(c: Context, err: Error, status: number, requestId: strin
 
 /**
  * Writes the body of every thrown error. A service's expected failure arrives
- * as the `AppError` that `unwrap` threw; middleware throws `HTTPException`;
- * anything else is unexpected. Hono hands `onError` only `Error` instances;
+ * as the `AppError` that `unwrap` threw; middleware throws an `AppError` or an
+ * `HTTPException`; anything else is unexpected. Hono hands `onError` only `Error` instances;
  * anything else thrown propagates past it.
  */
 export async function onErrorHandler(err: Error, c: Context) {
 	// `requestId()` runs first in app.ts and has already set the X-Request-Id header.
 	const requestId = c.get("requestId") || "unknown";
 
+	// A failure the code chose to answer with: never logged, whatever its status.
 	if (err instanceof AppError) {
-		const status = toContentfulStatusCode(err.status);
-		logServerError(c, err, status, requestId);
-		return c.json(appErrorBody(err, requestId), status);
+		return c.json(appErrorBody(err, requestId), toContentfulStatusCode(err.status));
 	}
 
 	if (err instanceof HTTPException) {

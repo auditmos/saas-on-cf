@@ -280,12 +280,12 @@ describe("every thrown error reaches the caller as { error, code, requestId }", 
 		expect(body).toEqual({ error: "Client not found", code: "NOT_FOUND", requestId: "req-7" });
 	});
 
-	it("still logs an AppError that answers a server error", async () => {
-		const { res, body } = await bodyOf(new AppError("Upstream unavailable", "INTERNAL", 503));
+	it.each([500, 502, 503])("never logs an AppError, even one answering %i", async (status) => {
+		const { res, body } = await bodyOf(new AppError("Upstream unavailable", "INTERNAL", status));
 
-		expect(res.status).toBe(503);
+		expect(res.status).toBe(status);
 		expect(body).toEqual({ error: "Upstream unavailable", code: "INTERNAL", requestId: "req-7" });
-		expect(logged).toHaveLength(1);
+		expect(logged, "an AppError is an answer the code chose, whatever its status").toHaveLength(0);
 	});
 
 	it("answers an InvariantError like any unexpected error: a logged, generic 500", async () => {
