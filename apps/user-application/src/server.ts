@@ -32,14 +32,18 @@ export default {
 			},
 		});
 
-		// Ahead of the renderer: a throttled caller should not cost a render.
-		return withRateLimit(request, env as unknown as Record<string, unknown>, async () => {
-			const response = await handler.fetch(request, {
-				context: {
-					fromFetch: true,
-				},
-			});
-			return applySecurityHeaders(response);
-		});
+		// Ahead of the renderer: a throttled caller should not cost a render. The
+		// security headers go on whatever it returns, the throttled 429 included.
+		const response = await withRateLimit(
+			request,
+			env as unknown as Record<string, unknown>,
+			async () =>
+				handler.fetch(request, {
+					context: {
+						fromFetch: true,
+					},
+				}),
+		);
+		return applySecurityHeaders(response);
 	},
 };
