@@ -20,7 +20,10 @@ interface ErrorBody extends ErrorResponse {
 	requestId: string;
 }
 
-/** The `error` text of an `HTTPException` built with only a status. Its code comes from `codeForStatus`. */
+/**
+ * The `error` text of an `HTTPException` with nothing better to show: no
+ * prepared `error`, no message, no prepared text. Its code comes from `codeForStatus`.
+ */
 const STATUS_TEXT: Record<number, string> = {
 	400: "Bad Request",
 	401: "Unauthorized",
@@ -33,7 +36,7 @@ const STATUS_TEXT: Record<number, string> = {
 const INTERNAL_SERVER_ERROR = "Internal server error";
 
 function statusText(status: number): string {
-	return STATUS_TEXT[status] ?? (status >= 500 ? INTERNAL_SERVER_ERROR : "Error");
+	return STATUS_TEXT[status] ?? (status >= 500 ? INTERNAL_SERVER_ERROR : "Request failed");
 }
 
 function toContentfulStatusCode(code: number): ContentfulStatusCode {
@@ -45,15 +48,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The JSON object an `HTTPException` was built from (`{ res }`), or nothing. */
-async function sentFields(err: HTTPException): Promise<Record<string, unknown>> {
-	if (!err.res) return {};
+function nonEmptyString(value: unknown): string | undefined {
+	return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/** `text` parsed as JSON, or `undefined` when it is not JSON (`JSON.parse` never returns `undefined`). */
+function parseJson(text: string): unknown {
 	try {
-		const parsed: unknown = await err.res.clone().json();
-		return isRecord(parsed) ? parsed : {};
+		return JSON.parse(text);
 	} catch {
-		return {};
+		return undefined;
 	}
+}
+
+/**
+ * The body of the response an `HTTPException` was built from (`{ res }`): the
+ * fields of a JSON object, and the text of a body that is not JSON.
+ */
+interface PreparedBody {
+	fields: Record<string, unknown>;
+	text: string;
+}
+
+/** Read once, as text, then parsed. JSON that is not an object gives neither fields nor text. */
+async function preparedBody(err: HTTPException): Promise<PreparedBody> {
+	if (!err.res) return { fields: {}, text: "" };
+	let text: string;
+	try {
+		text = await err.res.text();
+	} catch {
+		return { fields: {}, text: "" };
+	}
+	const parsed = parseJson(text);
+	if (parsed === undefined) return { fields: {}, text };
+	return { fields: isRecord(parsed) ? parsed : {}, text: "" };
 }
 
 /** Not taken from a prepared response: the body's type and length, and the request's own id. */
@@ -68,16 +96,25 @@ function keepSentHeaders(c: Context, err: HTTPException): void {
 	}
 }
 
+/**
+ * A prepared JSON object's fields as sent, except four: `error` is its
+ * non-empty `error`, else the exception's message, else the prepared text
+ * (`bearerAuth`'s `Unauthorized`), else the status text; `code` is its
+ * non-empty `code`, else the status's; `field` stays only when it is a string;
+ * `requestId` is always this request's.
+ */
 async function httpExceptionBody(
 	err: HTTPException,
 	status: number,
 	requestId: string,
 ): Promise<ErrorBody> {
-	const sent = await sentFields(err);
+	const { fields, text } = await preparedBody(err);
+	const { field, ...sent } = fields;
 	return {
 		...sent,
-		error: typeof sent.error === "string" ? sent.error : err.message || statusText(status),
-		code: typeof sent.code === "string" ? sent.code : codeForStatus(status),
+		error: nonEmptyString(sent.error) ?? (err.message || text || statusText(status)),
+		code: nonEmptyString(sent.code) ?? codeForStatus(status),
+		...(typeof field === "string" ? { field } : {}),
 		requestId,
 	};
 }
