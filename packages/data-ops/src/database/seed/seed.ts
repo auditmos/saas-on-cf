@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { sql } from "drizzle-orm";
 import { clients } from "../../client/table";
-import { InvariantError } from "../../errors";
+import { describeLoggedError, InvariantError } from "../../errors";
 import { initDatabase } from "../setup";
 
 const sampleClients = [
@@ -43,6 +43,10 @@ async function seedDb() {
 	process.exit(0);
 }
 
-seedDb().catch((_error) => {
+// A failure is one redacted line on stderr (contract point 6), never the raw error, never nothing.
+seedDb().catch((error: unknown) => {
+	const line = { message: "seed_failed", error: describeLoggedError(error, process.env) };
+	// biome-ignore lint/suspicious/noConsole: the seed CLI's failure line, its only output
+	console.error(JSON.stringify(line));
 	process.exit(1);
 });

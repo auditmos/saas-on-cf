@@ -366,12 +366,14 @@ function describeCause(error: Error, secrets: string[]): LoggedCause | undefined
 }
 
 /**
- * Never throws, whatever was thrown: a `message` that is not a string is
- * logged as `String(value)`, one that cannot be read as `[unreadable]`; a
- * `name` follows `errorName`; a `stack` that is not a non-empty string is left
- * out; a `cause` follows `describeCause`.
+ * The `error` of every error line (`unhandled_error`, `health_check_failed`,
+ * the seed's `seed_failed`), redacted with `env`'s secrets. Never throws: a
+ * `message` that is not a string is logged as `String(value)`, one that cannot
+ * be read as `[unreadable]`; a `name` follows `errorName`; a `stack` that is
+ * not a non-empty string is left out; a `cause` follows `describeCause`.
  */
-function describeError(error: unknown, secrets: string[]): LoggedError {
+export function describeLoggedError(error: unknown, env: unknown): LoggedError {
+	const secrets = secretValues(env);
 	if (!isError(error)) return { name: "NonError", message: redactLogged(toText(error), secrets) };
 
 	const name = errorName(error);
@@ -414,16 +416,17 @@ export function logUnhandledError({
 		requestId,
 		method,
 		route,
-		error: describeError(error, secretValues(env)),
+		error: describeLoggedError(error, env),
 	};
 	// biome-ignore lint/suspicious/noConsole: this function is the log pipeline
 	console.error(JSON.stringify(record));
 }
 
 /**
- * The log line of a failed health check, which answers a fixed message rather
- * than `error`'s: `{ message: "health_check_failed", check, error }`, `error`
- * described and redacted as `logUnhandledError` describes it. Never throws.
+ * The one line of a health check that caught a failure (it answers a fixed
+ * status, never `error`'s message): `{ message: "health_check_failed", check,
+ * error }`, `check` what failed (`database`, `dataServiceBinding`), `error` as
+ * the unhandled_error record's. Never throws.
  */
 export function logHealthCheckFailure({
 	check,
@@ -434,11 +437,7 @@ export function logHealthCheckFailure({
 	error: unknown;
 	env: unknown;
 }): void {
-	const line = {
-		message: "health_check_failed",
-		check,
-		error: describeError(error, secretValues(env)),
-	};
+	const line = { message: "health_check_failed", check, error: describeLoggedError(error, env) };
 	// biome-ignore lint/suspicious/noConsole: this function is the health check's log pipeline
 	console.error(JSON.stringify(line));
 }
