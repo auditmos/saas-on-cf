@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/health")({
 	server: {
 		handlers: {
 			GET: async () => {
-				const [dbStatus, dsResult] = await Promise.all([checkDatabase(), checkDataService()]);
+				const [dbStatus, dsResult] = await Promise.all([checkDatabase(env), checkDataService()]);
 
 				const response: HealthResponse = {
 					status: dbStatus === "connected" ? "ok" : "degraded",
