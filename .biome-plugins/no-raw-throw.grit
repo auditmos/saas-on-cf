@@ -1,10 +1,10 @@
 language js
 
-`throw $thrown` as $throw where {
-	$thrown <: or {
+`throw $value` as $throw where {
+	$value <: or {
 		`new $class($...)`,
-		`new $class`,
-		`$class($...)`
+		`$class($...)`,
+		`new $class`
 	},
 	$class <: or {
 		`Error`,

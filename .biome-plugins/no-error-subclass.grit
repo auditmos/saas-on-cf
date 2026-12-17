@@ -1,10 +1,6 @@
 language js
 
-or {
-	`class $name extends $base { $body }`,
-	`class extends $base { $body }`,
-	`export default class extends $base { $body }`
-} as $class where {
+`extends $base` as $heritage where {
 	$base <: or {
 		`Error`,
 		`TypeError`,
@@ -19,5 +15,5 @@ or {
 		`ApiError`,
 		`HTTPException`
 	},
-	register_diagnostic(span=$class, message="Don't declare an error class: throw `AppError` or `InvariantError` from `@repo/data-ops/errors` (a failed data-service response is `toApiError`'s `ApiError`).")
+	register_diagnostic(span=$heritage, message="Don't declare an error class: throw `AppError` or `InvariantError` from `@repo/data-ops/errors` (a failed data-service response is `toApiError`'s `ApiError`).")
 }
