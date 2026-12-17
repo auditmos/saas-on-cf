@@ -100,6 +100,21 @@ describe("an unexpected failure is written to the log as structured context", ()
 		expect(typeof record.error.stack, "the stack is the code path").toBe("string");
 	});
 
+	it("logs the endpoint's pattern when a * middleware throws before the route runs", async () => {
+		const app = new Hono<{ Bindings: Env }>();
+		app.use("*", requestId());
+		app.onError(onErrorHandler);
+		app.use("*", () => {
+			throw new Error("the rate limiter's store went away");
+		});
+		app.get("/clients/:id", (c) => c.json({ id: c.req.param("id") }));
+
+		const res = await app.fetch(new Request("http://localhost/clients/c-1"), env);
+
+		expect(res.status).toBe(500);
+		expect(onlyRecord().route, "the endpoint, not the middleware's /*").toBe("/clients/:id");
+	});
+
 	it("answers and logs an Error whose message is not a string, with a secret set", async () => {
 		const app = workerThatThrows(Object.assign(new Error("x"), { message: { a: 1 } }));
 

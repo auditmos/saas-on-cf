@@ -6,6 +6,7 @@ import {
 } from "@repo/data-ops/errors";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 /**
@@ -94,7 +95,9 @@ function appErrorBody(err: AppError, requestId: string): ErrorBody {
  * A 5xx is the only thing worth waking someone for: every 4xx here is a
  * deliberate answer the API chose to give, and so is every `AppError`, which
  * never reaches this. `route` is the matched pattern (`/clients/:id`), never
- * the URL, so nothing the caller sent reaches the log.
+ * the URL, so nothing the caller sent reaches the log. Index `-1` is the
+ * endpoint's pattern even when a `*` middleware threw; the current handler's
+ * would be `/*`.
  */
 function logServerError(c: Context, err: Error, status: number, requestId: string): void {
 	if (status < 500) return;
@@ -102,7 +105,7 @@ function logServerError(c: Context, err: Error, status: number, requestId: strin
 		error: err,
 		requestId,
 		method: c.req.method,
-		route: c.req.routePath,
+		route: routePath(c, -1),
 		env: c.env,
 	});
 }
