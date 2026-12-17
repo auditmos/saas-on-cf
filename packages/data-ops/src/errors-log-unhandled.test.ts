@@ -336,6 +336,12 @@ describe("logUnhandledError", () => {
 			expect(onlyRecord().error).not.toHaveProperty("stack");
 		});
 
+		it("leaves out a stack that is the empty string", () => {
+			logUnhandledError({ ...context, error: errorWith("stack", "") });
+
+			expect(onlyRecord().error).not.toHaveProperty("stack");
+		});
+
 		it("logs a value it can neither read nor convert as [unprintable]", () => {
 			logUnhandledError({ ...context, error: revokedProxy() });
 

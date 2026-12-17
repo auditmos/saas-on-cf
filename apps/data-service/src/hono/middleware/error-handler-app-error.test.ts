@@ -80,3 +80,17 @@ describe("an AppError whose status is an integer from 400 to 599", () => {
 		},
 	);
 });
+
+describe("an AppError's field", () => {
+	it("keeps an empty field: a string is present, the empty string included", async () => {
+		const { res, body } = await answerTo(new AppError("Invalid input", "VALIDATION", 400, ""));
+
+		expect(res.status).toBe(400);
+		expect(body).toEqual({
+			error: "Invalid input",
+			code: "VALIDATION",
+			field: "",
+			requestId: "req-7",
+		});
+	});
+});

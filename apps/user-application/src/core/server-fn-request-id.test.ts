@@ -205,3 +205,29 @@ describe("serverFnErrors — an AppError whose status is not an integer from 400
 		expect(consoleError).not.toHaveBeenCalled();
 	});
 });
+
+/** Contract point 6 (2026-12-17): unlike Hono's `onError`, the boundary catches whatever is thrown. */
+describe("serverFnErrors — a thrown value that is not an Error", () => {
+	it.each([
+		[
+			"a string",
+			"Failed query: select …\nparams: ada@example.com",
+			"Failed query: select …\nparams: [redacted]",
+		],
+		["undefined", undefined, "undefined"],
+		["an object", { reason: "x" }, "[object Object]"],
+	])(
+		"%s: one NonError record, then INTERNAL 500 under the record's id",
+		async (_what, value, message) => {
+			const thrown = await thrownFor(value);
+
+			expect(thrown).toBeInstanceOf(AppError);
+			expect(thrown).toMatchObject({ code: "INTERNAL", status: 500, requestId: CF_RAY });
+			expect(loggedRecord()).toMatchObject({
+				requestId: CF_RAY,
+				route: "serverFn:getClientDirect",
+				error: { name: "NonError", message },
+			});
+		},
+	);
+});

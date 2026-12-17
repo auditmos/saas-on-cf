@@ -17,6 +17,13 @@ describe("appErrorAdapter — an AppError crosses the server-function boundary w
 		});
 	});
 
+	it("keeps an empty field: a string is present, the empty string included", async () => {
+		const arrived = (await arrivesAs(new AppError("Invalid input", "VALIDATION", 400, ""))).error;
+
+		expect(arrived).toBeInstanceOf(AppError);
+		expect(arrived).toHaveProperty("field", "");
+	});
+
 	it("keeps an AppError without a field free of a field key", async () => {
 		const arrived = (await arrivesAs(new AppError("Client not found", "NOT_FOUND", 404))).error;
 

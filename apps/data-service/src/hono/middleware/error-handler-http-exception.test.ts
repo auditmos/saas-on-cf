@@ -140,6 +140,12 @@ describe("an HTTPException's code and field", () => {
 		});
 	});
 
+	it("keeps a prepared field that is the empty string", async () => {
+		const { body } = await answerTo(prepared(400, json({ error: "Bad", field: "" })));
+
+		expect(body).toEqual({ error: "Bad", code: "VALIDATION", field: "", requestId: "req-7" });
+	});
+
 	it.each<[string, unknown]>([
 		["a number", 42],
 		["null", null],
