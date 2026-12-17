@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..");
 const BIOME = join(ROOT, "node_modules/.bin/biome");
@@ -9,9 +10,9 @@ const MIDDLEWARE = "apps/data-service/src/hono/middleware";
 
 type Report = { diagnostics: { category: string; message: string }[] };
 
-function pluginMessages(relPath: string): string[] {
+function pluginMessages(relPath: string, cwd = ROOT): string[] {
 	const result = spawnSync(BIOME, ["lint", "--reporter=json", relPath], {
-		cwd: ROOT,
+		cwd,
 		encoding: "utf8",
 		timeout: 30_000,
 		killSignal: "SIGKILL",
@@ -20,17 +21,25 @@ function pluginMessages(relPath: string): string[] {
 	return report.diagnostics.filter((d) => d.category === "plugin").map((d) => d.message);
 }
 
+// Plugins are scoped by path in biome.json, so each probe sits where real code of its kind sits:
+// at the same relative path under a copy of the config, outside the repository, because other
+// tests list the real source folders and read each file. Biome reports nothing for stdin input.
+const PROBE_ROOT = mkdtempSync(join(tmpdir(), "biome-plugin-probe-"));
+cpSync(join(ROOT, "biome.json"), join(PROBE_ROOT, "biome.json"));
+cpSync(join(ROOT, ".biome-plugins"), join(PROBE_ROOT, ".biome-plugins"), { recursive: true });
+afterAll(() => rmSync(PROBE_ROOT, { recursive: true, force: true }));
+
 let probeCount = 0;
 
-// Plugins are scoped by path in biome.json, so each probe sits where real code of its kind sits.
 function probeAt(dir: string, source: string): string[] {
 	probeCount += 1;
 	const relPath = `${dir}/zz-plugin-probe-${process.pid}-${probeCount}.ts`;
-	writeFileSync(join(ROOT, relPath), source);
+	mkdirSync(join(PROBE_ROOT, dir), { recursive: true });
+	writeFileSync(join(PROBE_ROOT, relPath), source);
 	try {
-		return pluginMessages(relPath);
+		return pluginMessages(relPath, PROBE_ROOT);
 	} finally {
-		rmSync(join(ROOT, relPath));
+		rmSync(join(PROBE_ROOT, relPath));
 	}
 }
 
