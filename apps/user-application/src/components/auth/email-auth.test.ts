@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	announced,
 	describedBy,
 	duplicateIds,
 	expectNoMessage,
 	openPage,
+	submitFrom,
 	type,
 } from "@/test/form-page";
 
@@ -13,11 +15,15 @@ import {
  * #86 on the sign-in and sign-up form: each validator message is tied to its
  * input and announced. Better Auth's errors carry no field, so no server
  * message ever stands under an input here.
+ *
+ * #93: a submit that fails shows its message in the form's alert, read from
+ * the mutation's state, and leaves no promise rejection unhandled.
  */
 
-// No request leaves the test: the form is only typed into, never submitted.
+// The network is the boundary: Better Auth's client is mocked, so no request leaves the test.
+const auth = vi.hoisted(() => ({ signIn: vi.fn(), signUp: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({
-	authClient: { signIn: { email: vi.fn() }, signUp: { email: vi.fn() } },
+	authClient: { signIn: { email: auth.signIn }, signUp: { email: auth.signUp } },
 }));
 
 type Input = "name" | "email" | "password";
@@ -30,25 +36,63 @@ const INVALID: Record<Input, { steps: string[]; message: string }> = {
 	password: { steps: ["short"], message: "Min 8 characters" },
 };
 
-const FORMS = [
-	{
-		page: "signin",
-		load: () => import("@/routes/signin"),
-		inputs: ["email", "password"] as Input[],
-	},
-	{
-		page: "signup",
-		load: () => import("@/routes/signup"),
-		inputs: ["name", "email", "password"] as Input[],
-	},
-];
+/** A value each validator accepts. */
+const VALID: Record<Input, string> = {
+	name: "Ada",
+	email: "ada@example.com",
+	password: "correct-horse",
+};
+
+const SIGNIN = {
+	page: "signin",
+	load: () => import("@/routes/signin"),
+	inputs: ["email", "password"] as Input[],
+};
+const SIGNUP = {
+	page: "signup",
+	load: () => import("@/routes/signup"),
+	inputs: ["name", "email", "password"] as Input[],
+};
+const FORMS = [SIGNIN, SIGNUP];
 
 function typeInvalid(input: Input) {
 	for (const value of INVALID[input].steps) type(LABEL[input], value);
 }
 
+/** Fills every input with a value its validator accepts and submits, as pressing Enter does. */
+function submitValid(form: typeof SIGNIN) {
+	for (const input of form.inputs) type(LABEL[input], VALID[input]);
+	submitFrom(LABEL.email);
+}
+
+/** The text of the one alert on the page, or null when none shows. */
+const alertText = () => screen.queryByRole("alert")?.textContent ?? null;
+
+/** Every rejection nobody handled, from Node and from the page. */
+const unhandled: unknown[] = [];
+const onProcessRejection = (reason: unknown) => {
+	unhandled.push(reason);
+};
+const onWindowRejection = (event: PromiseRejectionEvent) => {
+	unhandled.push(event.reason);
+};
+
+/** Lets a macrotask pass, after which Node has reported any rejection left unhandled. */
+async function unhandledRejections(): Promise<unknown[]> {
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	return [...unhandled];
+}
+
 beforeEach(() => {
-	vi.clearAllMocks();
+	vi.resetAllMocks();
+	unhandled.length = 0;
+	process.on("unhandledRejection", onProcessRejection);
+	window.addEventListener("unhandledrejection", onWindowRejection);
+});
+
+afterEach(() => {
+	process.off("unhandledRejection", onProcessRejection);
+	window.removeEventListener("unhandledrejection", onWindowRejection);
 });
 
 describe.each(FORMS)("$page: each validator message is tied to its input and announced", (form) => {
@@ -81,5 +125,20 @@ describe.each(FORMS)("$page: each validator message is tied to its input and ann
 			expect(describedBy(LABEL[input]).messages).toEqual([announced(INVALID[input].message)]);
 		}
 		expect(duplicateIds()).toEqual([]);
+	});
+});
+
+describe("submitting: a failure shows its message in the alert and leaves no rejection unhandled", () => {
+	it("sign-in, Better Auth answers with an error", async () => {
+		auth.signIn.mockResolvedValue({
+			data: null,
+			error: { message: "Invalid email or password", status: 401 },
+		});
+		await openPage(SIGNIN.load, "/signin");
+
+		submitValid(SIGNIN);
+
+		await waitFor(() => expect(alertText()).toBe("Invalid email or password"));
+		expect(await unhandledRejections()).toEqual([]);
 	});
 });

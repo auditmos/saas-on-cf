@@ -55,7 +55,13 @@ export function EmailAuth({ mode }: EmailAuthProps) {
 		defaultValues: { name: "", email: "", password: "" },
 		onSubmit: async ({ value }) => {
 			mutation.reset();
-			const result = await mutation.mutateAsync(value);
+			let result: Awaited<ReturnType<typeof mutation.mutateAsync>>;
+			try {
+				result = await mutation.mutateAsync(value);
+			} catch {
+				// The alert reads `mutation.error`; nothing awaits this handler, so rethrowing would leave the rejection unhandled.
+				return;
+			}
 			if (result.mode === "signup") {
 				setSignupSuccess(true);
 			} else {
