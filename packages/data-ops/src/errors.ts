@@ -305,10 +305,10 @@ function isError(value: unknown): value is Error {
 
 const UNREADABLE = Symbol("unreadable");
 
-/** A field of a thrown `Error`, which may be a getter that throws. */
-function readField(error: Error, key: "name" | "message" | "stack"): unknown {
+/** A field of a thrown `Error` or its cause, which may be a getter that throws. */
+function readField(error: object, key: "name" | "message" | "stack" | "cause" | "code"): unknown {
 	try {
-		return error[key];
+		return (error as Record<typeof key, unknown>)[key];
 	} catch {
 		return UNREADABLE;
 	}
@@ -342,27 +342,50 @@ function redactLogged(text: string, secrets: string[]): string {
 	return redact(text, secrets, paramSpans(text));
 }
 
+type LoggedCause = { name: string; message: string; code?: string };
+type LoggedError = { name: string; message: string; stack?: string; cause?: LoggedCause };
+
+/**
+ * One level deep, no stack; `name` and `message` as the error's own, `code` only
+ * a string (a Postgres SQLSTATE). A failed Drizzle query keeps the database's
+ * reason here: its own message holds only the SQL. Nothing when the cause is
+ * `undefined` or cannot be read.
+ */
+function describeCause(error: Error, secrets: string[]): LoggedCause | undefined {
+	const cause = readField(error, "cause");
+	if (cause === undefined || cause === UNREADABLE) return undefined;
+	if (!isError(cause)) return { name: "NonError", message: redactLogged(toText(cause), secrets) };
+
+	const message = readField(cause, "message");
+	const code = readField(cause, "code");
+	return {
+		name: redactLogged(errorName(cause), secrets),
+		message: redactLogged(message === UNREADABLE ? "[unreadable]" : toText(message), secrets),
+		...(typeof code === "string" ? { code: redactLogged(code, secrets) } : {}),
+	};
+}
+
 /**
  * Never throws, whatever was thrown: a `message` that is not a string is
  * logged as `String(value)`, one that cannot be read as `[unreadable]`; a
- * `name` follows `errorName`; a `stack` that is not a non-empty string is left out.
+ * `name` follows `errorName`; a `stack` that is not a non-empty string is left
+ * out; a `cause` follows `describeCause`.
  */
-function describeError(
-	error: unknown,
-	secrets: string[],
-): { name: string; message: string; stack?: string } {
+function describeError(error: unknown, secrets: string[]): LoggedError {
 	if (!isError(error)) return { name: "NonError", message: redactLogged(toText(error), secrets) };
 
 	const name = errorName(error);
 	const rawMessage = readField(error, "message");
 	const message = rawMessage === UNREADABLE ? "[unreadable]" : toText(rawMessage);
 	const stack = readField(error, "stack");
+	const cause = describeCause(error, secrets);
 	return {
 		name: redactLogged(name, secrets),
 		message: redactLogged(message, secrets),
 		...(typeof stack === "string" && stack
 			? { stack: redact(stack, secrets, stackParamSpans(stack, message)) }
 			: {}),
+		...(cause ? { cause } : {}),
 	};
 }
 
@@ -420,16 +443,12 @@ export function logHealthCheckFailure({
 	console.error(JSON.stringify(line));
 }
 
-/** `error.cause.code` when it is a string; nothing when reading it throws. */
+/** `error.cause.code` when it is a string; nothing when either cannot be read. */
 function causeCode(error: Error): string | undefined {
-	try {
-		const cause: unknown = error.cause;
-		if (typeof cause !== "object" || cause === null) return undefined;
-		const code: unknown = (cause as { code?: unknown }).code;
-		return typeof code === "string" ? code : undefined;
-	} catch {
-		return undefined;
-	}
+	const cause = readField(error, "cause");
+	if (typeof cause !== "object" || cause === null) return undefined;
+	const code = readField(cause, "code");
+	return typeof code === "string" ? code : undefined;
 }
 
 /**
