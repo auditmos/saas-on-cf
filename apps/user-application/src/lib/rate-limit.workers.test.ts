@@ -5,8 +5,8 @@
  */
 
 import { env } from "cloudflare:workers";
-import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
-import { describe, expect, it } from "vitest";
+import { RATE_LIMIT_POLICY, startInsideOneWindow } from "@repo/data-ops/rate-limit";
+import { beforeEach, describe, expect, it } from "vitest";
 import { withRateLimit } from "./rate-limit";
 
 function serverFnRule() {
@@ -40,6 +40,9 @@ async function spendBudget(headers: Record<string, string>) {
 }
 
 describe("withRateLimit", () => {
+	// The local limiter's window is aligned to the clock: a budget spent across its end starts again.
+	beforeEach(() => startInsideOneWindow(RULE.period));
+
 	it("lets an unmetered path straight through to the app", async () => {
 		const res = await withRateLimit(
 			new Request("https://app.example.com/assets/app.css"),

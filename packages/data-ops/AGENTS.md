@@ -81,7 +81,7 @@ Two consequences worth holding onto:
 `scripts/data-ops-source-resolution.test.ts` asks TypeScript where each
 specifier actually lands and fails if either half of the split breaks.
 
-<important if="you are adding, changing, or removing a rate limit">
+<important if="you are adding, changing, removing, or testing a rate limit">
 ## Rate-limit policy
 
 `src/rate-limit/policy.ts` is the only place a threshold is written. Both Workers
@@ -102,6 +102,14 @@ Key derivation is session-first, address-second, and deliberately not overridabl
 per call site: a session keyed on its token cannot reset its budget by changing
 address, and an anonymous caller keyed on address cannot reset it by dropping
 cookies.
+
+A test that spends a limiter's budget and then expects a 429 must run inside one
+window. The local limiter (miniflare) counts in windows aligned to the wall
+clock, so a budget spent across a window's end starts again at 0 and the 429
+becomes a 200. Give such tests `beforeEach(() => startInsideOneWindow(rule.period))`
+from `@repo/data-ops/rate-limit` (`src/rate-limit/window.ts`): it waits for the
+next window when less than 6 s (the default test timeout plus 1 s) is left. Fake
+timers cannot do this: the limiter reads its own clock in a Durable Object.
 </important>
 
 <important if="you are creating or modifying Zod schemas in data-ops">

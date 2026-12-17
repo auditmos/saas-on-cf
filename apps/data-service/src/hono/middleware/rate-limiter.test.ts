@@ -1,8 +1,8 @@
 import { env } from "cloudflare:test";
-import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
+import { RATE_LIMIT_POLICY, startInsideOneWindow } from "@repo/data-ops/rate-limit";
 import { Hono } from "hono";
 import { requestId } from "hono/request-id";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { onErrorHandler } from "./error-handler";
 import { rateLimiter } from "./rate-limiter";
 
@@ -45,6 +45,9 @@ function budgetOf(allowed: number) {
 }
 
 describe("rateLimiter middleware", () => {
+	// The local limiter's window is aligned to the clock: a budget spent across its end starts again.
+	beforeEach(() => startInsideOneWindow(readRule.period));
+
 	it("lets an unmetered path through without touching a limiter", async () => {
 		const res = await buildApp().fetch(req("/health/live", randIp()), {} as Env);
 

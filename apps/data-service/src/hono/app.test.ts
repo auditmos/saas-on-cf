@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { ErrorResponseSchema } from "@repo/data-ops/errors";
-import { RATE_LIMIT_POLICY } from "@repo/data-ops/rate-limit";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { RATE_LIMIT_POLICY, startInsideOneWindow } from "@repo/data-ops/rate-limit";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 
 // No session: the lookup answers null, as Better Auth does without a valid session cookie.
@@ -28,7 +28,11 @@ const jsonBody = JSON.stringify({ name: "x", surname: "y", email: "a@b.com" });
 /** Wrong on purpose: metering must happen before the session check, not after it. */
 const WRONG_BEARER = "Bearer wrong-token-not-the-real-one";
 
+// The local limiter's window is aligned to the clock: a budget spent across its end starts again,
+// so every describe that spends one starts its tests inside one window.
 describe("the API meters reads", () => {
+	beforeEach(() => startInsideOneWindow(READ.period));
+
 	it("throttles the client list endpoint past the policy's threshold", async () => {
 		const ip = randIp();
 		const get = () =>
@@ -65,6 +69,8 @@ describe("the API meters reads", () => {
 });
 
 describe("the API still meters mutations after the migration off the legacy binding", () => {
+	beforeEach(() => startInsideOneWindow(WRITE.period));
+
 	it("throttles POST /clients past the policy's threshold", async () => {
 		const ip = randIp();
 		const post = () =>
@@ -118,6 +124,8 @@ describe("the API still meters mutations after the migration off the legacy bind
 });
 
 describe("the API keys limits by caller identity", () => {
+	beforeEach(() => startInsideOneWindow(READ.period));
+
 	const spendReads = (headers: Record<string, string>) =>
 		App.fetch(
 			new Request("http://localhost/clients?limit=10&offset=0", {
@@ -172,6 +180,8 @@ describe("the API keys limits by caller identity", () => {
  * the body carries the request id and the response carries the CORS headers.
  */
 describe("a rejected request reaches the caller as a readable error", () => {
+	beforeEach(() => startInsideOneWindow(READ.period));
+
 	const BROWSER = "http://localhost:3000";
 
 	const fromBrowser = (ip: string, id: string) =>
