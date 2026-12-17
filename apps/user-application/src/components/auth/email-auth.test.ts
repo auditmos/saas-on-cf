@@ -181,4 +181,67 @@ describe("submitting: a failure shows its message in the alert and leaves no rej
 			expect(await unhandledRejections()).toEqual([]);
 		},
 	);
+
+	it("sign-in, a second submit after a failure: the first alert is gone while it is pending, then the new one shows", async () => {
+		let answer: (value: unknown) => void = () => {};
+		auth.signIn
+			.mockResolvedValueOnce({
+				data: null,
+				error: { message: "Invalid email or password", status: 401 },
+			})
+			.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						answer = resolve;
+					}),
+			);
+		await openPage(SIGNIN.load, "/signin");
+		submitValid(SIGNIN);
+		await waitFor(() => expect(alertText()).toBe("Invalid email or password"));
+
+		submitFrom(LABEL.email);
+
+		await waitFor(() => expect(auth.signIn).toHaveBeenCalledTimes(2));
+		await screen.findByRole("button", { name: "Loading..." });
+		expect(alertText()).toBeNull();
+
+		answer({ data: null, error: { message: "Too many requests", status: 429 } });
+
+		await waitFor(() => expect(alertText()).toBe("Too many requests"));
+		expect(await unhandledRejections()).toEqual([]);
+	});
+});
+
+describe("submitting: a success (unchanged)", () => {
+	it("sign-in navigates to /dashboard and shows no alert", async () => {
+		auth.signIn.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+		const { router } = await openPage(SIGNIN.load, "/signin");
+
+		submitValid(SIGNIN);
+
+		await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"));
+		expect(auth.signIn).toHaveBeenCalledWith({
+			email: VALID.email,
+			password: VALID.password,
+		});
+		expect(alertText()).toBeNull();
+		expect(await unhandledRejections()).toEqual([]);
+	});
+
+	it("sign-up shows the Account Created card and no alert", async () => {
+		auth.signUp.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+		const { router } = await openPage(SIGNUP.load, "/signup");
+
+		submitValid(SIGNUP);
+
+		await screen.findByText("Account Created");
+		expect(auth.signUp).toHaveBeenCalledWith({
+			name: VALID.name,
+			email: VALID.email,
+			password: VALID.password,
+		});
+		expect(router.state.location.pathname).toBe("/signup");
+		expect(alertText()).toBeNull();
+		expect(await unhandledRejections()).toEqual([]);
+	});
 });
