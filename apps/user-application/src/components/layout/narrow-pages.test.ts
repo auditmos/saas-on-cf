@@ -6,10 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import { openPage } from "@/test/form-page";
 
 /**
- * #92: at a phone's width nothing a client page shows sticks out of its card.
- * A table scrolls sideways inside its card, in an `overflow-x-auto` wrapper,
- * as the code snippets on the same pages do; a value box breaks a value with
- * no space in it (a UUID, a long email) inside the box (`wrap-break-word`).
+ * #92: at a phone's width nothing a client page shows sticks out of its card,
+ * and the page never scrolls sideways. A table scrolls sideways inside its
+ * card, in an `overflow-x-auto` wrapper, as the code snippets on the same
+ * pages do; a value box breaks a value with no space in it (a UUID, a long
+ * email) inside the box (`wrap-break-word`); the tab bar above the pages
+ * scrolls its tabs inside itself.
  *
  * happy-dom has no layout engine, so these tests read the markup that makes
  * the layout: each real route module under a router, in a DOM, with one
@@ -71,6 +73,13 @@ const PAGES = {
 	},
 };
 
+/** The layout of each pattern's pages: the tab bar above every one of them. */
+const LAYOUTS = {
+	direct: () => import("@/routes/_auth/dashboard/direct/route"),
+	binding: () => import("@/routes/_auth/dashboard/binding/route"),
+	api: () => import("@/routes/_auth/dashboard/api/route"),
+};
+
 /** The table showing `CLIENT`, once it has loaded: the only table on the page. */
 async function clientsTable(): Promise<HTMLTableElement> {
 	const cell = await screen.findByText(UUID, { selector: "td" });
@@ -124,6 +133,38 @@ describe("the pages checked here", () => {
 
 	it("are every page with a box of two columns at every width", () => {
 		expect(showing('"grid grid-cols-2 ')).toEqual(pagesOf(["delete", "read", "update"]));
+	});
+
+	it("include every route with a tab bar: the three pattern layouts", () => {
+		expect(showing("<nav")).toEqual(
+			Object.keys(LAYOUTS)
+				.map((pattern) => `_auth/dashboard/${pattern}/route.tsx`)
+				.sort(),
+		);
+	});
+});
+
+describe.each(Object.entries(LAYOUTS))("the %s tab bar at a phone's width", (pattern, load) => {
+	it("stays inside the page and scrolls its six tabs sideways, from the first", async () => {
+		await openPage(load, `/dashboard/${pattern}`);
+		const nav = await screen.findByRole("navigation");
+		const classes = [...nav.classList];
+
+		expect(
+			within(nav)
+				.getAllByRole("link")
+				.map((tab) => tab.textContent),
+		).toEqual(["Overview", "Create", "Read", "List", "Update", "Delete"]);
+		// Never wider than the page around it…
+		expect(classes).toContain("max-w-full");
+		// …so the row of tabs scrolls inside the bar, not the page.
+		expect(classes).toContain("overflow-x-auto");
+		// Centred, a row wider than the bar starts left of its edge, where no scrolling reaches.
+		expect(classes).toContain("justify-start");
+		expect(classes).not.toContain("justify-center");
+		// A drawn scrollbar adds to the bar's height instead of squeezing the tabs.
+		expect(classes).toContain("min-h-9");
+		expect(classes).not.toContain("h-9");
 	});
 });
 
