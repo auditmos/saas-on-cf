@@ -7,9 +7,11 @@ import { createBetterAuth } from "./setup";
 /**
  * Better Auth's logger (#88): each event it publishes is one JSON line
  * `{ message: "auth_log", level, text, errorName?, errorCode? }`. `text` is the
- * first line of its message, cut before `Failed query:`; `errorName` is the
- * `name` of the first `Error` among the other arguments, `errorCode` that
- * error's `cause.code` when it is a string. Every other argument is dropped.
+ * first line of its message, cut before `Failed query:`; `errorName` names the
+ * first `Error` among the other arguments as `logUnhandledError` does (its own
+ * non-empty `name` unless "Error", else its class's name, else "Error"),
+ * `errorCode` is that error's `cause.code` when it is a string. Every other
+ * argument is dropped.
  * The calls go through Better Auth's own logger, built from `createBetterAuth`.
  */
 
@@ -156,12 +158,42 @@ const ROWS: [string, Level, string, unknown[], Record<string, string>][] = [
 		[Object.assign(new Error("x"), { code: "23505" })],
 		{ text: "m", errorName: "Error" },
 	],
+	// `errorName` follows `logUnhandledError`'s name: the own non-empty name unless
+	// it is "Error", else the class's name, else "Error".
 	[
-		"a name that is not a string",
+		"a name that is not a string gives the class's name",
 		"error",
 		"m",
-		[Object.assign(new Error("x"), { name: 42 })],
-		{ text: "m", errorName: "42" },
+		[Object.assign(new RangeError("x"), { name: 42 })],
+		{ text: "m", errorName: "RangeError" },
+	],
+	[
+		"an empty name gives the class's name",
+		"error",
+		"m",
+		[Object.assign(new TypeError("x"), { name: "" })],
+		{ text: "m", errorName: "TypeError" },
+	],
+	[
+		"a subclass that leaves the inherited Error gives its class's name",
+		"error",
+		"m",
+		[new (class AuthStoreError extends Error {})("x")],
+		{ text: "m", errorName: "AuthStoreError" },
+	],
+	[
+		"an own Error on a subclass gives its class's name",
+		"error",
+		"m",
+		[Object.assign(new (class AuthStoreError extends Error {})("x"), { name: "Error" })],
+		{ text: "m", errorName: "AuthStoreError" },
+	],
+	[
+		"a class without a name gives Error",
+		"error",
+		"m",
+		[new ((() => class extends Error {})())("x")],
+		{ text: "m", errorName: "Error" },
 	],
 	[
 		"a name that holds a failed query",
@@ -196,7 +228,7 @@ describe("Better Auth's logger writes one auth_log line", () => {
 	});
 
 	it("never throws: a name or a cause whose getter throws, a revoked Proxy", () => {
-		const throwing = new Error("x");
+		const throwing = new TypeError("x");
 		Object.defineProperty(throwing, "name", {
 			get() {
 				throw new Error("name getter");
@@ -216,7 +248,27 @@ describe("Better Auth's logger writes one auth_log line", () => {
 			message: "auth_log",
 			level: "error",
 			text: "m",
-			errorName: "[unreadable]",
+			errorName: "TypeError",
+		});
+	});
+
+	it("never throws: a name and a constructor whose getters throw give Error", () => {
+		const throwing = new TypeError("x");
+		for (const key of ["name", "constructor"]) {
+			Object.defineProperty(throwing, key, {
+				get() {
+					throw new Error(`${key} getter`);
+				},
+			});
+		}
+
+		logger.error("m", throwing);
+
+		expect(theRecord()).toEqual({
+			message: "auth_log",
+			level: "error",
+			text: "m",
+			errorName: "Error",
 		});
 	});
 

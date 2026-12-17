@@ -401,24 +401,22 @@ function causeCode(error: Error): string | undefined {
  * Better Auth's `logger.log` (`createBetterAuth`): one JSON line per event it
  * publishes, `{ message: "auth_log", level, text, errorName?, errorCode? }`.
  * `text` is the first line of its message, cut before `Failed query:`;
- * `errorName` is the `name` of the first `Error` among the other arguments,
- * `errorCode` that error's `cause.code` when it is a string. Every other
- * argument is dropped: they carry a failed query's parameters (a session
- * token, an email) and whatever else Better Auth passed along. Never throws.
+ * `errorName` names the first `Error` among the other arguments as
+ * `logUnhandledError` does (`errorName`), `errorCode` is that error's
+ * `cause.code` when it is a string. Every other argument is dropped: they
+ * carry a failed query's parameters (a session token, an email) and whatever
+ * else Better Auth passed along. Never throws.
  */
 export function logAuthEvent(level: string, message: unknown, ...args: unknown[]): void {
 	const firstLine = toText(message).split(/[\r\n]/, 1)[0] ?? "";
 	const cut = firstLine.indexOf(FAILED_QUERY.trimEnd());
 	const error = args.find(isError);
-	const name = error ? readField(error, "name") : undefined;
 	const code = error ? causeCode(error) : undefined;
 	const line = JSON.stringify({
 		message: "auth_log",
 		level,
 		text: cut === -1 ? firstLine : firstLine.slice(0, cut),
-		...(error
-			? { errorName: redactLogged(name === UNREADABLE ? "[unreadable]" : toText(name), []) }
-			: {}),
+		...(error ? { errorName: redactLogged(errorName(error), []) } : {}),
 		...(code === undefined ? {} : { errorCode: redactLogged(code, []) }),
 	});
 	switch (level) {
