@@ -16,12 +16,10 @@ export const sessionAuth = (opts: SessionAuthOptions): MiddlewareHandler<{ Bindi
 		if (header?.startsWith(BEARER_PREFIX) && header.slice(BEARER_PREFIX.length) === opts.bearer) {
 			return next();
 		}
-		let session: unknown = null;
-		try {
-			session = await opts.getSession(c.req.raw);
-		} catch {
-			session = null;
-		}
+		// Only an absent or invalid session is a 401. A lookup that throws (database
+		// down, auth not initialised) propagates: `onErrorHandler` logs it and
+		// answers the generic 500, which still denies the request.
+		const session = await opts.getSession(c.req.raw);
 		if (session) {
 			return next();
 		}

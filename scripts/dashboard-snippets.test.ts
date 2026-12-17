@@ -104,7 +104,7 @@ describe("dashboard snippets show the current code", () => {
 			asCode("// core/functions/clients/direct.ts"),
 		);
 		expect(codeOf(`${DASHBOARD}/direct/create.tsx`)).toContain(
-			asCode("const placed = placeError(mutation.error, CLIENT_INPUTS);"),
+			asCode("const placed = usePlacedError(mutation.error, CLIENT_INPUTS);"),
 		);
 	});
 

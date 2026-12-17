@@ -28,7 +28,7 @@ To fork:
 src/
 ├── errors.ts          # Error contract: ErrorCode, isErrorCode, codeForStatus, AppError, InvariantError,
 │                      # Result/unwrap, validationError, isUniqueViolation, ErrorResponseSchema,
-│                      # logUnhandledError
+│                      # logUnhandledError, logAuthEvent (Better Auth's logger.log)
 ├── {domain}/          # Domain barrels (client/, health/, etc)
 │   ├── table.ts       # Drizzle table definition
 │   ├── schema.ts      # Zod schemas + types

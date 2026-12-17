@@ -17,6 +17,7 @@ Your core responsibilities:
 **Critical Rules You Must Follow:**
 - ALWAYS use TypeScript with strict typing for server functions and middleware
 - Use Zod or similar schema validation for all server function inputs
+- Parse a validator's input with `parseInput(schema, data)` from `src/core/middleware/server-fn-errors.ts`, never `schema.parse(data)`: only `parseInput`'s failure reaches the caller as `VALIDATION` 400; any other `ZodError` (a handler's, or a validator's raw `.parse`) is a logged `INTERNAL` 500
 - ALWAYS define explicit types using `z.infer<typeof Schema>` and pass to validator for proper TypeScript inference
 - Follow the established pattern: `src/core/middleware/` for middleware, `src/core/functions/` for server functions
 - Create composable middleware chains using the base function pattern
@@ -39,7 +40,7 @@ const InputSchema = z.object({
 type InputType = z.infer<typeof InputSchema>
 
 export const myServerFunction = createServerFn()
-  .validator((data: InputType) => InputSchema.parse(data))
+  .validator((data: InputType) => parseInput(InputSchema, data))
   .handler(async (ctx) => {
     // Server-only logic here
     return 'Response data'
@@ -71,7 +72,7 @@ const baseFunction = createServerFn().middleware([
 type InputType = z.infer<typeof Schema>
 
 export const protectedFunction = baseFunction
-  .validator((data: InputType) => Schema.parse(data))
+  .validator((data: InputType) => parseInput(Schema, data))
   .handler(async (ctx) => {
     // Access ctx.context.user from middleware
     return result
@@ -139,7 +140,7 @@ export const protectedFunction = baseFunction
    type InputType = z.infer<typeof Schema>
    
    export const myFunction = baseFunction
-     .validator((data: InputType) => Schema.parse(data))
+     .validator((data: InputType) => parseInput(Schema, data))
      .handler(async (ctx) => {
        // Access ctx.data (validated input)
        // Access ctx.context (from middleware)

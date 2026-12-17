@@ -1,8 +1,12 @@
 import { Hono } from "hono";
 import { requestId } from "hono/request-id";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { onErrorHandler } from "./error-handler";
 import { type GetSession, sessionAuth } from "./session-auth";
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 const BEARER = "test-bearer-1234";
 
@@ -80,8 +84,16 @@ describe("sessionAuth middleware", () => {
 		const throwingSession: GetSession = async () => {
 			throw new Error("Auth not initialized");
 		};
+		vi.spyOn(console, "error").mockImplementation(() => {});
 		const app = buildApp(throwingSession);
-		const res = await app.fetch(new Request("http://localhost/protected"));
-		expect(res.status).toBe(401);
+		const res = await app.fetch(
+			new Request("http://localhost/protected", { headers: { "x-request-id": "req-500" } }),
+		);
+		expect(res.status, "a failed lookup is not a missing session").toBe(500);
+		expect(await res.json()).toEqual({
+			error: "Internal server error",
+			code: "INTERNAL",
+			requestId: "req-500",
+		});
 	});
 });

@@ -7,7 +7,9 @@
 import { z } from "zod";
 
 /**
- * Every error body data-service answers, all written by its `onErrorHandler`.
+ * The error body data-service's `onErrorHandler` writes: every thrown error and
+ * every unmatched route. `GET /health/ready`'s 503 is a readiness report, not
+ * this shape.
  * `code` is a string rather than `ErrorCode`: a prepared `HTTPException` body
  * may carry its own. Other fields (a 429's `retryAfter`) pass through unread.
  */
@@ -157,10 +159,85 @@ function secretValues(env: unknown): string[] {
 	return found;
 }
 
-function redact(text: string, secrets: string[]): string {
-	let out = text;
-	for (const secret of secrets) out = out.replaceAll(secret, "[redacted]");
-	return out;
+interface Span {
+	start: number;
+	end: number;
+}
+
+/** Drizzle's message for a failed query: `Failed query: <SQL>\nparams: <values>`. */
+const FAILED_QUERY = "Failed query: ";
+const QUERY_PARAMS = "\nparams: ";
+
+/**
+ * Where the parameters start: just past the first `\nparams: ` that follows a
+ * `Failed query: `, or past the first `\nparams: ` at all when the text is
+ * known to come after one. -1 when there is none.
+ */
+function paramsStart(text: string, afterFailedQuery = false): number {
+	const query = afterFailedQuery ? 0 : text.indexOf(FAILED_QUERY);
+	if (query === -1) return -1;
+	const params = text.indexOf(QUERY_PARAMS, afterFailedQuery ? 0 : query + FAILED_QUERY.length);
+	return params === -1 ? -1 : params + QUERY_PARAMS.length;
+}
+
+/** A failed query's parameters in a logged text: everything after its `params: `. The SQL stays. */
+function paramSpans(text: string): Span[] {
+	const start = paramsStart(text);
+	return start === -1 ? [] : [{ start, end: text.length }];
+}
+
+/**
+ * A stack keeps its frames: each verbatim occurrence of the message loses only
+ * its own parameters, and a `\nparams: ` elsewhere after a failed query loses
+ * everything after it. Without the message verbatim, everything after
+ * `params: ` goes, frames included, since the end of the parameters is unknown.
+ */
+function stackParamSpans(stack: string, message: string): Span[] {
+	const inMessage = paramsStart(message);
+	if (inMessage === -1 || !stack.includes(message)) return paramSpans(stack);
+
+	const spans: Span[] = [];
+	let from = 0;
+	for (let at = stack.indexOf(message); at !== -1; at = stack.indexOf(message, from)) {
+		const stray = paramsStart(stack.slice(from, at), from > 0);
+		if (stray !== -1) return [...spans, { start: from + stray, end: stack.length }];
+		spans.push({ start: at + inMessage, end: at + message.length });
+		from = at + message.length;
+	}
+	const stray = paramsStart(stack.slice(from), true);
+	return stray === -1 ? spans : [...spans, { start: from + stray, end: stack.length }];
+}
+
+/**
+ * Every character that belongs to a literal occurrence of a secret is redacted,
+ * and so is every character of `withheld` (a query's parameters). Occurrences
+ * are found on the original text, overlapping ones of one value included.
+ * Spans that share a character become one `[redacted]`; those that only touch
+ * stay separate.
+ */
+function redact(text: string, secrets: string[], withheld: Span[] = []): string {
+	const spans: Span[] = [...withheld];
+	for (const secret of secrets) {
+		for (let at = text.indexOf(secret); at !== -1; at = text.indexOf(secret, at + 1)) {
+			spans.push({ start: at, end: at + secret.length });
+		}
+	}
+	spans.sort((a, b) => a.start - b.start);
+
+	const merged: Span[] = [];
+	for (const span of spans) {
+		const last = merged.at(-1);
+		if (last && span.start < last.end) last.end = Math.max(last.end, span.end);
+		else merged.push({ ...span });
+	}
+
+	let out = "";
+	let from = 0;
+	for (const { start, end } of merged) {
+		out += `${text.slice(from, start)}[redacted]`;
+		from = end;
+	}
+	return out + text.slice(from);
 }
 
 /**
@@ -200,6 +277,11 @@ function readField(error: Error, key: "name" | "message" | "stack"): unknown {
 	}
 }
 
+/** A logged text without its secrets and without a failed query's parameters. */
+function redactLogged(text: string, secrets: string[]): string {
+	return redact(text, secrets, paramSpans(text));
+}
+
 /**
  * Never throws, whatever was thrown: a field that is not a string is logged as
  * `String(value)`, one that cannot be read as `[unreadable]`, and a `stack`
@@ -209,17 +291,21 @@ function describeError(
 	error: unknown,
 	secrets: string[],
 ): { name: string; message: string; stack?: string } {
-	if (!isError(error)) return { name: "NonError", message: redact(toText(error), secrets) };
+	if (!isError(error)) return { name: "NonError", message: redactLogged(toText(error), secrets) };
 
 	const field = (key: "name" | "message"): string => {
 		const value = readField(error, key);
-		return redact(value === UNREADABLE ? "[unreadable]" : toText(value), secrets);
+		return value === UNREADABLE ? "[unreadable]" : toText(value);
 	};
+	const name = field("name");
+	const message = field("message");
 	const stack = readField(error, "stack");
 	return {
-		name: field("name"),
-		message: field("message"),
-		...(typeof stack === "string" && stack ? { stack: redact(stack, secrets) } : {}),
+		name: redactLogged(name, secrets),
+		message: redactLogged(message, secrets),
+		...(typeof stack === "string" && stack
+			? { stack: redact(stack, secrets, stackParamSpans(stack, message)) }
+			: {}),
 	};
 }
 
@@ -252,6 +338,57 @@ export function logUnhandledError({
 	};
 	// biome-ignore lint/suspicious/noConsole: this function is the log pipeline
 	console.error(JSON.stringify(record));
+}
+
+/** `error.cause.code` when it is a string; nothing when reading it throws. */
+function causeCode(error: Error): string | undefined {
+	try {
+		const cause: unknown = error.cause;
+		if (typeof cause !== "object" || cause === null) return undefined;
+		const code: unknown = (cause as { code?: unknown }).code;
+		return typeof code === "string" ? code : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Better Auth's `logger.log` (`createBetterAuth`): one JSON line per event it
+ * publishes, `{ message: "auth_log", level, text, errorName?, errorCode? }`.
+ * `text` is the first line of its message, cut before `Failed query:`;
+ * `errorName` is the `name` of the first `Error` among the other arguments,
+ * `errorCode` that error's `cause.code` when it is a string. Every other
+ * argument is dropped: they carry a failed query's parameters (a session
+ * token, an email) and whatever else Better Auth passed along. Never throws.
+ */
+export function logAuthEvent(level: string, message: unknown, ...args: unknown[]): void {
+	const firstLine = toText(message).split(/[\r\n]/, 1)[0] ?? "";
+	const cut = firstLine.indexOf(FAILED_QUERY.trimEnd());
+	const error = args.find(isError);
+	const name = error ? readField(error, "name") : undefined;
+	const code = error ? causeCode(error) : undefined;
+	const line = JSON.stringify({
+		message: "auth_log",
+		level,
+		text: cut === -1 ? firstLine : firstLine.slice(0, cut),
+		...(error
+			? { errorName: redactLogged(name === UNREADABLE ? "[unreadable]" : toText(name), []) }
+			: {}),
+		...(code === undefined ? {} : { errorCode: redactLogged(code, []) }),
+	});
+	switch (level) {
+		case "error":
+			// biome-ignore lint/suspicious/noConsole: this function is Better Auth's log pipeline
+			console.error(line);
+			return;
+		case "warn":
+			// biome-ignore lint/suspicious/noConsole: this function is Better Auth's log pipeline
+			console.warn(line);
+			return;
+		default:
+			// biome-ignore lint/suspicious/noConsole: this function is Better Auth's log pipeline
+			console.log(line);
+	}
 }
 
 /** Postgres `23505`. Drizzle keeps it in `error.cause.code`; `error.message` holds only the SQL. */

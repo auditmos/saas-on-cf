@@ -1,11 +1,10 @@
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { FieldError, FormErrorAlert, placeError } from "@/components/form-error";
+import { FormErrorAlert, FormInput, usePlacedError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { createClientBinding } from "@/core/functions/clients/binding";
 import { clientKeys } from "@/lib/query-keys";
 
@@ -35,7 +34,7 @@ function BindingCreatePage() {
 		},
 	});
 
-	const placed = placeError(mutation.error, CLIENT_INPUTS);
+	const placed = usePlacedError(mutation.error, CLIENT_INPUTS);
 
 	return (
 		<div className="space-y-6">
@@ -99,24 +98,19 @@ Response → queryClient.invalidateQueries()`}
 							}}
 						>
 							{(field) => (
-								<div className="space-y-1">
-									<label htmlFor={field.name} className="text-sm font-medium">
-										Name
-									</label>
-									<Input
-										id={field.name}
-										placeholder="John"
-										value={field.state.value}
-										onChange={(e) => field.handleChange(e.target.value)}
-										onBlur={field.handleBlur}
-									/>
-									{field.state.meta.errors.map((error) => (
-										<p key={String(error)} className="text-destructive text-sm">
-											{error}
-										</p>
-									))}
-									<FieldError message={placed.fields[field.name]} />
-								</div>
+								<FormInput
+									id={field.name}
+									label="Name"
+									placeholder="John"
+									value={field.state.value}
+									onChange={(e) => {
+										field.handleChange(e.target.value);
+										placed.changed(field.name);
+									}}
+									onBlur={field.handleBlur}
+									errors={field.state.meta.errors}
+									serverMessage={placed.fields[field.name]}
+								/>
 							)}
 						</form.Field>
 
@@ -127,24 +121,19 @@ Response → queryClient.invalidateQueries()`}
 							}}
 						>
 							{(field) => (
-								<div className="space-y-1">
-									<label htmlFor={field.name} className="text-sm font-medium">
-										Surname
-									</label>
-									<Input
-										id={field.name}
-										placeholder="Doe"
-										value={field.state.value}
-										onChange={(e) => field.handleChange(e.target.value)}
-										onBlur={field.handleBlur}
-									/>
-									{field.state.meta.errors.map((error) => (
-										<p key={String(error)} className="text-destructive text-sm">
-											{error}
-										</p>
-									))}
-									<FieldError message={placed.fields[field.name]} />
-								</div>
+								<FormInput
+									id={field.name}
+									label="Surname"
+									placeholder="Doe"
+									value={field.state.value}
+									onChange={(e) => {
+										field.handleChange(e.target.value);
+										placed.changed(field.name);
+									}}
+									onBlur={field.handleBlur}
+									errors={field.state.meta.errors}
+									serverMessage={placed.fields[field.name]}
+								/>
 							)}
 						</form.Field>
 
@@ -158,25 +147,20 @@ Response → queryClient.invalidateQueries()`}
 							}}
 						>
 							{(field) => (
-								<div className="space-y-1">
-									<label htmlFor={field.name} className="text-sm font-medium">
-										Email
-									</label>
-									<Input
-										id={field.name}
-										type="email"
-										placeholder="john@example.com"
-										value={field.state.value}
-										onChange={(e) => field.handleChange(e.target.value)}
-										onBlur={field.handleBlur}
-									/>
-									{field.state.meta.errors.map((error) => (
-										<p key={String(error)} className="text-destructive text-sm">
-											{error}
-										</p>
-									))}
-									<FieldError message={placed.fields[field.name]} />
-								</div>
+								<FormInput
+									id={field.name}
+									label="Email"
+									type="email"
+									placeholder="john@example.com"
+									value={field.state.value}
+									onChange={(e) => {
+										field.handleChange(e.target.value);
+										placed.changed(field.name);
+									}}
+									onBlur={field.handleBlur}
+									errors={field.state.meta.errors}
+									serverMessage={placed.fields[field.name]}
+								/>
 							)}
 						</form.Field>
 
@@ -213,7 +197,7 @@ const makeBindingRequest = async (path: string, options: RequestInit = {}) => {
 // core/functions/clients/binding.ts
 // a 409 arrives in the browser as ApiError(field: "email")
 export const createClientBinding = createServerFn({ method: 'POST' })
-  .validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+  .validator((data: unknown): ClientCreateInput => parseInput(ClientCreateRequestSchema, data))
   .handler(async (ctx): Promise<Client> => {
     const response = await makeBindingRequest('/clients', {
       method: 'POST',

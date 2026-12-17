@@ -14,6 +14,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { deleteClientApi, fetchClients } from "@/lib/api-client";
+import { dataServiceUrl } from "@/lib/data-service-url";
 import { clientKeys } from "@/lib/query-keys";
 
 const pagination = { limit: 10, offset: 0 };
@@ -58,7 +59,7 @@ function ApiDeletePage() {
     │
     │ 1. Click Delete → show confirmation dialog
     ▼
-fetch('${import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788"}/clients/:id', {
+fetch('${dataServiceUrl()}/clients/:id', {
   method: 'DELETE'
 })
     │

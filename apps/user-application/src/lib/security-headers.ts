@@ -1,3 +1,18 @@
+import { dataServiceUrl } from "./data-service-url";
+
+// CSP 3 host-source with a port, the only form the origin can be written in here.
+const HTTP_HOST_SOURCE = /^http:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.?(:[0-9]+)?$/;
+
+// Under the dev server the browser API client calls http://localhost:8788 (or
+// VITE_DATA_SERVICE_URL), which 'self' and https: do not cover. A built app
+// never widens its policy.
+const connectSrc = (): string => {
+	const sources = "'self' https:";
+	if (!import.meta.env.DEV) return sources;
+	const origin = URL.parse(dataServiceUrl())?.origin ?? "";
+	return HTTP_HOST_SOURCE.test(origin) ? `${sources} ${origin}` : sources;
+};
+
 export const applySecurityHeaders = (response: Response): Response => {
 	const headers = new Headers(response.headers);
 	headers.set("X-Content-Type-Options", "nosniff");
@@ -13,7 +28,7 @@ export const applySecurityHeaders = (response: Response): Response => {
 			"style-src 'self' 'unsafe-inline'",
 			"img-src 'self' data: https:",
 			"font-src 'self' data:",
-			"connect-src 'self' https:",
+			`connect-src ${connectSrc()}`,
 			"frame-ancestors 'none'",
 			"base-uri 'self'",
 			"form-action 'self'",

@@ -221,10 +221,8 @@ For simple mutations (delete, toggle) call a server function from a TanStack Que
 From [`core/functions/clients/binding.ts`](./src/core/functions/clients/binding.ts), where `makeBindingRequest` calls the data-service over the `DATA_SERVICE` binding with `DATA_SERVICE_API_TOKEN`, and `toApiError` turns its error body into an `ApiError`:
 
 ```typescript
-const DeleteClientInput = z.object({ id: z.string().min(1) });
-
 export const deleteClientBinding = createServerFn({ method: "POST" })
-  .validator((data: unknown) => DeleteClientInput.parse(data))
+  .validator((data: unknown) => parseInput(IdParamSchema, data))
   .handler(async (ctx): Promise<void> => {
     const response = await makeBindingRequest(`/clients/${ctx.data.id}`, {
       method: "DELETE",
@@ -283,9 +281,10 @@ export const ClientCreateRequestSchema = z.object({
 
 ```typescript
 import { ClientCreateRequestSchema, type ClientCreateInput } from "@repo/data-ops/client";
+import { parseInput } from "@/core/middleware/server-fn-errors";
 
 export const createClientDirect = createServerFn({ method: "POST" })
-  .validator((data: unknown): ClientCreateInput => ClientCreateRequestSchema.parse(data))
+  .validator((data: unknown): ClientCreateInput => parseInput(ClientCreateRequestSchema, data))
   .handler(async (ctx) => {
     // ctx.data is typed and validated
   });
@@ -331,7 +330,7 @@ export const exampleMiddlewareWithContext = createMiddleware({
 const baseFunction = createServerFn().middleware([exampleMiddlewareWithContext]);
 
 export const examplefunction = baseFunction
-  .validator((data: ExampleInput) => ExampleInputSchema.parse(data))
+  .validator((data: ExampleInput) => parseInput(ExampleInputSchema, data))
   .handler(async (_ctx) => {
     return "Function executed successfully";
   });
@@ -401,13 +400,22 @@ through it:
 | Thrown | The browser receives | Logged |
 |--------|----------------------|--------|
 | `AppError` | the same `AppError` | no |
+| a validator's `parseInput` failure (an `AppError`) | `validationError(error)`: `VALIDATION`, 400, the first issue's message, `field` = its path joined by "." | no |
 | `ApiError` (a binding call's) | the same `ApiError` | no: data-service logged it |
 | `redirect()`, `notFound()` | the same value | no |
-| a validator's `ZodError` | `validationError(error)`: `VALIDATION`, 400, the first issue's message, `field` = its path joined by "." | no |
-| anything else | `AppError("Internal server error", "INTERNAL", 500)` | once, through `logUnhandledError`, with `route: "serverFn:<name>"` and the request's `cf-ray` (else a UUID) as `requestId` |
+| anything else, any other `ZodError` included | `AppError("Internal server error", "INTERNAL", 500)` | once, through `logUnhandledError`, with `route: "serverFn:<name>"` and the request's `cf-ray` (else a UUID) as `requestId` |
 
 The real message of an unexpected error goes only to the log, because a
 Drizzle message carries the SQL and its parameters.
+
+Only a validator's failure is the caller's mistake. A new server function's
+validator parses with `parseInput(schema, data)` from
+[`server-fn-errors.ts`](./src/core/middleware/server-fn-errors.ts), never
+`schema.parse(data)`. A `ZodError` from anywhere else is the server's: a
+handler's `ClientSchema.parse` of a stored row or a data-service body that does
+not fit arrives as the logged `INTERNAL` 500, never as "Invalid email address"
+the user did not type. So does a validator that calls `schema.parse` itself,
+so one that forgets `parseInput` fails safe.
 
 **HTTP boundaries** — [`binding.ts`](./src/core/functions/clients/binding.ts)
 and [`lib/api-client.ts`](./src/lib/api-client.ts) throw every failed
@@ -449,22 +457,35 @@ the one placement rule:
 | anything else, or none | a whole-form alert, with "Request ID: &lt;id&gt;" under it when the `ApiError` has one |
 
 ```tsx
-const placed = placeError(mutation.error, ["name", "surname", "email"]);
+const placed = usePlacedError(mutation.error, ["name", "surname", "email"]);
 
 <FormErrorAlert alert={placed.form} />
 <form.Field name="email">
   {(field) => (
-    <>
-      <Input … />
-      <FieldError message={placed.fields[field.name]} />
-    </>
+    <FormInput
+      id={field.name}
+      label="Email"
+      value={field.state.value}
+      onChange={(e) => {
+        field.handleChange(e.target.value);
+        placed.changed(field.name);
+      }}
+      onBlur={field.handleBlur}
+      errors={field.state.meta.errors}
+      serverMessage={placed.fields[field.name]}
+    />
   )}
 </form.Field>
 ```
 
 All six create and update pages under `dashboard/direct`, `dashboard/binding`
-and `dashboard/api` do this. `FieldError` has `role="alert"`, so a screen
-reader announces the message under the input as it does the whole-form alert.
+and `dashboard/api` do this. `usePlacedError` is `placeError` plus
+`changed(input)`: once the user changes an input, its server message goes, and
+it shows again only when a later submit fails with one. `FormInput` ties each
+message under its input, the validator's and the server's, to the input
+(`aria-invalid`, `aria-describedby`) and gives it `role="alert"`, so a screen
+reader announces it as it does the whole-form alert. The sign-in and sign-up
+form uses `FormInput` for its validator messages.
 The list, read and delete pages have no inputs, so they pass `[]`, and an error
 of the page's own query or mutation lands in their whole-form alert, with its
 request id:
@@ -473,10 +494,20 @@ request id:
 <FormErrorAlert title="Error" alert={placeError(error, []).form} />
 ```
 
-A failed load never reaches that alert. Where the route's loader awaits its
-query (`ensureQueryData`, or `queryClient.query` on Binding → List: Direct and
-Binding list, read, update and delete), the error
-is thrown before the page renders, and the root `errorComponent`,
+On the Direct and Binding Read and Update pages a failed load reaches that
+alert too: the loader calls `prefetchQuery`, which never throws, so the error
+stays in the query cache. The page's `useQuery` is disabled only while its
+query has failed without data (`status` `"error"`, `data` `undefined`), so it
+shows that error rather than fetch it again on its own, on mount or after a
+search. The error is never final: searching another id runs the loader, and
+pressing Search with the same id after a failure calls `router.invalidate()`,
+as the error screen's "Try again" did. A client already shown whose background
+refresh failed keeps query-core's defaults: window focus, a reconnect or an
+invalidation fetch it again. The page keeps its search field.
+
+Where the route's loader awaits its query instead (`ensureQueryData`, or
+`queryClient.query` on Binding → List: Direct and Binding list and delete), the
+error is thrown before the page renders, and the root `errorComponent`,
 [`DefaultCatchBoundary`](./src/components/default-catch-boundary.tsx), shows it
 instead. Its text is `errorAlert(error)`, the function behind every whole-form
 alert, so a Binding page's `ApiError` shows its request id there too. A Direct
@@ -484,8 +515,8 @@ load fails with an `AppError`, which has none.
 
 Invalid input is caught twice: TanStack Form runs its own field validators in
 the browser before anything is sent (see [Field Validators](#field-validators)),
-and a server function's `validator` parses with Zod before the handler runs. A
-failure there arrives as `VALIDATION` with the first issue's message, e.g.
+and a server function's `validator` parses with Zod, through `parseInput`,
+before the handler runs. A failure there arrives as `VALIDATION` with the first issue's message, e.g.
 "Name must be at most 30 characters", never Zod's list of every issue.
 
 ---
@@ -500,7 +531,8 @@ failure there arrives as `VALIDATION` with the first issue's message, e.g.
 - [ ] Create the form with `useForm({ defaultValues, onSubmit })`, calling `mutation.mutate(value)` from `onSubmit`
 - [ ] Add field-level validators in `<form.Field>`
 - [ ] Use `<form.Subscribe>` for submit button state
-- [ ] Show server-side failures through `placeError(mutation.error, <input names>)`: `<FieldError>` under each input, one `<FormErrorAlert>` for the rest (see [Rendering it](#rendering-it))
+- [ ] Render each input through `<FormInput>`, with its validator messages (`errors`)
+- [ ] Show server-side failures through `usePlacedError(mutation.error, <input names>)`: `serverMessage` on each `<FormInput>`, `placed.changed(field.name)` in its `onChange`, one `<FormErrorAlert>` for the rest (see [Rendering it](#rendering-it))
 
 #### Direct Server Functions Checklist
 
@@ -508,7 +540,7 @@ failure there arrives as `VALIDATION` with the first issue's message, e.g.
 - [ ] Import schemas and types from `@repo/data-ops/<domain>`
 - [ ] Create the server function in `src/core/functions/`
 - [ ] Leave auth to the global middleware; add to `PUBLIC_SERVER_FNS` only if anonymous callers need it
-- [ ] Use `.validator()` with the imported Zod schema
+- [ ] Use `.validator()` with the imported Zod schema, parsed through `parseInput(schema, data)`, so bad input is `VALIDATION` 400 and not a logged 500
 - [ ] Throw `AppError` only for a failure the user can act on (`CONFLICT`, `NOT_FOUND`, …); let anything else propagate to `serverFnErrors`, which logs it and answers `INTERNAL` (see [Error Handling](#error-handling))
 - [ ] Use TanStack Query (`useQuery`/`useMutation`) in UI
 - [ ] Handle loading/error states in component
@@ -545,7 +577,7 @@ Shadcn/UI base components (buttons, cards, dialogs, etc.).
 Layout components (header, sidebar).
 
 ##### [`src/components/form-error/`](./src/components/form-error/)
-`placeError`, the one rule for where a failed request's message goes, and the `FieldError` / `FormErrorAlert` that show its result (see [Rendering it](#rendering-it)).
+`placeError`, the one rule for where a failed request's message goes; `usePlacedError`, the same for a form, dropping an input's message once it changes; `FormInput` and `FormErrorAlert`, which show the result (see [Rendering it](#rendering-it)).
 
 ##### [`src/components/landing/`](./src/components/landing/)
 Landing page components.
@@ -565,9 +597,10 @@ Shared utilities and client libraries.
 - **`auth-client.ts`** - Better Auth client configuration
 - **`api-client.ts`** - Browser client for the public data-service API (Pattern 3); authenticates with the session cookie only
 - **`data-service.ts`** - `fetchDataService()`, a thin wrapper over the `DATA_SERVICE` service binding
+- **`data-service-url.ts`** - `dataServiceUrl()`, the public data-service URL (`VITE_DATA_SERVICE_URL`, else `http://localhost:8788`) that `api-client.ts` calls; the dev server's CSP takes its extra `connect-src` origin from it (rule under "Public API URL (Pattern 3)" below)
 - **`query-keys.ts`** - TanStack Query key factories and query options
 - **`rate-limit.ts`** - Applies the shared rate-limit policy from `@repo/data-ops/rate-limit` around every request in `src/server.ts`
-- **`security-headers.ts`** - Security headers applied in `src/server.ts`
+- **`security-headers.ts`** - Security headers applied in `src/server.ts`; under the dev server `connect-src` can also allow the data-service's `http:` origin (rule under "Public API URL (Pattern 3)" below)
 - **`utils.ts`** - Utility functions
 
 ### Service Bindings vs Environment Variables
@@ -608,11 +641,13 @@ const response = await env.DATA_SERVICE.fetch(
 
 #### Public API URL (Pattern 3)
 
-The browser demo (`dashboard/api/*`, via [`lib/api-client.ts`](./src/lib/api-client.ts)) calls the data-service over the public internet at `VITE_DATA_SERVICE_URL`, a build-time Vite variable that falls back to `http://localhost:8788`. It sends the Better Auth session cookie (`credentials: "include"`) and no bearer token. The data-service already carries the CORS middleware this needs.
+The browser demo (`dashboard/api/*`, via [`lib/api-client.ts`](./src/lib/api-client.ts)) calls the data-service over the public internet at `VITE_DATA_SERVICE_URL`, a build-time Vite variable that falls back to `http://localhost:8788`. It sends the Better Auth session cookie (`credentials: "include"`) and no bearer token. The data-service already carries the CORS middleware this needs. [`lib/data-service-url.ts`](./src/lib/data-service-url.ts) is the one place that reads the variable and its fallback.
+
+The CSP's `connect-src` is `'self' https:`. Under the dev server (`vite dev`) it also allows the origin of that URL when the URL is an absolute `http:` URL whose host CSP can name, so the local data-service is reachable. Anything else adds nothing: an `https:` URL (`https:` already allows it), a value that is not an absolute URL, another scheme (`ws:`, `ftp:`), or a host CSP cannot name (an IPv6 literal such as `[::1]`, or a host with `_` or `;`). A built app (`vite build`, `vite preview` included) never adds an origin.
 
 To use it outside local development:
 1. Uncomment and set the custom-domain `routes` in `apps/data-service/wrangler.jsonc`
-2. Set `VITE_DATA_SERVICE_URL` in the matching `.env.<mode>` file
+2. Set `VITE_DATA_SERVICE_URL` in the matching `.env.<mode>` file, as an `https:` URL: a built app's CSP allows no `http:` origin
 3. Add this app's origin to the data-service's `ALLOWED_ORIGINS` for that environment (dev allows `localhost:3000` without it)
 
 #### Comparison

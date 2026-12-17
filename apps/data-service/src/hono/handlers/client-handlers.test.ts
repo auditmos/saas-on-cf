@@ -13,6 +13,11 @@ vi.mock("@repo/data-ops/client", async (importOriginal) => ({
 	deleteClient: vi.fn(),
 }));
 
+// No session: the lookup answers null, as Better Auth does without a valid session cookie.
+vi.mock("@repo/data-ops/auth/server", () => ({
+	getAuth: () => ({ api: { getSession: async () => null } }),
+}));
+
 const jsonBody = JSON.stringify({ name: "x", surname: "y", email: "a@b.com" });
 
 function withWrongBearer(init: RequestInit = {}): RequestInit {
@@ -292,7 +297,11 @@ describe("a service's expected failure answers the contract body", () => {
 			requestId: "req-73",
 			method: "GET",
 			route: "/clients/:id",
-			error: { name: "Error", message: leaky },
+			// The SQL stays in the log, its parameters do not (#88).
+			error: {
+				name: "Error",
+				message: "Failed query: select * from clients where id = $1\nparams: [redacted]",
+			},
 		});
 	});
 

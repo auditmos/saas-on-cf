@@ -1,9 +1,9 @@
 import type { Client } from "@repo/data-ops/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
-import { FieldError, FormErrorAlert, placeError } from "@/components/form-error";
+import { FormErrorAlert, FormInput, placeError, usePlacedError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,7 +24,8 @@ export const Route = createFileRoute("/_auth/dashboard/binding/update")({
 	loaderDeps: ({ search }) => ({ clientId: search.clientId }),
 	loader: async ({ context, deps }) => {
 		if (deps.clientId) {
-			await context.queryClient.ensureQueryData(clientBindingQueries.detail(deps.clientId));
+			// Never throws: a failed fetch stays in the cache, and the page shows it in its alert.
+			await context.queryClient.prefetchQuery(clientBindingQueries.detail(deps.clientId));
 		}
 	},
 });
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/_auth/dashboard/binding/update")({
 function BindingUpdatePage() {
 	const { clientId, editing } = Route.useSearch();
 	const navigate = useNavigate();
+	const router = useRouter();
 	const queryClient = useQueryClient();
 	const id = clientId ?? "";
 
@@ -42,7 +44,10 @@ function BindingUpdatePage() {
 		isFetching,
 	} = useQuery({
 		...clientBindingQueries.detail(id),
-		enabled: !!clientId,
+		// A failed fetch without data is not fetched again on its own: a search fetches it,
+		// and so does Search with the same id.
+		enabled: (query) =>
+			!!clientId && !(query.state.status === "error" && query.state.data === undefined),
 		placeholderData: (prev) => prev,
 	});
 
@@ -99,23 +104,28 @@ function BindingUpdatePage() {
 
 	const searchForm = useForm({
 		defaultValues: { searchId: clientId ?? "" },
-		onSubmit: ({ value }) => {
+		onSubmit: async ({ value }) => {
 			if (value.searchId && value.searchId !== clientId) {
 				navigate({
 					to: "/dashboard/binding/update",
 					search: { clientId: value.searchId, editing: false },
 				});
+			} else if (value.searchId && fetchError) {
+				// The same id after a failure: load it again, as the error screen's "Try again" did.
+				await router.invalidate();
 			}
 		},
 	});
 
-	const placed = placeError(updateMutation.error, CLIENT_INPUTS);
+	const placed = usePlacedError(updateMutation.error, CLIENT_INPUTS);
 
 	const handleStartEdit = () => {
 		if (client) {
 			form.setFieldValue("name", client.name);
 			form.setFieldValue("surname", client.surname);
 			form.setFieldValue("email", client.email);
+			// Each input changed back to the client's value: the server's messages about the old ones go.
+			for (const input of CLIENT_INPUTS) placed.changed(input);
 			navigate({ to: "/dashboard/binding/update", search: { clientId, editing: true } });
 		}
 	};
@@ -211,23 +221,18 @@ Response → Success: keep optimistic
 										validators={{ onChange: ({ value }) => (!value ? "Required" : undefined) }}
 									>
 										{(field) => (
-											<div className="space-y-1">
-												<label htmlFor="binding-name" className="text-sm font-medium">
-													Name
-												</label>
-												<Input
-													id="binding-name"
-													value={field.state.value}
-													onChange={(e) => field.handleChange(e.target.value)}
-													onBlur={field.handleBlur}
-												/>
-												{field.state.meta.errors.map((err) => (
-													<p key={String(err)} className="text-destructive text-sm">
-														{err}
-													</p>
-												))}
-												<FieldError message={placed.fields[field.name]} />
-											</div>
+											<FormInput
+												id="binding-name"
+												label="Name"
+												value={field.state.value}
+												onChange={(e) => {
+													field.handleChange(e.target.value);
+													placed.changed(field.name);
+												}}
+												onBlur={field.handleBlur}
+												errors={field.state.meta.errors}
+												serverMessage={placed.fields[field.name]}
+											/>
 										)}
 									</form.Field>
 
@@ -236,23 +241,18 @@ Response → Success: keep optimistic
 										validators={{ onChange: ({ value }) => (!value ? "Required" : undefined) }}
 									>
 										{(field) => (
-											<div className="space-y-1">
-												<label htmlFor="binding-surname" className="text-sm font-medium">
-													Surname
-												</label>
-												<Input
-													id="binding-surname"
-													value={field.state.value}
-													onChange={(e) => field.handleChange(e.target.value)}
-													onBlur={field.handleBlur}
-												/>
-												{field.state.meta.errors.map((err) => (
-													<p key={String(err)} className="text-destructive text-sm">
-														{err}
-													</p>
-												))}
-												<FieldError message={placed.fields[field.name]} />
-											</div>
+											<FormInput
+												id="binding-surname"
+												label="Surname"
+												value={field.state.value}
+												onChange={(e) => {
+													field.handleChange(e.target.value);
+													placed.changed(field.name);
+												}}
+												onBlur={field.handleBlur}
+												errors={field.state.meta.errors}
+												serverMessage={placed.fields[field.name]}
+											/>
 										)}
 									</form.Field>
 
@@ -266,24 +266,19 @@ Response → Success: keep optimistic
 										}}
 									>
 										{(field) => (
-											<div className="space-y-1">
-												<label htmlFor="binding-email" className="text-sm font-medium">
-													Email
-												</label>
-												<Input
-													id="binding-email"
-													type="email"
-													value={field.state.value}
-													onChange={(e) => field.handleChange(e.target.value)}
-													onBlur={field.handleBlur}
-												/>
-												{field.state.meta.errors.map((err) => (
-													<p key={String(err)} className="text-destructive text-sm">
-														{err}
-													</p>
-												))}
-												<FieldError message={placed.fields[field.name]} />
-											</div>
+											<FormInput
+												id="binding-email"
+												label="Email"
+												type="email"
+												value={field.state.value}
+												onChange={(e) => {
+													field.handleChange(e.target.value);
+													placed.changed(field.name);
+												}}
+												onBlur={field.handleBlur}
+												errors={field.state.meta.errors}
+												serverMessage={placed.fields[field.name]}
+											/>
 										)}
 									</form.Field>
 
@@ -353,7 +348,7 @@ Response → Success: keep optimistic
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const updateClientBinding = createServerFn({ method: 'POST' })
-  .validator((data: unknown) => UpdateClientInput.parse(data))
+  .validator((data: unknown) => parseInput(UpdateClientInput, data))
   .handler(async (ctx): Promise<Client> => {
     const { id, data: updateData } = ctx.data;
     const response = await makeBindingRequest(\`/clients/\${id}\`, {

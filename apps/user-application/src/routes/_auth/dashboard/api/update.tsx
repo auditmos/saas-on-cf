@@ -3,12 +3,13 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { FieldError, FormErrorAlert, placeError } from "@/components/form-error";
+import { FormErrorAlert, FormInput, placeError, usePlacedError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { fetchClient, updateClientApi } from "@/lib/api-client";
+import { dataServiceUrl } from "@/lib/data-service-url";
 import { clientKeys } from "@/lib/query-keys";
 
 const CLIENT_INPUTS = ["name", "surname", "email"] as const;
@@ -101,13 +102,15 @@ function ApiUpdatePage() {
 		},
 	});
 
-	const placed = placeError(updateMutation.error, CLIENT_INPUTS);
+	const placed = usePlacedError(updateMutation.error, CLIENT_INPUTS);
 
 	const handleStartEdit = () => {
 		if (client) {
 			form.setFieldValue("name", client.name);
 			form.setFieldValue("surname", client.surname);
 			form.setFieldValue("email", client.email);
+			// Each input changed back to the client's value: the server's messages about the old ones go.
+			for (const input of CLIENT_INPUTS) placed.changed(input);
 			navigate({ to: "/dashboard/api/update", search: { clientId, editing: true } });
 		}
 	};
@@ -125,7 +128,7 @@ function ApiUpdatePage() {
     │ 1. Form submit → mutation.mutate()
     │    + Optimistic update to cache
     ▼
-fetch('${import.meta.env.VITE_DATA_SERVICE_URL || "http://localhost:8788"}/clients/:id', {
+fetch('${dataServiceUrl()}/clients/:id', {
   method: 'PUT',
   body: JSON.stringify(data)
 })
@@ -201,23 +204,18 @@ Response → Success: keep optimistic
 										validators={{ onChange: ({ value }) => (!value ? "Required" : undefined) }}
 									>
 										{(field) => (
-											<div className="space-y-1">
-												<label htmlFor="api-name" className="text-sm font-medium">
-													Name
-												</label>
-												<Input
-													id="api-name"
-													value={field.state.value}
-													onChange={(e) => field.handleChange(e.target.value)}
-													onBlur={field.handleBlur}
-												/>
-												{field.state.meta.errors.map((err) => (
-													<p key={String(err)} className="text-destructive text-sm">
-														{err}
-													</p>
-												))}
-												<FieldError message={placed.fields[field.name]} />
-											</div>
+											<FormInput
+												id="api-name"
+												label="Name"
+												value={field.state.value}
+												onChange={(e) => {
+													field.handleChange(e.target.value);
+													placed.changed(field.name);
+												}}
+												onBlur={field.handleBlur}
+												errors={field.state.meta.errors}
+												serverMessage={placed.fields[field.name]}
+											/>
 										)}
 									</form.Field>
 
@@ -226,23 +224,18 @@ Response → Success: keep optimistic
 										validators={{ onChange: ({ value }) => (!value ? "Required" : undefined) }}
 									>
 										{(field) => (
-											<div className="space-y-1">
-												<label htmlFor="api-surname" className="text-sm font-medium">
-													Surname
-												</label>
-												<Input
-													id="api-surname"
-													value={field.state.value}
-													onChange={(e) => field.handleChange(e.target.value)}
-													onBlur={field.handleBlur}
-												/>
-												{field.state.meta.errors.map((err) => (
-													<p key={String(err)} className="text-destructive text-sm">
-														{err}
-													</p>
-												))}
-												<FieldError message={placed.fields[field.name]} />
-											</div>
+											<FormInput
+												id="api-surname"
+												label="Surname"
+												value={field.state.value}
+												onChange={(e) => {
+													field.handleChange(e.target.value);
+													placed.changed(field.name);
+												}}
+												onBlur={field.handleBlur}
+												errors={field.state.meta.errors}
+												serverMessage={placed.fields[field.name]}
+											/>
 										)}
 									</form.Field>
 
@@ -256,24 +249,19 @@ Response → Success: keep optimistic
 										}}
 									>
 										{(field) => (
-											<div className="space-y-1">
-												<label htmlFor="api-email" className="text-sm font-medium">
-													Email
-												</label>
-												<Input
-													id="api-email"
-													type="email"
-													value={field.state.value}
-													onChange={(e) => field.handleChange(e.target.value)}
-													onBlur={field.handleBlur}
-												/>
-												{field.state.meta.errors.map((err) => (
-													<p key={String(err)} className="text-destructive text-sm">
-														{err}
-													</p>
-												))}
-												<FieldError message={placed.fields[field.name]} />
-											</div>
+											<FormInput
+												id="api-email"
+												label="Email"
+												type="email"
+												value={field.state.value}
+												onChange={(e) => {
+													field.handleChange(e.target.value);
+													placed.changed(field.name);
+												}}
+												onBlur={field.handleBlur}
+												errors={field.state.meta.errors}
+												serverMessage={placed.fields[field.name]}
+											/>
 										)}
 									</form.Field>
 

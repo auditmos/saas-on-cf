@@ -7,22 +7,26 @@ paths:
 
 ## Server Functions
 
-Server functions live in `core/functions/{domain}/`: `direct.ts` calls data-ops, `binding.ts` goes through the `DATA_SERVICE` binding. Validate input with a function that parses a Zod schema, as every existing one does:
+Server functions live in `core/functions/{domain}/`: `direct.ts` calls data-ops, `binding.ts` goes through the `DATA_SERVICE` binding. Validate input with a function that parses a Zod schema through `parseInput(schema, data)` from `core/middleware/server-fn-errors.ts`, as every existing one does:
 
 ```ts
-const GetClientInput = z.object({ id: z.string().min(1) })
+import { IdParamSchema } from '@repo/data-ops/client'
 
 export const getClientDirect = createServerFn()
-  .validator((data: z.infer<typeof GetClientInput>) => GetClientInput.parse(data))
+  .validator((data: z.infer<typeof IdParamSchema>) => parseInput(IdParamSchema, data))
   .handler(async (ctx) => getClient(ctx.data.id))
 
 // call site
 await getClientDirect({ data: { id } })
 ```
 
+A function that takes a client id checks it with `IdParamSchema`, data-service's own check (a UUID, else `"Invalid ID format"` on `id`), so a malformed id never reaches a query or a request path; the update functions extend it with `data`.
+
+Only `parseInput` makes bad input `VALIDATION` 400: it throws `validationError`, an `AppError`. A validator that calls `IdParamSchema.parse(data)` itself throws a raw `ZodError`, which the boundary logs and answers as `INTERNAL` 500, the same as a handler's `ZodError` (`ClientSchema.parse` of a row that does not fit). Never call `parseInput` in a handler.
+
 Auth runs as global middleware; don't add it per function (see `auth.md`).
 
-Errors: `start.tsx` registers `functionMiddleware: [serverFnErrors, protectedFunctionMiddleware]` and `serializationAdapters: [appErrorAdapter, apiErrorAdapter]`. Throw `AppError` from `@repo/data-ops/errors` for a failure the user can act on (`CONFLICT`, `NOT_FOUND`, …) and let anything else propagate: `serverFnErrors` turns a validator's `ZodError` into `VALIDATION` and logs any other error before answering `INTERNAL` 500. Never wrap an unknown error in an `AppError` yourself. A failed data-service response is thrown as `await toApiError(response, fallback)` (an `ApiError`), which the boundary lets through. The adapters bring both to the browser with their `code`, `status`, `field` (and the `ApiError`'s `requestId`). Details: `error-handling.md`.
+Errors: `start.tsx` registers `functionMiddleware: [serverFnErrors, protectedFunctionMiddleware]` and `serializationAdapters: [appErrorAdapter, apiErrorAdapter]`. Throw `AppError` from `@repo/data-ops/errors` for a failure the user can act on (`CONFLICT`, `NOT_FOUND`, …) and let anything else propagate: `serverFnErrors` lets an `AppError` (a validator's `parseInput` failure among them) through and logs any other error, a `ZodError` included, before answering `INTERNAL` 500. Never wrap an unknown error in an `AppError` yourself. A failed data-service response is thrown as `await toApiError(response, fallback)` (an `ApiError`), which the boundary lets through. The adapters bring both to the browser with their `code`, `status`, `field` (and the `ApiError`'s `requestId`). Details: `error-handling.md`.
 
 ## Router — Search Params Callbacks (Critical)
 

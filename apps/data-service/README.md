@@ -17,7 +17,7 @@ Hono Framework.
 Route definitions with validation.
 
 ##### [`src/hono/middleware/`](./src/hono/middleware)
-Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every **thrown** error as `{ error, code, field?, requestId }` and logs each thrown 5xx once through `logUnhandledError`. A schema failure reaches it from `validate` (`src/hono/validation.ts`) as 400 `VALIDATION`. Not through it: an unmatched route (Hono's plain-text 404) and the `/health/ready` 503 body.
+Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every **thrown** error as `{ error, code, field?, requestId }` and logs each thrown 5xx once through `logUnhandledError`. A schema failure reaches it from `validate` (`src/hono/validation.ts`) as 400 `VALIDATION`, an unmatched route from `App.notFound` (`src/hono/app.ts`) as 404 `NOT_FOUND`. Not through it, deliberately: the `/health/ready` 503 readiness body.
 
 ##### [`src/hono/services/`](./src/hono/services)
 Business logic layer. Services return `Result<T>` from `@repo/data-ops/errors` for expected failures; handlers `unwrap` it, so a failure reaches `onErrorHandler` as an `AppError`.
@@ -44,6 +44,8 @@ Registered in [`app.ts`](./src/hono/app.ts). There are two routers and no others
 | DELETE | `/clients/:id` | 🔒 | Delete → 204 |
 
 🔒 = a Better Auth session cookie **or** `Authorization: Bearer <API_TOKEN>`.
+Without a valid bearer, a missing or invalid session answers 401 `UNAUTHORIZED`;
+a session lookup that fails (database down) answers the logged 500 `INTERNAL`.
 
 The guard is `clients.use("*", requireSession)`, so it covers reads as well as
 writes and applies to any route added to this router later — client names and

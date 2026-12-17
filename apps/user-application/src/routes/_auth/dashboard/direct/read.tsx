@@ -1,6 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
 import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,7 +19,8 @@ export const Route = createFileRoute("/_auth/dashboard/direct/read")({
 	loaderDeps: ({ search }) => ({ clientId: search.clientId }),
 	loader: async ({ context, deps }) => {
 		if (deps.clientId) {
-			await context.queryClient.ensureQueryData(clientDirectQueries.detail(deps.clientId));
+			// Never throws: a failed fetch stays in the cache, and the page shows it in its alert.
+			await context.queryClient.prefetchQuery(clientDirectQueries.detail(deps.clientId));
 		}
 	},
 });
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/_auth/dashboard/direct/read")({
 function DirectReadPage() {
 	const { clientId } = Route.useSearch();
 	const navigate = useNavigate();
+	const router = useRouter();
 
 	const {
 		data: client,
@@ -35,15 +37,21 @@ function DirectReadPage() {
 		isFetching,
 	} = useQuery({
 		...clientDirectQueries.detail(clientId ?? ""),
-		enabled: !!clientId,
+		// A failed fetch without data is not fetched again on its own: a search fetches it,
+		// and so does Search with the same id.
+		enabled: (query) =>
+			!!clientId && !(query.state.status === "error" && query.state.data === undefined),
 		placeholderData: (prev) => prev,
 	});
 
 	const searchForm = useForm({
 		defaultValues: { searchId: clientId ?? "" },
-		onSubmit: ({ value }) => {
+		onSubmit: async ({ value }) => {
 			if (value.searchId && value.searchId !== clientId) {
 				navigate({ to: "/dashboard/direct/read", search: { clientId: value.searchId } });
+			} else if (value.searchId && error) {
+				// The same id after a failure: load it again, as the error screen's "Try again" did.
+				await router.invalidate();
 			}
 		},
 	});
@@ -59,7 +67,7 @@ function DirectReadPage() {
 						{`Browser Navigation
     │
     │ 1. Route loader runs (SSR)
-    │    queryClient.ensureQueryData(...)
+    │    queryClient.prefetchQuery(...)
     ▼
 Server Function (getClientDirect)
     │
@@ -158,7 +166,8 @@ export const Route = createFileRoute('/_auth/dashboard/direct/read')({
   loaderDeps: ({ search }) => ({ clientId: search.clientId }),
   loader: async ({ context, deps }) => {
     if (deps.clientId) {
-      await context.queryClient.ensureQueryData(clientDirectQueries.detail(deps.clientId));
+      // Never throws: a failed fetch stays in the cache, and the page shows it in its alert.
+      await context.queryClient.prefetchQuery(clientDirectQueries.detail(deps.clientId));
     }
   },
 });
@@ -171,7 +180,10 @@ const {
   isFetching,
 } = useQuery({
   ...clientDirectQueries.detail(clientId ?? ''),
-  enabled: !!clientId,
+  // A failed fetch without data is not fetched again on its own: a search fetches it,
+  // and so does Search with the same id.
+  enabled: (query) =>
+    !!clientId && !(query.state.status === "error" && query.state.data === undefined),
   placeholderData: (prev) => prev,
 });`}
 					</pre>

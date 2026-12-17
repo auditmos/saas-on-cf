@@ -49,10 +49,13 @@
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "^1.72.2",
 		"@cloudflare/vitest-plugin": "^1.11.3",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/react": "^16.3.3",
 		"@types/node": "^24.19.5",
 		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
 		"@vitejs/plugin-react": "^6.3.1",
+		"happy-dom": "^21.0.4",
 		"seroval": "^1.6.12",
 		"typescript": "^6.0.3",
 		"vite": "^8.4.2",

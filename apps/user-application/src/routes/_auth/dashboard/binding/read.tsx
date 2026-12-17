@@ -1,6 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
 import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,7 +19,8 @@ export const Route = createFileRoute("/_auth/dashboard/binding/read")({
 	loaderDeps: ({ search }) => ({ clientId: search.clientId }),
 	loader: async ({ context, deps }) => {
 		if (deps.clientId) {
-			await context.queryClient.ensureQueryData(clientBindingQueries.detail(deps.clientId));
+			// Never throws: a failed fetch stays in the cache, and the page shows it in its alert.
+			await context.queryClient.prefetchQuery(clientBindingQueries.detail(deps.clientId));
 		}
 	},
 });
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/_auth/dashboard/binding/read")({
 function BindingReadPage() {
 	const { clientId } = Route.useSearch();
 	const navigate = useNavigate();
+	const router = useRouter();
 
 	const {
 		data: client,
@@ -35,15 +37,21 @@ function BindingReadPage() {
 		isFetching,
 	} = useQuery({
 		...clientBindingQueries.detail(clientId ?? ""),
-		enabled: !!clientId,
+		// A failed fetch without data is not fetched again on its own: a search fetches it,
+		// and so does Search with the same id.
+		enabled: (query) =>
+			!!clientId && !(query.state.status === "error" && query.state.data === undefined),
 		placeholderData: (prev) => prev,
 	});
 
 	const searchForm = useForm({
 		defaultValues: { searchId: clientId ?? "" },
-		onSubmit: ({ value }) => {
+		onSubmit: async ({ value }) => {
 			if (value.searchId && value.searchId !== clientId) {
 				navigate({ to: "/dashboard/binding/read", search: { clientId: value.searchId } });
+			} else if (value.searchId && error) {
+				// The same id after a failure: load it again, as the error screen's "Try again" did.
+				await router.invalidate();
 			}
 		},
 	});
@@ -59,7 +67,7 @@ function BindingReadPage() {
 						{`Browser Navigation
     │
     │ 1. Route loader runs (SSR)
-    │    queryClient.ensureQueryData(...)
+    │    queryClient.prefetchQuery(...)
     ▼
 Server Function (getClientBinding)
     │
@@ -154,7 +162,7 @@ Response → React Query cache → Component`}
 					<pre className="bg-muted p-4 rounded text-sm overflow-x-auto">
 						{`// core/functions/clients/binding.ts
 export const getClientBinding = createServerFn()
-  .validator((data: z.infer<typeof GetClientInput>) => GetClientInput.parse(data))
+  .validator((data: z.infer<typeof IdParamSchema>) => parseInput(IdParamSchema, data))
   .handler(async (ctx): Promise<Client | null> => {
     const response = await makeBindingRequest(\`/clients/\${ctx.data.id}\`);
     if (response.status === 404) return null;
