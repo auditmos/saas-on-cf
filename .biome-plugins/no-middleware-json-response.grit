@@ -1,12 +1,36 @@
 language js
 
-`c.$method($...)` as $call where {
-	$method <: or {
-		`json`,
-		`text`,
-		`body`,
-		`html`,
-		`newResponse`
+or {
+	`$ctx.$method($...)` as $call where {
+		$method <: or {
+			`json`,
+			`text`,
+			`body`,
+			`html`,
+			`newResponse`
+		},
+		$call <: within or {
+			`async ($param, $next) => $_`,
+			`($param, $next) => $_`,
+			`async function $_($param, $next) { $... }`,
+			`function $_($param, $next) { $... }`
+		},
+		$param <: r"^([A-Za-z_$][A-Za-z0-9_$]*)[\s\S]*"($name),
+		$ctx <: $name,
+		register_diagnostic(span=$call, message="Middleware must throw (`AppError` or `HTTPException`), so `onErrorHandler` writes the error body with its `requestId`.")
 	},
-	register_diagnostic(span=$call, message="Middleware must throw (`AppError` or `HTTPException`), so `onErrorHandler` writes the error body with its `requestId`.")
+	`return $value` as $call where {
+		$value <: or {
+			`new Response($...)`,
+			`new Response`,
+			`Response.json($...)`
+		},
+		$call <: within or {
+			`async ($param, $next) => $_`,
+			`($param, $next) => $_`,
+			`async function $_($param, $next) { $... }`,
+			`function $_($param, $next) { $... }`
+		},
+		register_diagnostic(span=$call, message="Middleware must throw (`AppError` or `HTTPException`), so `onErrorHandler` writes the error body with its `requestId`.")
+	}
 }

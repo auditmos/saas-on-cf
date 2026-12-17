@@ -96,6 +96,57 @@ export const probe: MiddlewareHandler = async (c, next) => {
 		expect(messages).toEqual([expect.stringMatching(MIDDLEWARE_RESPONSE)]);
 	});
 
+	// 2026-12-17: whatever the context is named, and a Response the middleware returns itself.
+	it.each([
+		[
+			"ctx.json in an arrow named (ctx, next)",
+			'export const probe = async (ctx: Context, next: Next) => {\n\tif (ctx.req.header("x-block")) return ctx.json({ error: "Blocked" }, 403);\n\tawait next();\n};',
+		],
+		[
+			"context.text in a function declaration",
+			'export async function probe(context: Context, next: Next) {\n\tif (context.req.header("x-block")) return context.text("Blocked", 403);\n\tawait next();\n}',
+		],
+		[
+			"c.json in an arrow with typed parameters",
+			'export const probe = async (c: Context, next: Next) => {\n\tif (c.req.header("x-block")) return c.json({ error: "Blocked" }, 403);\n\tawait next();\n};',
+		],
+		[
+			"a returned new Response",
+			'export const probe: MiddlewareHandler = async (c, next) => {\n\tif (c.req.header("x-block")) return new Response("Blocked", { status: 403 });\n\tawait next();\n};',
+		],
+		[
+			"a returned Response.json",
+			'export const probe: MiddlewareHandler = async (c, next) => {\n\tif (c.req.header("x-block")) return Response.json({ error: "Blocked" }, { status: 403 });\n\tawait next();\n};',
+		],
+	])("rejects %s", (_case, middleware) => {
+		const messages = probeAt(
+			MIDDLEWARE,
+			`import type { Context, MiddlewareHandler, Next } from "hono";\n\n${middleware}\n`,
+		);
+		expect(messages).toEqual([expect.stringMatching(MIDDLEWARE_RESPONSE)]);
+	});
+
+	it.each([
+		[
+			"ctx.req.json() and a fetched response's json()",
+			'export const probe = async (ctx: Context, next: Next) => {\n\tctx.set("body", await ctx.req.json());\n\tconst r = await fetch("https://example.com");\n\tctx.set("upstream", await r.json());\n\tawait next();\n};',
+		],
+		[
+			"c.header and c.res.headers.set",
+			'export const probe: MiddlewareHandler = async (c, next) => {\n\tc.header("X-Probe", "1");\n\tawait next();\n\tc.res.headers.set("X-After", "1");\n};',
+		],
+		[
+			"a Response.json built as an HTTPException's res in a two-parameter factory",
+			'export const probe = (limit: number, window: number): MiddlewareHandler => async (c, next) => {\n\tif (c.req.header("x-block")) throw new HTTPException(429, { res: Response.json({ limit, window }, { status: 429 }) });\n\tawait next();\n};',
+		],
+	])("allows %s", (_case, middleware) => {
+		const messages = probeAt(
+			MIDDLEWARE,
+			`import type { Context, MiddlewareHandler, Next } from "hono";\nimport { HTTPException } from "hono/http-exception";\n\n${middleware}\n`,
+		);
+		expect(messages).toEqual([]);
+	});
+
 	it("allows middleware to read the request body", () => {
 		const messages = probeAt(
 			MIDDLEWARE,
@@ -175,6 +226,12 @@ describe("no-raw-throw plugin", () => {
 		'throw new EvalError("x")',
 		'throw new URIError("x")',
 		'throw new AggregateError([cause], "x")',
+		// 2026-12-17: the class reached through globalThis, self or window.
+		'throw new globalThis.Error("x")',
+		'throw globalThis.TypeError("x")',
+		"throw new self.RangeError()",
+		"throw new globalThis.Error",
+		'throw new window.AggregateError([cause], "x")',
 	])("rejects %s", (statement) => {
 		const source = `export function probe(cause: unknown): never {\n\t${statement};\n}\n`;
 		expect(probeAt("apps/data-service/src", source)).toEqual([
@@ -187,9 +244,13 @@ describe("no-raw-throw plugin", () => {
 		'throw new InvariantError("Database not initialized")',
 		"throw new HTTPException(429)",
 		"throw err",
+		'throw new foo.Error("x")',
+		'throw new globalThis.Other("x")',
 	])("allows %s", (statement) => {
 		const source = `import { HTTPException } from "hono/http-exception";
 import { AppError, InvariantError } from "@repo/data-ops/errors";
+
+declare const foo: { Error: new (message: string) => unknown };
 
 export function probe(err: unknown): never {
 	${statement};
@@ -240,6 +301,12 @@ describe("no-error-subclass plugin", () => {
 		"export const Probe = class extends Error {}",
 		"export default class extends Error {}",
 		'class Probe extends Error {\n\tconstructor() {\n\t\tsuper("x");\n\t\tthis.name = "Probe";\n\t}\n}',
+		// 2026-12-17: the class reached through globalThis, self or window.
+		"class Probe extends globalThis.Error {}",
+		"class Probe extends self.TypeError {}",
+		"export class Probe extends window.RangeError {}",
+		"export abstract class Probe<T> extends globalThis.Error {\n\tabstract value: T;\n}",
+		"export const Probe = class extends self.Error {}",
 	])("rejects %s", (declaration) => {
 		expect(probeAt("packages/data-ops/src", `${declaration}\n`)).toEqual([
 			expect.stringMatching(SUBCLASS_MESSAGE),
@@ -261,8 +328,11 @@ describe("no-error-subclass plugin", () => {
 	it("allows a class that extends no error class", () => {
 		const source = `import { WorkerEntrypoint } from "cloudflare:workers";
 
+declare const ns: { Error: new () => object };
+
 export class Plain {}
 export class Child extends Plain {}
+export class Namespaced extends ns.Error {}
 export default class Entry extends WorkerEntrypoint<Env> {}
 `;
 		expect(probeAt("apps/data-service/src", source)).toEqual([]);

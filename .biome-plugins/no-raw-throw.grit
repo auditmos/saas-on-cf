@@ -1,12 +1,7 @@
 language js
 
-`throw $value` as $throw where {
-	$value <: or {
-		`new $class($...)`,
-		`$class($...)`,
-		`new $class`
-	},
-	$class <: or {
+pattern builtin_error() {
+	or {
 		`Error`,
 		`TypeError`,
 		`RangeError`,
@@ -15,6 +10,25 @@ language js
 		`EvalError`,
 		`URIError`,
 		`AggregateError`
+	}
+}
+
+`throw $value` as $throw where {
+	$value <: or {
+		`new $class($...)`,
+		`$class($...)`,
+		`new $class`
+	},
+	$class <: or {
+		builtin_error(),
+		`$scope.$name` where {
+			$scope <: or {
+				`globalThis`,
+				`self`,
+				`window`
+			},
+			$name <: builtin_error()
+		}
 	},
 	register_diagnostic(span=$throw, message="Throw `AppError` or `InvariantError` from `@repo/data-ops/errors` instead of `Error` or one of its built-in subclasses.")
 }
