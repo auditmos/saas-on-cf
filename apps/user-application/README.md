@@ -407,6 +407,9 @@ through it:
 
 The request's id is its `cf-ray`, else a UUID drawn once per request, so the
 log record, the browser's error and every nested server function share it.
+`requestIdOf` in the same file is its one source: the `/api/auth/$` route logs
+what Better Auth throws under it and answers that 500, still without a body,
+with the id as `X-Request-Id`.
 
 The real message of an unexpected error goes only to the log, because a
 Drizzle message carries the SQL and its parameters.

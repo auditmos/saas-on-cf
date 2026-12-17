@@ -19,9 +19,9 @@ The cross-template contract (#72), this template's adaptation and its decisions:
 
 **No query parameter reaches a log line.** A failed Drizzle query's message is `Failed query: <SQL>\nparams: <values>`, and the values are a session token, an email, a password hash. In every text `logUnhandledError` writes (`name`, `message`, `stack`, a thrown non-`Error`), everything after the first `\nparams: ` that follows a `Failed query: ` is `[redacted]`; the SQL stays, since it holds placeholders. A `stack` keeps its frames: each verbatim occurrence of the message loses only its own parameters; without the message verbatim, everything after `params: ` goes. These spans and the secrets' merge as one: spans that share a character become one `[redacted]`. Tests: `packages/data-ops/src/errors-query-params.test.ts`.
 
-**Better Auth's lines.** `createBetterAuth` (`packages/data-ops/src/auth/setup.ts`) gives Better Auth `logger: { log: logAuthEvent }` from `@repo/data-ops/errors`. Each event it publishes (default level `warn`: `warn` and `error`) is one line, `console.error` for `error`, `console.warn` for `warn`: `{ message: "auth_log", level, text, errorName?, errorCode? }`. `text` is the first line of its message, cut before `Failed query:`; `errorName` is the `name` of the first `Error` among the other arguments, `errorCode` that error's `cause.code` when it is a string. Every other argument is dropped. It never throws. Tests: `packages/data-ops/src/auth/setup.test.ts`.
+**Better Auth's lines.** `createBetterAuth` (`packages/data-ops/src/auth/setup.ts`) gives Better Auth `logger: { log: logAuthEvent }` from `@repo/data-ops/errors`. Each event it publishes (default level `warn`: `warn` and `error`) is one line, `console.error` for `error`, `console.warn` for `warn`: `{ message: "auth_log", level, text, errorName?, errorCode? }`. `text` is the first line of its message, cut before `Failed query:`; `errorName` names the first `Error` among the other arguments as the `unhandled_error` record's `name` does (its own non-empty `name` unless `"Error"`, else its constructor's name, else `"Error"`), `errorCode` is that error's `cause.code` when it is a string. Every other argument is dropped. It never throws, not even for a `name` or `constructor` getter that throws. Tests: `packages/data-ops/src/auth/setup.test.ts`.
 
-Better Auth's router prints an error that is not an `APIError` whole (`console.error("# SERVER_ERROR: ", error)`), past the logger. So `createBetterAuth` sets `onAPIError: { throw: true }`: `auth.handler` throws it instead, and user-application's `/api/auth/$` route (`apps/user-application/src/routes/api/auth.$.tsx`) logs it once through `logUnhandledError` (`route: "/api/auth/$"`, `requestId` the request's `cf-ray` or a UUID) and answers 500 without a body, as the router did. An `APIError` is still the router's to answer. data-service calls `auth.api.getSession` only, never the router. Tests: `apps/data-service/src/session-lookup.test.ts` (the session token) and `apps/user-application/src/lib/auth-route-logs.test.ts` (sign-in and sign-up: the email and the password), each with the database unreachable and every console method captured.
+Better Auth's router prints an error that is not an `APIError` whole (`console.error("# SERVER_ERROR: ", error)`), past the logger. So `createBetterAuth` sets `onAPIError: { throw: true }`: `auth.handler` throws it instead, and user-application's `/api/auth/$` route (`apps/user-application/src/routes/api/auth.$.tsx`) logs it once through `logUnhandledError` (`route: "/api/auth/$"`, `requestId` from `requestIdOf`, the server functions' own, see "The boundary") and answers 500 without a body, as the router did, because Better Auth's client parses its own error shape. That id is the 500's `X-Request-Id` header, so the caller holds the log record's id. An `APIError` is still the router's to answer. data-service calls `auth.api.getSession` only, never the router. Tests: `apps/data-service/src/session-lookup.test.ts` (the session token) and `apps/user-application/src/lib/auth-route-logs.test.ts` (sign-in and sign-up: the email and the password), each with the database unreachable and every console method captured; `apps/user-application/src/lib/auth-route.test.ts` (the header and the record share `requestIdOf`'s id, with and without `cf-ray`).
 
 ## Drizzle Error Unwrapping
 
@@ -69,7 +69,7 @@ data-service writes the body of every thrown error in the shape of `ErrorRespons
 | Thrown | Status | Body |
 |--------|--------|------|
 | `AppError` (a service's failed `Result`, via `unwrap`; a schema failure, via `validate`) | its `status` | `{ error, code, field?, requestId }` |
-| `HTTPException` | its status | `{ error, code, field?, requestId }` by the rule below; built from a prepared response, it keeps that response's other JSON fields and its headers (the 429 keeps `retryAfter`, `Retry-After`), except its `X-Request-Id`: the header is always the request's id |
+| `HTTPException` | its status | `{ error, code, field?, requestId }` by the rule below; built from a prepared response, it keeps that response's other JSON fields (the 429 keeps `retryAfter`), and its headers by the rule below |
 | anything else, `InvariantError` included | 500 | `{ error: "Internal server error", code: "INTERNAL", requestId }` |
 
 An `HTTPException`'s body, the same in the three Hono templates. The prepared body is read once as text and parsed.
@@ -78,6 +78,13 @@ An `HTTPException`'s body, the same in the three Hono templates. The prepared bo
 - `code`: the prepared JSON's non-empty `code`, else `codeForStatus(status)`
 - `field`: the prepared JSON's `field` only when it is a string; else absent
 - `requestId`: always the request's
+
+Its prepared response's headers, the same in the three Hono templates, are added to the headers set before the throw:
+
+- never taken: `X-Request-Id` (the header stays the request's id) and the old body's `Content-Type`, `Content-Length`, `Content-Encoding`, `Content-Language`, `Content-Location`, `Content-Disposition`, `Content-Range`, `Transfer-Encoding`, `ETag`, `Last-Modified`
+- `Set-Cookie`: every prepared cookie is appended beside the cookies already set (read with `getSetCookie()`; `c.header` without `append` keeps only the last)
+- `Vary`: merged with the one already set, each value once compared case-insensitively, first spelling and order kept
+- any other header (a 429's `Retry-After`, `X-RateLimit-*`, a 401's `WWW-Authenticate`) replaces one of the same name
 
 `codeForStatus`: 400 `VALIDATION`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `CONFLICT`, 429 `RATE_LIMITED`, any other 4xx `BAD_REQUEST`, 5xx `INTERNAL`. An `HTTPException` of 500 or more and anything else unexpected is logged; a 4xx `HTTPException` is not, and an `AppError` never is, whatever its status. Tests: `apps/data-service/src/hono/middleware/error-handler.test.ts`, `apps/data-service/src/hono/middleware/error-handler-http-exception.test.ts`.
 
@@ -118,7 +125,7 @@ Codes the `AppError`s carry:
 - an `AppError`: through, not logged, with `requestId` set to the request's id
 - anything else, a `ZodError` included: logged once with `logUnhandledError` (`route: "serverFn:<name>"`), then replaced by `AppError("Internal server error", "INTERNAL", 500)` whose `requestId` is the record's
 
-The request's id is its `cf-ray`, else a UUID drawn once per `Request` (a `WeakMap` in `server-fn-errors.ts`), so nested server functions, the log record and the browser's error share it. Tests: `core/server-fn-request-id.test.ts`.
+The request's id is `requestIdOf(request)` from `server-fn-errors.ts`: its `cf-ray`, else a UUID drawn once per `Request` (a `WeakMap`), so nested server functions, the log record and the browser's error share it. It is the app's one source of a request's id: the `/api/auth/$` route reads it too, never working out its own. Tests: `core/server-fn-request-id.test.ts`.
 
 So a server function never catches an unexpected error to wrap it: it handles only the failures a user can act on and rethrows the rest.
 
