@@ -33,11 +33,13 @@ const UNEXPECTED = "An unexpected error occurred";
 /**
  * The whole-form alert for anything thrown: the error's message (a fallback
  * for a non-`Error` or an empty message), and "Request ID: <id>" when it is an
- * `ApiError` with one. The page alerts and the root catch boundary both show it.
+ * `ApiError` (data-service's id) or an `AppError` (the server-function
+ * boundary's) with one. The page alerts and the root catch boundary both show it.
  */
 export function errorAlert(error: unknown): FormAlert {
 	if (!(error instanceof Error)) return { message: UNEXPECTED, reference: null };
-	const requestId = error instanceof ApiError ? error.requestId : undefined;
+	const requestId =
+		error instanceof ApiError || error instanceof AppError ? error.requestId : undefined;
 	return {
 		message: error.message || UNEXPECTED,
 		reference: requestId ? `Request ID: ${requestId}` : null,

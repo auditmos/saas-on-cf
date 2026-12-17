@@ -20,25 +20,50 @@ export function parseInput<S extends z.ZodType>(schema: S, data: unknown): z.out
 }
 
 /**
- * What the browser gets for `error`. An `AppError` (a validator's
- * `parseInput` failure among them), an `ApiError` (data-service already logged
- * it), a `redirect()` and a `notFound()` pass unchanged; anything else, a
- * `ZodError` included, is logged once and replaced by a generic 500, because
- * its message can carry SQL and its parameters.
+ * Each request's id, keyed by the request itself: an entry lives only as long
+ * as its request, and no two requests share one. Every boundary a request
+ * passes through, when a server function calls another, reads the same id, so
+ * the one in the log record is the one on the error the browser gets.
+ */
+const requestIds = new WeakMap<Request, string>();
+
+/** `request`'s `cf-ray`, else a UUID drawn once for it. */
+function requestIdOf(request: Request): string {
+	const known = requestIds.get(request);
+	if (known !== undefined) return known;
+	const id = request.headers.get("cf-ray") ?? crypto.randomUUID();
+	requestIds.set(request, id);
+	return id;
+}
+
+/**
+ * What the browser gets for `error`. An `ApiError` (data-service already logged
+ * it, under the id it carries), a `redirect()` and a `notFound()` pass
+ * unchanged. An `AppError` (a validator's `parseInput` failure among them)
+ * passes with the request's id set. Anything else, a `ZodError` included, is
+ * logged once and replaced by a generic 500 under the same id, because its
+ * message can carry SQL and its parameters.
  */
 function toClientError(error: unknown, name: string | undefined): unknown {
-	if (error instanceof AppError || error instanceof ApiError) return error;
+	if (error instanceof ApiError) return error;
 	if (isRedirect(error) || isNotFound(error)) return error;
 
 	const request = getRequest();
+	const requestId = requestIdOf(request);
+	if (error instanceof AppError) {
+		error.requestId = requestId;
+		return error;
+	}
 	logUnhandledError({
 		error,
-		requestId: request.headers.get("cf-ray") ?? crypto.randomUUID(),
+		requestId,
 		method: request.method,
 		route: `serverFn:${name || "unknown"}`,
 		env,
 	});
-	return new AppError("Internal server error", "INTERNAL", 500);
+	const internal = new AppError("Internal server error", "INTERNAL", 500);
+	internal.requestId = requestId;
+	return internal;
 }
 
 /**

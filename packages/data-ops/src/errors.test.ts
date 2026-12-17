@@ -63,6 +63,14 @@ describe("AppError", () => {
 		expect("field" in err).toBe(false);
 	});
 
+	it("has no requestId key until the server-function boundary sets one", () => {
+		const err = new AppError("Client not found", "NOT_FOUND", 404);
+
+		expect("requestId" in err).toBe(false);
+		err.requestId = "8f1c2d3e4a5b6c7d-WAW";
+		expect(err.requestId).toBe("8f1c2d3e4a5b6c7d-WAW");
+	});
+
 	it("accepts the domain code NOT_APPROVED", () => {
 		expect(new AppError("Account pending approval", "NOT_APPROVED", 403).code).toBe("NOT_APPROVED");
 	});

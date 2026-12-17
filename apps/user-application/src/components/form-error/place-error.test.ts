@@ -15,6 +15,10 @@ const wholeForm = (message: string, reference: string | null = null) => ({
 	form: { message, reference },
 });
 
+/** An `AppError` as the server-function boundary hands it on: with the request's id. */
+const withRequestId = (error: AppError, requestId: string): AppError =>
+	Object.assign(error, { requestId });
+
 describe("placeError — where a page shows a failed save (inputs name, surname, email)", () => {
 	it.each([
 		{
@@ -45,6 +49,14 @@ describe("placeError — where a page shows a failed save (inputs name, surname,
 		{
 			error: new AppError("Internal server error", "INTERNAL", 500),
 			shown: wholeForm("Internal server error"),
+		},
+		{
+			error: withRequestId(new AppError("Internal server error", "INTERNAL", 500), "r-5"),
+			shown: wholeForm("Internal server error", "Request ID: r-5"),
+		},
+		{
+			error: withRequestId(new AppError("Email already exists", "CONFLICT", 409, "email"), "r-6"),
+			shown: underInput("email", "Email already exists"),
 		},
 		{ error: new Error("Network down"), shown: wholeForm("Network down") },
 	])('$error.name $error.field "$error.message"', ({ error, shown }) => {
@@ -148,6 +160,21 @@ const THROWN: Array<{
 		thrown: "AppError INTERNAL",
 		error: new AppError("Internal server error", "INTERNAL", 500),
 		alert: { message: "Internal server error", reference: null },
+	},
+	{
+		thrown: "AppError INTERNAL with a request id",
+		error: withRequestId(new AppError("Internal server error", "INTERNAL", 500), "r-7"),
+		alert: { message: "Internal server error", reference: "Request ID: r-7" },
+	},
+	{
+		thrown: "AppError with a request id and a field no input has",
+		error: withRequestId(new AppError("Invalid ID format", "VALIDATION", 400, "id"), "r-8"),
+		alert: { message: "Invalid ID format", reference: "Request ID: r-8" },
+	},
+	{
+		thrown: "AppError with an empty request id",
+		error: withRequestId(new AppError("Client not found", "NOT_FOUND", 404), ""),
+		alert: { message: "Client not found", reference: null },
 	},
 	{
 		thrown: "plain Error",

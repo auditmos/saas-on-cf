@@ -366,8 +366,10 @@ describe("serverFnErrors — an unexpected error", () => {
 	it("logs the contract's record once, with the request's cf-ray as requestId", async () => {
 		request.headers = { "cf-ray": "8f1c2d3e4a5b6c7d-WAW" };
 
-		await invoke(await serverFn("direct", "createClientDirect"), CREATE);
+		const outcome = await invoke(await serverFn("direct", "createClientDirect"), CREATE);
 
+		const { error } = await arrivesAs(outcome.error);
+		expect(error).toMatchObject({ code: "INTERNAL", requestId: "8f1c2d3e4a5b6c7d-WAW" });
 		const record = loggedRecord();
 		expect(record).toEqual({
 			message: "unhandled_error",
@@ -379,9 +381,13 @@ describe("serverFnErrors — an unexpected error", () => {
 	});
 
 	it("logs a fresh UUID as requestId when the request has no cf-ray", async () => {
-		await invoke(await serverFn("direct", "createClientDirect"), CREATE);
+		const outcome = await invoke(await serverFn("direct", "createClientDirect"), CREATE);
 
-		expect(loggedRecord().requestId).toMatch(UUID);
+		const { requestId } = loggedRecord();
+		expect(requestId).toMatch(UUID);
+		expect((await arrivesAs(outcome.error)).error, "the browser's id is the log's").toMatchObject({
+			requestId,
+		});
 	});
 
 	it("logs serverFn:unknown when the function has no name", async () => {

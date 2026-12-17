@@ -66,6 +66,13 @@ export function codeForStatus(status: number): ErrorCode {
  */
 export class AppError extends Error {
 	declare readonly field?: string;
+	/**
+	 * The id user-application's server-function boundary (`serverFnErrors`)
+	 * logs the request under, set on every `AppError` that crosses it, so a user
+	 * has something to quote. No key until then. data-service ignores it: its
+	 * body carries the request's own id.
+	 */
+	declare requestId?: string;
 
 	constructor(
 		message: string,
