@@ -1,3 +1,19 @@
+# [1.18.0](https://github.com/auditmos/saas-on-cf/compare/v1.17.0...v1.18.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **biome:** no-middleware-json-response says middleware throws an AppError or an HTTPException ([8933ece](https://github.com/auditmos/saas-on-cf/commit/8933ece16674a029958148ff4af781b2b8218284))
+* **data-ops:** the log redacts DATABASE_HOST and each secret's encoded form, and names a subclass ([8681cbf](https://github.com/auditmos/saas-on-cf/commit/8681cbf2d20c5fc747d89db03ee06115fd964d65))
+* **data-service:** an HTTPException's body follows the shared precedence ([c3adb11](https://github.com/auditmos/saas-on-cf/commit/c3adb11004c5a8afd46d3843b241e6bc08be1996))
+* **data-service:** never log an AppError, whatever its status ([b24b1a8](https://github.com/auditmos/saas-on-cf/commit/b24b1a8948d2cfbe7eb1f28ba9dc3fcf1d427c86))
+* **data-service:** the log's route is the endpoint when a * middleware throws ([de2fde4](https://github.com/auditmos/saas-on-cf/commit/de2fde45c684bc3d30ad245a2b3d20eeedc1b5ee))
+
+
+### Features
+
+* **user-application:** a server function's error carries the request's id to the browser ([abd1656](https://github.com/auditmos/saas-on-cf/commit/abd16565e95596e53b7678edc1b928cbc405a6ed))
+
 # [1.17.0](https://github.com/auditmos/saas-on-cf/compare/v1.16.0...v1.17.0) (2026-12-17)
 
 
