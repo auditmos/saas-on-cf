@@ -6,8 +6,12 @@
 
 import { env } from "cloudflare:workers";
 import { RATE_LIMIT_POLICY, startInsideOneWindow } from "@repo/data-ops/rate-limit";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { withRateLimit } from "./rate-limit";
+
+// `requestIdOf` shares its module with the server-function boundary, whose
+// Start import needs the entry the Vite plugin generates; nothing here calls it.
+vi.mock("@tanstack/react-start/server", () => ({ getRequest: () => undefined }));
 
 function serverFnRule() {
 	const found = RATE_LIMIT_POLICY.find((r) => r.id === "ua:server-fn");
@@ -74,7 +78,7 @@ describe("withRateLimit", () => {
 		const headers = { "cf-connecting-ip": randIp() };
 		await spendBudget(headers);
 
-		const blocked = await call(headers);
+		const blocked = await call({ ...headers, "cf-ray": "8f1c2d3e4a5b6c7d-WAW" });
 
 		expect(blocked.status).toBe(429);
 		expect(blocked.headers.get("Content-Type")).toContain("application/json");
@@ -82,9 +86,24 @@ describe("withRateLimit", () => {
 			error: "Too many requests",
 			code: "RATE_LIMITED",
 			retryAfter: RULE.period,
+			requestId: "8f1c2d3e4a5b6c7d-WAW",
 		});
+		expect(blocked.headers.get("X-Request-Id")).toBe("8f1c2d3e4a5b6c7d-WAW");
 		expect(blocked.headers.get("Retry-After")).toBe(String(RULE.period));
 		expect(blocked.headers.get("X-RateLimit-Remaining")).toBe("0");
+	});
+
+	it("gives a throttled request without cf-ray one UUID, in its body and its X-Request-Id", async () => {
+		const headers = { "cf-connecting-ip": randIp() };
+		await spendBudget(headers);
+
+		const blocked = await call(headers);
+
+		const { requestId } = (await blocked.json()) as { requestId: string };
+		expect(requestId).toMatch(
+			/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+		);
+		expect(blocked.headers.get("X-Request-Id")).toBe(requestId);
 	});
 
 	it("does not render the app once a caller is throttled", async () => {
