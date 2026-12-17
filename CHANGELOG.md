@@ -1,3 +1,30 @@
+# [1.16.0](https://github.com/auditmos/saas-on-cf/compare/v1.15.0...v1.16.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **data-ops:** Better Auth logs one auth_log line without the query ([#88](https://github.com/auditmos/saas-on-cf/issues/88)) ([7fcca81](https://github.com/auditmos/saas-on-cf/commit/7fcca81f60db0e9aaf55c6255f9be1190559d586))
+* **data-ops:** redact every character of overlapping secrets ([#81](https://github.com/auditmos/saas-on-cf/issues/81)) ([cb39c49](https://github.com/auditmos/saas-on-cf/commit/cb39c493e1689680e4f21b0955f66910c5cfdbeb))
+* **data-ops:** the unhandled_error record holds no query parameter ([#88](https://github.com/auditmos/saas-on-cf/issues/88)) ([bd839ca](https://github.com/auditmos/saas-on-cf/commit/bd839ca4dde05f23f9e955b660ce88dc2e43b68b))
+* **data-service:** a session lookup that throws answers the logged 500, not 401 ([#87](https://github.com/auditmos/saas-on-cf/issues/87)) ([478394f](https://github.com/auditmos/saas-on-cf/commit/478394f943c5eacb04e80860d4c62d05634af0fe))
+* **data-service:** an unmatched route answers the contract's JSON 404 ([#82](https://github.com/auditmos/saas-on-cf/issues/82)) ([dcb13e1](https://github.com/auditmos/saas-on-cf/commit/dcb13e1806f71f44ce7bdc68e7d2b8e3d7cb831e))
+* **user-application:** a failed client fetch on Read and Update is never final ([#85](https://github.com/auditmos/saas-on-cf/issues/85)) ([a81074b](https://github.com/auditmos/saas-on-cf/commit/a81074bb9c4d02015e5d0b5fa7df8d8868b5ddcf))
+* **user-application:** a Read or Update page does not fetch a failed client again after a search ([#85](https://github.com/auditmos/saas-on-cf/issues/85)) ([f08eac2](https://github.com/auditmos/saas-on-cf/commit/f08eac26051c567289411017c3339378cb65eb79))
+* **user-application:** dashboard snippets show the validators' parseInput ([#84](https://github.com/auditmos/saas-on-cf/issues/84)) ([38a2d39](https://github.com/auditmos/saas-on-cf/commit/38a2d39f13bd3dcf44d4d33f2e6423e816ac974d))
+* **user-application:** sign-in and sign-up log no email or password with the database down ([#88](https://github.com/auditmos/saas-on-cf/issues/88)) ([c83928f](https://github.com/auditmos/saas-on-cf/commit/c83928f73ea6cf0009ed5130372d920bf66dfe5b))
+
+
+### Features
+
+* **user-application:** a client id is a UUID, checked by IdParamSchema before any query or request ([#85](https://github.com/auditmos/saas-on-cf/issues/85)) ([4cba012](https://github.com/auditmos/saas-on-cf/commit/4cba01298a6dc28cbfed9d4797520bd209f108ee))
+* **user-application:** connect-src allows the data-service origin under the dev server ([#83](https://github.com/auditmos/saas-on-cf/issues/83)) ([3ea9602](https://github.com/auditmos/saas-on-cf/commit/3ea9602c3d95de623e787d4c5f88fb2cc5121723))
+* **user-application:** FormInput ties its validator and server messages to the input ([#86](https://github.com/auditmos/saas-on-cf/issues/86)) ([dbe9a58](https://github.com/auditmos/saas-on-cf/commit/dbe9a584d72fb4225dfee08e7ac501b0d5fb696e))
+* **user-application:** only a validator's ZodError is VALIDATION; any other is a logged 500 ([#84](https://github.com/auditmos/saas-on-cf/issues/84)) ([1e76c82](https://github.com/auditmos/saas-on-cf/commit/1e76c826ee9268845f2c06b0375f01dbd3937ad3))
+* **user-application:** Read and Update pages show a failed client fetch in their alert ([#85](https://github.com/auditmos/saas-on-cf/issues/85)) ([212224f](https://github.com/auditmos/saas-on-cf/commit/212224fa8990485f44796b156cd6c3fb527b1600))
+* **user-application:** sign-in and sign-up tie each validator message to its input ([#86](https://github.com/auditmos/saas-on-cf/issues/86)) ([82ac220](https://github.com/auditmos/saas-on-cf/commit/82ac2202a84122ad3a31ef5cf032d9e1e02446fe))
+* **user-application:** the six create and update forms tie every message to its input ([#86](https://github.com/auditmos/saas-on-cf/issues/86)) ([a00d35c](https://github.com/auditmos/saas-on-cf/commit/a00d35c5dfcfb5cad75bc0ccdbaf3959cfd5f3a8))
+* **user-application:** usePlacedError drops a field's server message once its input changes ([#86](https://github.com/auditmos/saas-on-cf/issues/86)) ([4c9f1b8](https://github.com/auditmos/saas-on-cf/commit/4c9f1b8b5d5c94839ad1f11068b3bd870af4235d))
+
 # [1.15.0](https://github.com/auditmos/saas-on-cf/compare/v1.14.5...v1.15.0) (2026-12-16)
 
 
