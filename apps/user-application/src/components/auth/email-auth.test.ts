@@ -60,7 +60,7 @@ function typeInvalid(input: Input) {
 }
 
 /** Fills every input with a value its validator accepts and submits, as pressing Enter does. */
-function submitValid(form: typeof SIGNIN) {
+function submitValid(form: { inputs: Input[] }) {
 	for (const input of form.inputs) type(LABEL[input], VALID[input]);
 	submitFrom(LABEL.email);
 }
