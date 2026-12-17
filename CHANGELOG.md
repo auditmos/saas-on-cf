@@ -1,3 +1,24 @@
+# [1.17.0](https://github.com/auditmos/saas-on-cf/compare/v1.16.0...v1.17.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **biome:** [@ts-ignore](https://github.com/ts-ignore) fails lint ([#79](https://github.com/auditmos/saas-on-cf/issues/79)) ([955a98d](https://github.com/auditmos/saas-on-cf/commit/955a98d3a0c06e91f63c754f35910a9a9476c994))
+* **scripts:** the Biome plugin probe writes outside the repository ([#91](https://github.com/auditmos/saas-on-cf/issues/91)) ([8e95f2e](https://github.com/auditmos/saas-on-cf/commit/8e95f2e5fbfba8074464f5dc499fb513a9f6d815))
+* **user-application:** a failed sign-in leaves no unhandled promise rejection ([#93](https://github.com/auditmos/saas-on-cf/issues/93)) ([30a54f4](https://github.com/auditmos/saas-on-cf/commit/30a54f4e63771115639f0e1b895678ae0859e7a0))
+* **user-application:** a failed sign-up or a rejected auth call shows its alert without an unhandled rejection ([#93](https://github.com/auditmos/saas-on-cf/issues/93)) ([8d190e5](https://github.com/auditmos/saas-on-cf/commit/8d190e5e7ac5a80bca837e9e626c6a03e4ae0b10))
+* **user-application:** client tables and values stay inside their card at 320 px ([#92](https://github.com/auditmos/saas-on-cf/issues/92)) ([b261dc9](https://github.com/auditmos/saas-on-cf/commit/b261dc9d5680b6a69c661cc035244f477f059686))
+* **user-application:** the pattern tab bar scrolls inside the page at 320 px ([#92](https://github.com/auditmos/saas-on-cf/issues/92)) ([d5a262e](https://github.com/auditmos/saas-on-cf/commit/d5a262ef9a6578d8c7c52abbfc1b176c782683ac))
+* **user-application:** the root error page follows the app's theme ([#92](https://github.com/auditmos/saas-on-cf/issues/92)) ([8bbe68e](https://github.com/auditmos/saas-on-cf/commit/8bbe68e51966fe0673cd6dc24f1d4ed85410c020))
+* **user-application:** the root error page paints its whole screen in the theme ([#92](https://github.com/auditmos/saas-on-cf/issues/92)) ([932ccf9](https://github.com/auditmos/saas-on-cf/commit/932ccf9d23e60483cb8ce16d41bbc4e688f2b365))
+
+
+### Features
+
+* **data-service:** refuse to start without BETTER_AUTH_SECRET or BETTER_AUTH_BASE_URL ([#90](https://github.com/auditmos/saas-on-cf/issues/90)) ([57480a2](https://github.com/auditmos/saas-on-cf/commit/57480a213ec2e6c9ecca58da518848c8162ded86))
+* **data-service:** type BETTER_AUTH_SECRET and BETTER_AUTH_BASE_URL ([#90](https://github.com/auditmos/saas-on-cf/issues/90)) ([6577571](https://github.com/auditmos/saas-on-cf/commit/65775714ce8dc3996bb28bdfceaa718592a8789b))
+* declare BETTER_AUTH_COOKIE_DOMAIN in both Workers; the log keeps it readable ([#90](https://github.com/auditmos/saas-on-cf/issues/90)) ([46a64b8](https://github.com/auditmos/saas-on-cf/commit/46a64b83b03ad3dd2352f4c706a3070ccfbc409c))
+
 # [1.16.0](https://github.com/auditmos/saas-on-cf/compare/v1.15.0...v1.16.0) (2026-12-17)
 
 
