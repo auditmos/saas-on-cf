@@ -69,7 +69,7 @@ Response → React Query cache → Table render`}
 
 					{data && (
 						<>
-							<div className="border rounded">
+							<div className="border rounded overflow-x-auto">
 								<table className="w-full">
 									<thead className="bg-muted">
 										<tr>

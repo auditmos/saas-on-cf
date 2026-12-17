@@ -123,7 +123,7 @@ Response → React Query cache → Component`}
 
 					{client && (
 						<div className="border rounded p-4">
-							<div className="grid grid-cols-2 gap-2">
+							<div className="grid grid-cols-2 gap-2 wrap-break-word">
 								<span className="text-muted-foreground">ID:</span>
 								<span className="font-mono">{client.id}</span>
 								<span className="text-muted-foreground">Name:</span>

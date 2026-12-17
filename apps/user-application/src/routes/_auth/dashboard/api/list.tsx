@@ -68,7 +68,7 @@ Note: No SSR - client sees loading state on initial render`}
 
 					{data && (
 						<>
-							<div className="border rounded">
+							<div className="border rounded overflow-x-auto">
 								<table className="w-full">
 									<thead className="bg-muted">
 										<tr>
