@@ -12,12 +12,22 @@ export default class DataService extends WorkerEntrypoint<Env> {
 				"CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block",
 			);
 		}
+		const optionalEnv = env as unknown as Record<string, string | undefined>;
+		if (!optionalEnv.BETTER_AUTH_SECRET) {
+			throw new InvariantError(
+				"BETTER_AUTH_SECRET is required — set it in .dev.vars, or as a Worker secret, equal to user-application's",
+			);
+		}
+		if (!optionalEnv.BETTER_AUTH_BASE_URL) {
+			throw new InvariantError(
+				"BETTER_AUTH_BASE_URL is required — set it in .dev.vars, or as a Worker secret, equal to user-application's",
+			);
+		}
 		initDatabase({
 			host: env.DATABASE_HOST,
 			username: env.DATABASE_USERNAME,
 			password: env.DATABASE_PASSWORD,
 		});
-		const optionalEnv = env as unknown as Record<string, string | undefined>;
 		setAuth({
 			secret: optionalEnv.BETTER_AUTH_SECRET,
 			baseURL: optionalEnv.BETTER_AUTH_BASE_URL,
