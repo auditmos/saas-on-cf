@@ -1,0 +1,89 @@
+/**
+ * A thrown value that is not an `Error` (contract point 6, 2026-12-17). Hono
+ * hands `onError` only an `Error`, so without help such a value passes it by
+ * and the runtime answers its own 500, unlogged. Through the real `App`: it
+ * answers the JSON 500 with the request's id, and logs one `NonError` record.
+ */
+
+import { env } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../app";
+
+const SECRET = "pscale_pw_do_not_log_this";
+
+// Probe routes on the real App, registered before its router is built by the first request.
+App.get("/probe/route-throws", () => {
+	throw "the route threw a string";
+});
+App.use("/probe/middleware-throws/*", () => {
+	throw "the middleware threw a string";
+});
+App.get("/probe/middleware-throws/:id", (c) => c.json({ id: c.req.param("id") }));
+App.get("/probe/secret-throws", () => {
+	throw `connect failed with ${SECRET}`;
+});
+
+let logged: unknown[][] = [];
+
+beforeEach(() => {
+	logged = [];
+	vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+		logged.push(args);
+	});
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
+
+describe("a thrown value that is not an Error", () => {
+	it.each([
+		["a route handler", "/probe/route-throws", "/probe/route-throws", "the route threw a string"],
+		[
+			"a middleware",
+			"/probe/middleware-throws/c-1",
+			"/probe/middleware-throws/:id",
+			"the middleware threw a string",
+		],
+	])(
+		"from %s: the JSON 500 with the request's id, one NonError record",
+		async (_from, path, route, thrown) => {
+			const res = await App.fetch(
+				new Request(`http://localhost${path}`, { headers: { "x-request-id": "req-7" } }),
+				env,
+			);
+
+			expect(res.status).toBe(500);
+			expect(await res.json()).toEqual({
+				error: "Internal server error",
+				code: "INTERNAL",
+				requestId: "req-7",
+			});
+			expect(res.headers.get("x-request-id")).toBe("req-7");
+			expect(logged, "one record").toHaveLength(1);
+			expect(JSON.parse(logged[0]?.[0] as string)).toEqual({
+				message: "unhandled_error",
+				requestId: "req-7",
+				method: "GET",
+				route,
+				error: { name: "NonError", message: thrown },
+			});
+		},
+	);
+
+	it("redacts a secret the thrown value carries", async () => {
+		const res = await App.fetch(new Request("http://localhost/probe/secret-throws"), {
+			...env,
+			DATABASE_PASSWORD: SECRET,
+		} as Env);
+
+		expect(res.status).toBe(500);
+		expect(logged).toHaveLength(1);
+		const line = logged[0]?.[0] as string;
+		expect(JSON.parse(line).error).toEqual({
+			name: "NonError",
+			message: "connect failed with [redacted]",
+		});
+		expect(line).not.toContain(SECRET);
+	});
+});
