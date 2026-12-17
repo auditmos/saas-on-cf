@@ -50,6 +50,7 @@ describe("logUnhandledError", () => {
 	});
 
 	it.each([
+		"DATABASE_HOST",
 		"DATABASE_PASSWORD",
 		"DATABASE_USERNAME",
 		"API_TOKEN",
@@ -86,11 +87,67 @@ describe("logUnhandledError", () => {
 	it("redacts no env var outside the secret list", () => {
 		logUnhandledError({
 			...context,
-			env: { DATABASE_HOST: "ep-cool-host.neon.tech" },
-			error: new Error("cannot reach ep-cool-host.neon.tech"),
+			env: { ALLOWED_ORIGINS: "https://app.example.com" },
+			error: new Error("origin https://app.example.com refused"),
 		});
 
-		expect(onlyRecord().error.message).toBe("cannot reach ep-cool-host.neon.tech");
+		expect(onlyRecord().error.message).toBe("origin https://app.example.com refused");
+	});
+
+	/**
+	 * `name` is the error's own; where that says nothing (not a non-empty string,
+	 * or the "Error" a subclass such as Hono's `HTTPException` inherits), its
+	 * class's name; "Error" when the class has no usable name either.
+	 */
+	describe("the logged name", () => {
+		class HTTPException extends Error {}
+
+		function withName(error: Error, name: unknown): Error {
+			Object.defineProperty(error, "name", { configurable: true, writable: true, value: name });
+			return error;
+		}
+
+		function unreadableName(error: Error): Error {
+			Object.defineProperty(error, "name", {
+				get() {
+					throw new Error("no name");
+				},
+			});
+			return error;
+		}
+
+		function withConstructor(error: Error, errorClass: unknown): Error {
+			Object.defineProperty(error, "constructor", { configurable: true, value: errorClass });
+			return error;
+		}
+
+		const subclass = () => new HTTPException("x");
+
+		it.each<[string, string, () => unknown]>([
+			["a subclass that leaves the inherited Error", "HTTPException", subclass],
+			["an own name", "UpstreamError", () => withName(subclass(), "UpstreamError")],
+			["an empty name", "HTTPException", () => withName(subclass(), "")],
+			["a number as name", "HTTPException", () => withName(subclass(), 42)],
+			["a symbol as name", "HTTPException", () => withName(subclass(), Symbol("s"))],
+			[
+				"Object.create(null) as name",
+				"HTTPException",
+				() => withName(subclass(), Object.create(null)),
+			],
+			["a name whose getter throws", "HTTPException", () => unreadableName(subclass())],
+			["a plain Error", "Error", () => new Error("x")],
+			["a class without a name", "Error", () => withConstructor(new Error("x"), class {})],
+			["a constructor that is not a function", "Error", () => withConstructor(new Error("x"), 1)],
+			[
+				"no name and no class",
+				"Error",
+				() => withConstructor(withName(new Error("x"), ""), undefined),
+			],
+		])("%s → %s", (_case, name, thrown) => {
+			logUnhandledError({ ...context, error: thrown() });
+
+			expect(onlyRecord().error.name).toBe(name);
+		});
 	});
 
 	it.each([
@@ -266,8 +323,6 @@ describe("logUnhandledError", () => {
 			["message", { a: 1 }, "message", "[object Object]"],
 			["message", undefined, "message", "undefined"],
 			["message", 10n, "message", "10"],
-			["name", Symbol("s"), "name", "Symbol(s)"],
-			["name", Object.create(null), "name", "[object Object]"],
 			["message", UNREADABLE, "message", "[unreadable]"],
 		] as const)("logs a %s of %o as String(value)", (field, form, key, expected) => {
 			logUnhandledError({ ...context, error: errorWith(field, form) });

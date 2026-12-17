@@ -1,7 +1,7 @@
 /**
  * Guardrail for the log's redaction (contract point 6): the value of every
  * secret env var either Worker reads is `[redacted]` in a logged error's
- * message and stack. Every env var the apps declare must be classified below,
+ * message and stack, as written and percent-encoded. Every env var the apps declare must be classified below,
  * so a credential added to either app cannot reach the log unnoticed.
  */
 
@@ -13,8 +13,9 @@ import { declaredEnvVars } from "./worker-env";
 
 const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
 
-/** Credentials: never in the log. */
+/** Credentials, and the database's address: never in the log. */
 const SECRET = [
+	"DATABASE_HOST",
 	"DATABASE_PASSWORD",
 	"DATABASE_USERNAME",
 	"BETTER_AUTH_SECRET",
@@ -25,7 +26,6 @@ const SECRET = [
 /** No credential, and what a reader of the log needs to place the failure. */
 const READABLE = [
 	"CLOUDFLARE_ENV",
-	"DATABASE_HOST",
 	"ALLOWED_ORIGINS",
 	"BETTER_AUTH_BASE_URL",
 	"BETTER_AUTH_COOKIE_DOMAIN",
@@ -91,6 +91,16 @@ describe("log redaction covers every env var the Workers declare", () => {
 
 		expect(logged[position]).toContain("[redacted]");
 		expect(JSON.stringify(logged)).not.toContain(value);
+	});
+
+	it.each(ROWS)("redacts $key percent-encoded in the $position", ({ key, position }) => {
+		const value = `p@ss/${key}:1`;
+		const encoded = encodeURIComponent(value);
+
+		const logged = logWith(key, value, POSITIONS[position](encoded));
+
+		expect(logged[position]).toContain("[redacted]");
+		expect(JSON.stringify(logged)).not.toContain(encoded);
 	});
 
 	it.each(READABLE)("leaves %s readable", (key) => {

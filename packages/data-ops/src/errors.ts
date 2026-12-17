@@ -132,12 +132,14 @@ export function validationError(error: ZodFailure): AppError {
 
 /**
  * Env values that must never reach the log: every credential either Worker
- * reads (`scripts/log-redaction.test.ts` holds both apps to this list). No
- * caller passes a request's credentials in, but an upstream driver can echo
- * the one it was handed back inside an error message, and that message is
- * logged verbatim.
+ * reads, and the database's host, as in every template
+ * (`scripts/log-redaction.test.ts` holds both apps to this list). No caller
+ * passes a request's credentials in, but an upstream driver can echo the one
+ * it was handed back inside an error message, and that message is logged
+ * verbatim.
  */
 const SECRET_ENV_KEYS = [
+	"DATABASE_HOST",
 	"DATABASE_PASSWORD",
 	"DATABASE_USERNAME",
 	"API_TOKEN",
@@ -148,15 +150,31 @@ const SECRET_ENV_KEYS = [
 /** Short values would match too much unrelated text to be worth substituting. */
 const MIN_REDACTABLE_LENGTH = 8;
 
+/**
+ * Every secret value of 8 or more characters (counted as written), each also
+ * percent-encoded where that differs: the form a connection string carries it in.
+ */
 function secretValues(env: unknown): string[] {
 	if (typeof env !== "object" || env === null) return [];
 	const record = env as Record<string, unknown>;
 	const found: string[] = [];
 	for (const key of SECRET_ENV_KEYS) {
 		const value = record[key];
-		if (typeof value === "string" && value.length >= MIN_REDACTABLE_LENGTH) found.push(value);
+		if (typeof value === "string" && value.length >= MIN_REDACTABLE_LENGTH) {
+			found.push(value, ...encodedForm(value));
+		}
 	}
 	return found;
+}
+
+/** `encodeURIComponent(value)` where it differs; none for a lone surrogate, which has no encoded form. */
+function encodedForm(value: string): string[] {
+	try {
+		const encoded = encodeURIComponent(value);
+		return encoded === value ? [] : [encoded];
+	} catch {
+		return [];
+	}
 }
 
 interface Span {
@@ -277,15 +295,38 @@ function readField(error: Error, key: "name" | "message" | "stack"): unknown {
 	}
 }
 
+/**
+ * The error's own `name`; its class's name where `name` says nothing: not a
+ * non-empty string, or the inherited "Error" that a subclass such as Hono's
+ * `HTTPException` leaves; "Error" when the class has no usable name either.
+ */
+function errorName(error: Error): string {
+	const own = readField(error, "name");
+	if (typeof own === "string" && own !== "" && own !== "Error") return own;
+	return className(error) ?? "Error";
+}
+
+/** The name of `error`'s constructor when it is a non-empty string; nothing when reading it throws. */
+function className(error: Error): string | undefined {
+	try {
+		const errorClass: unknown = error.constructor;
+		if (typeof errorClass !== "function") return undefined;
+		const name: unknown = errorClass.name;
+		return typeof name === "string" && name !== "" ? name : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 /** A logged text without its secrets and without a failed query's parameters. */
 function redactLogged(text: string, secrets: string[]): string {
 	return redact(text, secrets, paramSpans(text));
 }
 
 /**
- * Never throws, whatever was thrown: a field that is not a string is logged as
- * `String(value)`, one that cannot be read as `[unreadable]`, and a `stack`
- * that is not a string is left out.
+ * Never throws, whatever was thrown: a `message` that is not a string is
+ * logged as `String(value)`, one that cannot be read as `[unreadable]`; a
+ * `name` follows `errorName`; a `stack` that is not a string is left out.
  */
 function describeError(
 	error: unknown,
@@ -293,12 +334,9 @@ function describeError(
 ): { name: string; message: string; stack?: string } {
 	if (!isError(error)) return { name: "NonError", message: redactLogged(toText(error), secrets) };
 
-	const field = (key: "name" | "message"): string => {
-		const value = readField(error, key);
-		return value === UNREADABLE ? "[unreadable]" : toText(value);
-	};
-	const name = field("name");
-	const message = field("message");
+	const name = errorName(error);
+	const rawMessage = readField(error, "message");
+	const message = rawMessage === UNREADABLE ? "[unreadable]" : toText(rawMessage);
 	const stack = readField(error, "stack");
 	return {
 		name: redactLogged(name, secrets),

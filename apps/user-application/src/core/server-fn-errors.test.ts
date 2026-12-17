@@ -397,6 +397,7 @@ describe("serverFnErrors — an unexpected error", () => {
 
 	// user-application's secrets, as its worker-configuration.d.ts declares them.
 	it.each([
+		"DATABASE_HOST",
 		"DATABASE_PASSWORD",
 		"DATABASE_USERNAME",
 		"BETTER_AUTH_SECRET",

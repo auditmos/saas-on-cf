@@ -174,7 +174,10 @@ describe("expected, handled responses are not logged as unexpected failures", ()
 		const res = await app.fetch(new Request("http://localhost/clients/c-1"), env);
 
 		expect(res.status).toBe(503);
-		expect(onlyRecord().message).toBe("unhandled_error");
+		expect(onlyRecord()).toMatchObject({
+			message: "unhandled_error",
+			error: { name: "HTTPException" },
+		});
 	});
 });
 
