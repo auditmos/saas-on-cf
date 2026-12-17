@@ -1,3 +1,13 @@
+## [1.18.2](https://github.com/auditmos/saas-on-cf/compare/v1.18.1...v1.18.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* an AppError whose status is not an integer from 400 to 599 is a logged 500 ([6889be4](https://github.com/auditmos/saas-on-cf/commit/6889be4c7ffed3e8601b64a9d894e0811ae100e2))
+* **data-service:** a thrown value that is not an Error reaches onErrorHandler ([d1ed378](https://github.com/auditmos/saas-on-cf/commit/d1ed378e7e872033698fc643428d6a99f89a93dc))
+* **user-application:** /api/health never answers the binding failure's message ([e66784a](https://github.com/auditmos/saas-on-cf/commit/e66784a0a650f245807aa3f7f0a03fd79520f050))
+* **user-application:** a throttled server function answers with its request id ([4ec91c1](https://github.com/auditmos/saas-on-cf/commit/4ec91c12cff8e9c5b5d441e39a09c224463686fa))
+
 ## [1.18.1](https://github.com/auditmos/saas-on-cf/compare/v1.18.0...v1.18.1) (2026-12-17)
 
 
