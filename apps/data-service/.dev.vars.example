@@ -11,3 +11,6 @@ API_TOKEN=
 # Comma-separated list of allowed origins for CORS. Ignored in dev, which allows
 # http://localhost:3000 and http://127.0.0.1:3000 only.
 ALLOWED_ORIGINS=
+
+BETTER_AUTH_SECRET=
+BETTER_AUTH_BASE_URL=
