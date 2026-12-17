@@ -13,10 +13,6 @@ interface EmailAuthProps {
 	mode: "signin" | "signup";
 }
 
-interface AuthError {
-	message: string;
-}
-
 /** Better Auth's message; the code is the contract's for its status, not Better Auth's own. */
 function authError(error: { message?: string; status?: number }, fallback: string): AppError {
 	const status = error.status ?? 400;
@@ -107,7 +103,8 @@ export function EmailAuth({ mode }: EmailAuthProps) {
 					{mutation.isError && (
 						<Alert variant="destructive">
 							<AlertDescription>
-								{(mutation.error as AuthError).message ?? "Something went wrong"}
+								{/* The call may reject with anything: a value without a message, or an empty one. */}
+								{mutation.error?.message || "Something went wrong"}
 							</AlertDescription>
 						</Alert>
 					)}

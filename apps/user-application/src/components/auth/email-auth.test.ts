@@ -141,4 +141,44 @@ describe("submitting: a failure shows its message in the alert and leaves no rej
 		await waitFor(() => expect(alertText()).toBe("Invalid email or password"));
 		expect(await unhandledRejections()).toEqual([]);
 	});
+
+	it("sign-up, Better Auth answers with an error", async () => {
+		auth.signUp.mockResolvedValue({
+			data: null,
+			error: { message: "User already exists. Use another email.", status: 422 },
+		});
+		await openPage(SIGNUP.load, "/signup");
+
+		submitValid(SIGNUP);
+
+		await waitFor(() => expect(alertText()).toBe("User already exists. Use another email."));
+		expect(await unhandledRejections()).toEqual([]);
+	});
+
+	// What the call can reject with, and what the alert says: an error's message, else the fallback.
+	it.each([
+		{
+			thrown: "a TypeError with a message",
+			reason: new TypeError("Failed to fetch"),
+			shown: "Failed to fetch",
+		},
+		{
+			thrown: "an Error with an empty message",
+			reason: new Error(""),
+			shown: "Something went wrong",
+		},
+		{ thrown: "a string", reason: "offline", shown: "Something went wrong" },
+		{ thrown: "undefined", reason: undefined, shown: "Something went wrong" },
+	])(
+		"sign-in, the call itself rejects with $thrown: the alert shows $shown",
+		async ({ reason, shown }) => {
+			auth.signIn.mockRejectedValue(reason);
+			await openPage(SIGNIN.load, "/signin");
+
+			submitValid(SIGNIN);
+
+			await waitFor(() => expect(alertText()).toBe(shown));
+			expect(await unhandledRejections()).toEqual([]);
+		},
+	);
 });
