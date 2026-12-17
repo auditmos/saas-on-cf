@@ -362,7 +362,7 @@ new ApiError(message, status, code?, field?, requestId?) // via toApiError(res, 
 | `code` | An `ErrorCode`: `VALIDATION`, `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `INTERNAL`, `NOT_APPROVED`. Optional on `ApiError`: a body without a known code gives `undefined` |
 | `status` | HTTP status |
 | `field` | Which input the message belongs to, e.g. `"email"`; absent when none |
-| `requestId` | `ApiError` only: the id data-service logged the request under, for the user to quote |
+| `requestId` | The id to quote. On an `ApiError`, the one data-service logged the request under; on an `AppError`, the one the boundary below set (never passed to the constructor) |
 
 #### Where it gets thrown
 
@@ -399,11 +399,14 @@ through it:
 
 | Thrown | The browser receives | Logged |
 |--------|----------------------|--------|
-| `AppError` | the same `AppError` | no |
-| a validator's `parseInput` failure (an `AppError`) | `validationError(error)`: `VALIDATION`, 400, the first issue's message, `field` = its path joined by "." | no |
-| `ApiError` (a binding call's) | the same `ApiError` | no: data-service logged it |
+| `AppError` | the same `AppError`, with the request's id as `requestId` | no |
+| a validator's `parseInput` failure (an `AppError`) | `validationError(error)`: `VALIDATION`, 400, the first issue's message, `field` = its path joined by ".", and the request's id | no |
+| `ApiError` (a binding call's) | the same `ApiError`, data-service's id unchanged | no: data-service logged it |
 | `redirect()`, `notFound()` | the same value | no |
-| anything else, any other `ZodError` included | `AppError("Internal server error", "INTERNAL", 500)` | once, through `logUnhandledError`, with `route: "serverFn:<name>"` and the request's `cf-ray` (else a UUID) as `requestId` |
+| anything else, any other `ZodError` included | `AppError("Internal server error", "INTERNAL", 500)`, with the request's id | once, through `logUnhandledError`, with `route: "serverFn:<name>"` and the request's id as `requestId` |
+
+The request's id is its `cf-ray`, else a UUID drawn once per request, so the
+log record, the browser's error and every nested server function share it.
 
 The real message of an unexpected error goes only to the log, because a
 Drizzle message carries the SQL and its parameters.
@@ -438,8 +441,8 @@ failed", and "Failed to delete client" for a delete.
 #### Rendering it
 
 An error thrown in a server function arrives in the browser as the same class
-with the same fields: an `AppError` with `message`, `code`, `status` and
-`field`, an `ApiError` with those and `requestId`. TanStack Start would
+with the same fields: an `AppError` and an `ApiError`, each with `message`,
+`code`, `status`, `field` and `requestId`. TanStack Start would
 otherwise keep only the message (router-core's `ShallowErrorPlugin`);
 `appErrorAdapter` and `apiErrorAdapter` in [`core/errors.ts`](./src/core/errors.ts),
 registered as `serializationAdapters` in [`src/start.tsx`](./src/start.tsx),
@@ -454,7 +457,7 @@ the one placement rule:
 |---------------------|-------|
 | names one of the inputs (`"email"`) | under that input |
 | `data.<input>` (`"data.name"`: the update functions wrap their input in `{ id, data }`) | under `<input>` |
-| anything else, or none | a whole-form alert, with "Request ID: &lt;id&gt;" under it when the `ApiError` has one |
+| anything else, or none | a whole-form alert, with "Request ID: &lt;id&gt;" under it when the `ApiError` or `AppError` has one |
 
 ```tsx
 const placed = usePlacedError(mutation.error, ["name", "surname", "email"]);
@@ -510,8 +513,8 @@ Where the route's loader awaits its query instead (`ensureQueryData`, or
 error is thrown before the page renders, and the root `errorComponent`,
 [`DefaultCatchBoundary`](./src/components/default-catch-boundary.tsx), shows it
 instead. Its text is `errorAlert(error)`, the function behind every whole-form
-alert, so a Binding page's `ApiError` shows its request id there too. A Direct
-load fails with an `AppError`, which has none.
+alert, so a Binding page's `ApiError` shows its request id there too, and so
+does a Direct page's `AppError`, with the id the boundary set.
 
 Invalid input is caught twice: TanStack Form runs its own field validators in
 the browser before anything is sent (see [Field Validators](#field-validators)),

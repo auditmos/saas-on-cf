@@ -150,8 +150,8 @@ function logServerError(c: Context, err: Error, status: number, requestId: strin
 /**
  * Writes the body of every thrown error. A service's expected failure arrives
  * as the `AppError` that `unwrap` threw; middleware throws an `AppError` or an
- * `HTTPException`; anything else is unexpected. Hono hands `onError` only `Error` instances;
- * anything else thrown propagates past it.
+ * `HTTPException`; anything else is unexpected. Hono hands `onError` only
+ * `Error` instances; anything else thrown propagates past it.
  */
 export async function onErrorHandler(err: Error, c: Context) {
 	// `requestId()` runs first in app.ts and has already set the X-Request-Id header.
