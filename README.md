@@ -92,7 +92,12 @@ Each package has its own `AGENTS.md` with detailed structure, patterns, and work
 
 ## Brainstormer
 
-Planning skills ([brainstormer](https://github.com/auditmos/brainstormer)) are pre-configured via `extraKnownMarketplaces` and `enabledPlugins` in `.claude/settings.json`. They install automatically on first open.
+Planning skills ([brainstormer](https://github.com/auditmos/brainstormer)) are optional. `.claude/settings.json` does not enable them, so a clone installs only what its user chooses:
+
+```bash
+/plugin marketplace add auditmos/brainstormer
+/plugin install tdd@brainstormer
+```
 
 To update to the latest brainstormer skills:
 

@@ -32,51 +32,63 @@
 			}
 		]
 	},
-	"enabledPlugins": {
-		"ask@brainstormer": true,
-		"blueprint@brainstormer": true,
-		"carve@brainstormer": true,
-		"dispatch@brainstormer": true,
-		"lean@brainstormer": true,
-		"tdd@brainstormer": true,
-		"brainstorm@brainstormer": true
-	},
-	"extraKnownMarketplaces": {
-		"brainstormer": {
-			"source": {
-				"source": "github",
-				"repo": "auditmos/brainstormer"
-			}
-		}
-	},
 	"permissions": {
 		"allow": [
 			"Bash(tail:*)",
 			"Bash(cat:*)",
 			"Bash(grep:*)",
 			"Bash(find:*)",
-			"Bash(awk:*)",
 			"Bash(ls:*)",
-			"WebFetch(domain:tanstack.com/start/latest)",
-			"WebFetch(domain:tanstack.com/router/latest)",
-			"WebFetch(domain:tanstack.com/query/latest)",
-			"WebFetch(domain:tanstack.com/form/latest)",
-			"WebFetch(domain:ui.shadcn.com/docs)",
-			"WebFetch(domain:hono.dev/docs/getting-started/cloudflare-workers)",
-			"WebFetch(domain:better-auth.com/docs/introduction)",
-			"WebFetch(domain:pnpm.io/workspaces)",
-			"WebFetch(domain:tailwindcss.com/docs/installation/using-vite)",
-			"WebFetch(domain:vite.dev/guide/)",
-			"WebFetch(domain:orm.drizzle.team/docs/overview)",
-			"WebFetch(domain:react.dev/reference/react)",
-			"WebFetch(domain:neon.com/docs/introduction)",
-			"WebFetch(domain:developers.cloudflare.com/directory)",
+			"WebFetch(domain:tanstack.com)",
+			"WebFetch(domain:ui.shadcn.com)",
+			"WebFetch(domain:react.dev)",
+			"WebFetch(domain:better-auth.com)",
+			"WebFetch(domain:tailwindcss.com)",
 			"WebFetch(domain:tweakcn.com)",
+			"WebFetch(domain:developers.cloudflare.com)",
+			"WebFetch(domain:hono.dev)",
+			"WebFetch(domain:pnpm.io)",
+			"WebFetch(domain:vite.dev)",
+			"WebFetch(domain:orm.drizzle.team)",
+			"WebFetch(domain:neon.com)",
 			"mcp__ide__getDiagnostics",
 			"Bash(pnpm types:*)",
 			"Bash(pnpm lint:*)",
-			"Bash(pnpm view:*)"
+			"Bash(pnpm view:*)",
+			"Bash(pnpm lint:ci)",
+			"Bash(pnpm test *)",
+			"Bash(pnpm knip)",
+			"Bash(pnpm vitest *)",
+			"Bash(pnpm install)",
+			"Bash(pnpm run types)",
+			"Bash(pnpm run lint)",
+			"Bash(pnpm run lint:ci)",
+			"Bash(pnpm run test)",
+			"Bash(pnpm run test:coverage)",
+			"Bash(pnpm run knip)",
+			"Bash(pnpm run build:data-ops)",
+			"Bash(pnpm run bundle:check)",
+			"Bash(pnpm --filter data-service test *)",
+			"Bash(pnpm --filter user-application test *)",
+			"Bash(pnpm --filter data-ops test *)",
+			"Bash(pnpm --filter @repo/data-ops test *)",
+			"Bash(pnpm --filter data-service run cf-typegen)",
+			"Bash(pnpm --filter user-application run cf-typegen)",
+			"Bash(gh repo view *)",
+			"Bash(gh issue list *)",
+			"Bash(gh issue view *)",
+			"Bash(gh label list *)"
 		],
-		"deny": ["Bash(rm -rf:*)", "Read(./.env)", "Read(./.env.*)"]
+		"deny": [
+			"Bash(rm -rf:*)",
+			"Read(**/.env)",
+			"Read(**/.env.*)",
+			"Read(!.env.example)",
+			"Read(**/.dev.vars)",
+			"Read(**/.dev.vars.*)",
+			"Read(!.dev.vars*.example)",
+			"Read(**/.staging.vars)",
+			"Read(**/.production.vars)"
+		]
 	}
 }
