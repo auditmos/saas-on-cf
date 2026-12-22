@@ -56,6 +56,7 @@ Installs all dependencies and builds data-ops package.
 ## Development
 
 ```bash
+pnpm dev                       # both apps, on the two ports below
 pnpm run dev:user-application  # TanStack Start app (port 3000)
 pnpm run dev:data-service      # Hono backend service (port 8788)
 ```
@@ -66,11 +67,11 @@ pnpm run dev:data-service      # Hono backend service (port 8788)
 pnpm dev:portless              # both apps, through https://portless.sh
 ```
 
-One command starts both apps at `https://<name>.localhost` (user-application) and `https://api.<name>.localhost` (data-service). `<name>` is the project's name: `pnpm run init-project` sets it in [portless.json](./portless.json). Several projects can run at once without a port clash. The two scripts above keep working as they are, and neither way needs an edit in `.dev.vars` or `.env`: under portless the apps take their URLs and the cookie domain from the variables portless sets.
+One command starts both apps at `https://<name>.localhost` (user-application) and `https://api.<name>.localhost` (data-service). `<name>` is the project's name: `pnpm run init-project` sets it in [portless.json](./portless.json). Several projects can run at once without a port clash. The scripts above keep working as they are, and neither way needs an edit in `.dev.vars` or `.env`: under portless the apps take their URLs and the cookie domain from the variables portless sets.
 
 - **First run:** portless asks for `sudo` (it listens on port 443) and adds a local certificate authority to the system's trust store.
 - **Undo:** `pnpm exec portless clean` removes what portless added, for every project on the machine.
-- **Bypass:** `PORTLESS=0 pnpm exec portless`, run in `apps/user-application` or `apps/data-service`, starts that app without the proxy, as its `dev:*` script does. At the root, use the `dev:*` scripts: `PORTLESS=0 pnpm dev:portless` stops with "No command provided".
+- **Bypass:** `PORTLESS=0 pnpm dev:portless` starts both apps without the proxy, on ports 3000 and 8788, as `pnpm dev` does. `PORTLESS=0 pnpm exec portless`, run in `apps/user-application` or `apps/data-service`, starts that app alone, as its `dev:*` script does.
 - **Git worktrees:** a linked worktree gets its own pair of URLs, prefixed with the last part of its branch name: `https://fix-ui.<name>.localhost` and `https://fix-ui.api.<name>.localhost` for `feature/fix-ui`. Its local Workers get their own names, so its frontend reaches its own data-service. A new worktree needs its own `.dev.vars` file in both apps and a `pnpm run setup`; git copies neither.
 - **Sign-in is shared** between the checkouts of one project: the session cookie belongs to `<name>.localhost` and every subdomain of it.
 

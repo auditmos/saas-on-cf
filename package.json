@@ -8,6 +8,7 @@
 		"setup": "pnpm i && pnpm run build:data-ops",
 		"build:data-ops": "pnpm run --filter data-ops build",
 		"bundle:check": "pnpm --filter user-application exec vite build --mode production --manifest && node scripts/check-client-bundle.mts",
+		"dev": "pnpm run --parallel --filter user-application --filter data-service dev",
 		"dev:portless": "portless",
 		"dev:user-application": "pnpm run --filter user-application dev",
 		"deploy:staging:user-application": "pnpm run build:data-ops && pnpm run --filter user-application deploy:staging",

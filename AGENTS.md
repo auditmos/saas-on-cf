@@ -17,6 +17,7 @@ Each has its own `AGENTS.md` with package-specific patterns. Every coding agent 
 ```bash
 pnpm run init-project             # name the project, create env files, set custom domains (--help lists flags)
 pnpm run setup                    # install + build data-ops
+pnpm dev                          # both apps, on 3000 and 8788
 pnpm run dev:user-application     # frontend dev (port 3000)
 pnpm run dev:data-service         # API dev (port 8788)
 pnpm dev:portless                 # opt-in: both, at https://<name>.localhost and https://api.<name>.localhost
@@ -39,7 +40,7 @@ pnpm run knip                     # unused files, exports and dependencies
 `pnpm dev:portless` runs both `dev` scripts behind portless, which gives each app its port in `PORT` and both URLs in `PORTLESS_URL_*`. `scripts/portless.ts` is the one place that reads those URLs; without them everything is as before. Never put a `--port` back into a `dev` script.
 
 - The first run asks for `sudo` (port 443) and adds a certificate authority to the system's trust store. An agent never accepts that: start a proxy that installs nothing first, with its own state directory, `PORTLESS_STATE_DIR=<scratch> PORTLESS_PORT=1355 pnpm exec portless proxy start --unprivileged --https --skip-trust -p 1355`, run `pnpm dev:portless` with the same two variables, and stop it with `pnpm exec portless proxy stop`
-- `PORTLESS=0 pnpm exec portless` in an app's folder runs that app without the proxy (bypass); at the root use the `dev:*` scripts. `pnpm exec portless clean` undoes what portless installed
+- Bypass, without the proxy: `PORTLESS=0 pnpm dev:portless` at the root runs the root's `dev` script, both apps on 3000 and 8788; `PORTLESS=0 pnpm exec portless` in an app's folder runs that app. `pnpm exec portless clean` undoes what portless installed
 - A linked git worktree gets its own URLs (`https://<branch>.<name>.localhost`) and its own local Worker names. A new worktree first needs its `.dev.vars` files in both apps and `pnpm run setup`
 - Sign-in is shared between the checkouts of one project: the cookie domain is `<name>.localhost`
 - CI, builds and deploys never use portless
