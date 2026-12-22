@@ -401,7 +401,7 @@ describe("serverFnErrors — an unexpected error", () => {
 		expect(loggedRecord().route).toBe("serverFn:unknown");
 	});
 
-	// user-application's secrets, as its worker-configuration.d.ts declares them.
+	// user-application's secrets, as its cloudflare.config.ts declares them.
 	it.each([
 		"DATABASE_HOST",
 		"DATABASE_PASSWORD",

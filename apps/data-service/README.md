@@ -6,7 +6,7 @@ Modular web application template - data service (backend package)
 
 Hono HTTP API Worker: the `clients` REST endpoints behind session or bearer auth, called by the user application over a service binding or from the browser. Cloudflare primitives such as queues or Durable Objects are added here when a project needs them; none ship.
 
-- **`wrangler.jsonc`** - Definitions for Cloudflare primitives.
+- **`cloudflare.config.ts`** - The Worker and its bindings, one complete configuration per mode (`development`, `test`, `staging`, `production`). Read by the `cf` CLI; there is no Wrangler configuration file.
 
 ### Directory Structure
 
@@ -17,12 +17,13 @@ Hono Framework.
 Route definitions with validation.
 
 ##### [`src/hono/middleware/`](./src/hono/middleware)
-Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every **thrown** error as `{ error, code, field?, requestId }` and logs each thrown `HTTPException` of 500 or more and each unexpected error once through `logUnhandledError`; an `AppError` whose status is an integer from 400 to 599 is never logged, a 5xx included; one with any other status is a logged generic 500. A thrown value that is not an `Error` reaches it through `catchNonError`, registered after the header middlewares (`requestId()`, secure headers, CORS), as a logged `NonError` and the generic 500 with their headers. A schema failure reaches it from `validate` (`src/hono/validation.ts`) as 400 `VALIDATION`, an unmatched route from `App.notFound` (`src/hono/app.ts`) as 404 `NOT_FOUND`. Not through it, deliberately: the `/health/ready` 503 readiness body, whose failed database check logs a `health_check_failed` line instead.
+Auth (session cookie or bearer token), CORS, secure headers, rate limiting, and `onErrorHandler`, which writes every **thrown** error as `{ error, code, field?, requestId }` and logs each thrown `HTTPException` of 500 or more and each unexpected error once through `logUnhandledError`; an `AppError` whose status is an integer from 400 to 599 is never logged, a 5xx included; one with any other status is a logged generic 500. A thrown value that is not an `Error` reaches it through `catchNonError`, registered after the header middlewares (`requestId()`, secure headers, CORS), as a logged `NonError` and the generic 500 with their headers. A schema failure reaches it from `validate` (`src/hono/validation.ts`) as 400 `VALIDATION`, an unmatched route from `App.notFound` (`src/hono/app.ts`) as 404 `NOT_FOUND`. Not through it, deliberately: the `/health/ready` 503 readiness body, whose failed database check logs a `health_check_failed` line instead.
 
 ##### [`src/hono/services/`](./src/hono/services)
 Business logic layer. Services return `Result<T>` from `@repo/data-ops/errors` for expected failures; handlers `unwrap` it, so a failure reaches `onErrorHandler` as an `AppError`.
 
-- **`app.ts`** - Main entrypoint
+- **`src/hono/app.ts`** - The Hono app: the middleware chain and the two routers
+- **`src/index.ts`** - The Worker entrypoint (`WorkerEntrypoint`): initializes the database and Better Auth, then hands each request to the app
 
 ##### Endpoints
 
@@ -45,7 +46,8 @@ Registered in [`app.ts`](./src/hono/app.ts). There are two routers and no others
 
 🔒 = a Better Auth session cookie **or** `Authorization: Bearer <API_TOKEN>`.
 Without a valid bearer, a missing or invalid session answers 401 `UNAUTHORIZED`;
-a session lookup that fails (database down) answers the logged 500 `INTERNAL`.
+a session whose account is not approved yet answers 403 `NOT_APPROVED`, as the
+frontend does (the root README says how to approve one); a session lookup that fails (database down) answers the logged 500 `INTERNAL`.
 
 The guard is `clients.use("*", requireSession)`, so it covers reads as well as
 writes and applies to any route added to this router later — client names and
@@ -55,79 +57,70 @@ route states a threshold of its own.
 
 The Worker serves HTTP and nothing else — there is no cron, queue, Durable
 Object, or Workflow. Adding one means adding its binding or trigger to
-`wrangler.jsonc` in the same change; `scripts/worker-surface.test.ts` fails on a
+`cloudflare.config.ts` in the same change; `scripts/worker-surface.test.ts` fails on a
 handler that nothing can fire, because such a handler is silently dead.
 
-### Environment Variables
+### Secrets
 
-Config files in `apps/data-service/`:
-- `.dev.vars` - Local development
-- `.staging.vars` - Staging
-- `.production.vars` - Production
+One file per mode, never committed, each with a committed and empty `.example` beside it:
 
-Sample file with the minimum set of values - [.dev.vars.example](./.dev.vars.example). It is
-the only example format this app carries, and `scripts/env-example-drift.test.ts`
-keeps it exact in both directions: every var the Worker reads has a placeholder,
-and every placeholder is a var something reads.
+| File | Used by |
+| ---- | ------- |
+| `.dev.vars` | `pnpm run dev` |
+| `.dev.vars.staging` | staging's first deploy |
+| `.dev.vars.production` | production's first deploy |
+
+Each file lists every secret `cloudflare.config.ts` declares in `SECRETS`, because the
+files are never merged. A secret in `OPTIONAL_SECRETS` keeps its line and may be empty.
+`pnpm run dev` and every build name the secrets that are missing or empty and the keys
+the config does not declare, never a value.
+
+A Worker's first deploy uploads its file. From the repo root:
+
+```bash
+pnpm run deploy:staging:data-service --secrets-file .dev.vars.staging
+pnpm run deploy:production:data-service --secrets-file .dev.vars.production
+```
+
+`cf` uploads an empty value as an empty string and any other key as one more secret, so
+fix whatever the build names before that deploy. Running it again later replaces the
+Worker's secrets with the file's.
+
+After that, `pnpm run deploy:staging:data-service` keeps what is set, and stops when a secret
+declared since was never set on the Worker. Set a new secret on every deployed Worker
+before deploying the code that declares it. One secret is set or changed by name; the
+command asks for the value and leaves the others alone:
+
+```bash
+pnpm --filter data-service exec cf workers secrets update DATABASE_PASSWORD --worker saas-on-cf-ds-staging --type secret_text
+```
+
+The Worker's name is `<projectName>-ds-<environment>`, `projectName` being the constant
+at the top of `cloudflare.config.ts`. Change the secret in that mode's file too, so the
+file still matches the Worker.
+
+To add a secret:
+1. Declare it in `SECRETS` in `cloudflare.config.ts` as `bindings.secret()`
+2. Add its name, without a value, to the three `.dev.vars*.example` files, and its value to your own files
+3. Classify it in `scripts/log-redaction.test.ts` as secret or readable
+
+`scripts/secret-files.test.ts` fails when an example and the config disagree, when an
+example carries a value, and when git or a coding agent could read one of the real files.
 
 Variables the code reads:
 - `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` - PostgreSQL connection
 - `API_TOKEN` - Bearer token for service-binding calls; must equal user-application's `DATA_SERVICE_API_TOKEN`
-- `ALLOWED_ORIGINS` - Comma-separated CORS origins (staging and production; dev allows localhost:3000 only)
+- `ALLOWED_ORIGINS` - Comma-separated CORS origins (staging and production; dev allows localhost:3000 only). The dev server leaves CORS to the Worker (`cors: false` in `vite.config.mts`): Vite's own preflight answer lacks `Access-Control-Allow-Credentials`
+- `SERVICE_NAME` - Not an env-file var: `cloudflare.config.ts` sets it to `projectName`, and `GET /health/ready` reports it as `service`
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_BASE_URL` - This Worker's own Better Auth checks a browser's session cookie with them, so both must equal user-application's. The Worker throws an `InvariantError` at startup when either is unset or `""`, and every request then answers 500
 - `BETTER_AUTH_COOKIE_DOMAIN` - Optional (empty means none); when set, must equal user-application's
 
-### Type Definition Files
+### Types
 
-This project uses two type definition files for different purposes:
+`Env` is inferred from `cloudflare.config.ts`: every binding the config declares
+is a typed property, and nothing else is on it. `pnpm run cf-typegen`
+(`cf workers types`) writes the declaration to `.cloudflare/types`, which is
+gitignored, and `pnpm run types` runs it before `tsc`. Never edit that folder.
 
-| File | Purpose | Edited By |
-|------|---------|-----------|
-| `worker-configuration.d.ts` | Auto-generated types from Wrangler | `pnpm run cf-typegen` |
-| `service-bindings.d.ts` | The `Env` interface plus any hand-written service types | Developer (manual) |
+`src/env-types.test.ts` fails when a binding on `Env` turns into `any`.
 
-#### `worker-configuration.d.ts` (Auto-generated)
-
-**Never edit this file manually.** It is regenerated by Wrangler and contains:
-- `Cloudflare.Env` interface with all environment variables from `.dev.vars` and bindings from `wrangler.jsonc`
-- Cloudflare Workers runtime types
-
-To add a new environment variable:
-1. Add it to `.dev.vars.example` (template) and `.dev.vars` (actual value)
-2. Run `pnpm run cf-typegen` to regenerate types
-3. The variable will appear in `Cloudflare.Env`
-
-```bash
-# Regenerate types after adding new env vars
-pnpm run cf-typegen
-```
-
-#### `service-bindings.d.ts` (Manual)
-
-Use this file **only** for custom TypeScript interfaces that aren't environment
-variables — types shared across the service that Wrangler does not generate.
-
-Its one required job is declaring `Env`, which extends the generated `BaseEnv`:
-```typescript
-interface Env extends BaseEnv {}
-```
-
-Lose that extends clause and every binding on `Env` silently becomes `any`,
-which is what `src/service-bindings.test.ts` guards against.
-
-**Do not** add environment variables here. Add them to `.dev.vars` instead and run `cf-typegen`.
-
-#### Why This Separation?
-
-- **Auto-generation safety**: `worker-configuration.d.ts` gets overwritten on each `cf-typegen` run
-- **Single source of truth**: Environment variables defined in `.dev.vars` are the source
-- **Type safety**: Wrangler ensures types match actual runtime bindings
-
-### Helpers script
-
-Sync script - synchronize secrets with remote environment
-
-```bash
-chmod +x sync-secrets.sh
-./sync-secrets.sh {env}
-```

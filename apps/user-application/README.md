@@ -6,7 +6,7 @@ Modular web application template - user application (frontend package)
 
 Frontend application built with TanStack Start, featuring server-side rendering, authentication, and seamless integration with Cloudflare Workers and the data service.
 
-- **`wrangler.jsonc`** - Definitions for Cloudflare primitives and service bindings.
+- **`cloudflare.config.ts`** - The Worker, its service binding and its other bindings, one complete configuration per mode (`development`, `staging`, `production`). Read by the `cf` CLI and the Cloudflare Vite plugin; there is no Wrangler configuration file.
 
 ### Directory Structure
 
@@ -273,7 +273,7 @@ export const ClientCreateRequestSchema = z.object({
     .string()
     .min(1, "Surname is required")
     .max(30, "Surname must be at most 30 characters"),
-  email: z.string().email("Invalid email format"),
+  email: z.email("Invalid email format"),
 });
 ```
 
@@ -302,6 +302,7 @@ Server functions are public HTTP endpoints, so authentication is the default rat
 export const startInstance = createStart(() => {
   return {
     defaultSsr: true,
+    requestMiddleware: [csrfMiddleware],
     functionMiddleware: [serverFnErrors, protectedFunctionMiddleware],
     serializationAdapters: [appErrorAdapter, apiErrorAdapter],
   };
@@ -309,6 +310,8 @@ export const startInstance = createStart(() => {
 ```
 
 A new server function is therefore protected without any auth code. Its handler receives `context.auth`, which is `{ status: "authorized", userId, email }` for an approved session. A missing session throws `UNAUTHORIZED` (401); an unapproved account throws `NOT_APPROVED` (403).
+
+`csrfMiddleware` is TanStack Start's `createCsrfMiddleware`, filtered to server-function requests: one the browser does not mark same-origin (`Sec-Fetch-Site`, else `Origin`, else `Referer`) is answered 403 before any function runs, so a page on another site cannot call a server function with the visitor's session cookie. Pages and API routes are not filtered; Better Auth checks the origin of `/api/auth/*` itself.
 
 To make a function reachable anonymously, add it to `PUBLIC_SERVER_FNS` in [`public-server-fns.ts`](./src/core/public-server-fns.ts) with the reason, and update the expected list in [`scripts/server-fn-enumeration.test.ts`](../../scripts/server-fn-enumeration.test.ts) — the test fails until you do, so opening an endpoint is always visible in review. Its handler then sees `context.auth.status === "public"`.
 
@@ -615,33 +618,32 @@ Shared utilities and client libraries.
 
 The application connects to `data-service` via **Cloudflare service bindings** - internal worker-to-worker communication.
 
-```jsonc
-// wrangler.jsonc
-"services": [
-  {
-    "binding": "DATA_SERVICE",
-    "service": "saas-on-cf-ds-dev"
-  }
-]
+```ts
+// cloudflare.config.ts
+DATA_SERVICE: bindings.worker({ worker: `${projectName}-ds-${environment}` }),
 ```
 
-**Configuration per environment:**
-- **dev**: `saas-on-cf-ds-dev`
-- **staging**: `saas-on-cf-ds-staging`
-- **production**: `saas-on-cf-ds-production`
+**The Worker it reaches, per environment** (`projectName` is the constant `pnpm run init-project` sets in both configs, `saas-on-cf` until then):
+- **dev**: `<projectName>-ds-dev`
+- **staging**: `<projectName>-ds-staging`
+- **production**: `<projectName>-ds-production`
 
 **Usage in code:**
 ```typescript
 import { env } from "cloudflare:workers";
 
 const response = await env.DATA_SERVICE.fetch(
-  new Request("https://internal/clients")  // hostname ignored
+  new Request("https://data-service/clients", { // hostname ignored
+    headers: { Authorization: `Bearer ${env.DATA_SERVICE_API_TOKEN}` },
+  }),
 );
 ```
 
+The binding skips the network, not the API's auth: `/clients` still wants the bearer token (or a session cookie).
+
 **Benefits:**
 - Faster (Cloudflare internal network, no public internet hop)
-- More secure (`data-service` not publicly exposed)
+- The call never leaves Cloudflare's network, and the browser never holds the bearer token
 - No CORS configuration needed
 - No URL management per environment
 
@@ -652,35 +654,84 @@ The browser demo (`dashboard/api/*`, via [`lib/api-client.ts`](./src/lib/api-cli
 The CSP's `connect-src` is `'self' https:`. Under the dev server (`vite dev`) it also allows the origin of that URL when the URL is an absolute `http:` URL whose host CSP can name, so the local data-service is reachable. Anything else adds nothing: an `https:` URL (`https:` already allows it), a value that is not an absolute URL, another scheme (`ws:`, `ftp:`), or a host CSP cannot name (an IPv6 literal such as `[::1]`, or a host with `_` or `;`). A built app (`vite build`, `vite preview` included) never adds an origin.
 
 To use it outside local development:
-1. Uncomment and set the custom-domain `routes` in `apps/data-service/wrangler.jsonc`
+1. Set the environment's `domains` in `apps/data-service/cloudflare.config.ts` (`pnpm run init-project` does it from your domain)
 2. Set `VITE_DATA_SERVICE_URL` in the matching `.env.<mode>` file, as an `https:` URL: a built app's CSP allows no `http:` origin
 3. Add this app's origin to the data-service's `ALLOWED_ORIGINS` for that environment (dev allows `localhost:3000` without it)
+4. Set `BETTER_AUTH_COOKIE_DOMAIN` in both apps' `.dev.vars.<mode>` to the domain the two hostnames share (`example.com` for `example.com` and `api.example.com`), or the browser does not send the session cookie to the API and every call answers 401
+
+Without a custom domain, skip step 1, use the data-service Worker's `workers.dev` address in step 2 and `<account>.workers.dev` in step 4; that cookie then reaches every Worker of the account (root README, Deployment).
 
 #### Comparison
 
-| Aspect | Service Binding (`services`) | Public URL (`VITE_DATA_SERVICE_URL`) |
+| Aspect | Service Binding (`bindings.worker()`) | Public URL (`VITE_DATA_SERVICE_URL`) |
 |--------|------------------------------|------------------|
 | **Network** | Cloudflare internal | Public internet |
 | **Speed** | Faster | Slower |
-| **Security** | Private (not exposed) | Public endpoint, session-cookie auth |
+| **Security** | Stays inside Cloudflare, bearer token held server-side | Public endpoint, session-cookie auth |
 | **Use case** | Server functions (Pattern 1) | Client direct calls (Pattern 3) |
-| **Setup** | Just binding config | Custom domain + CORS origins |
+| **Setup** | Just binding config | API URL + CORS origin + shared cookie domain |
 
 #### Recommendation
 
-**Use service bindings** (current setup) for all server-side operations. Expose the data-service publicly only when an external client needs it.
+**Use service bindings** (current setup) for all server-side operations. The data-service is reachable from the internet either way, behind its session or bearer check; call it from the browser only when a client outside this app's server needs it.
 
-### Environment Variables
+### Secrets
 
-Config files in `apps/user-application/`:
-- `.env` - Local development (not committed)
-- `.env.staging` - Staging environment
-- `.env.production` - Production environment
+One file per mode, never committed, each with a committed and empty `.example` beside it:
 
-Sample `.env.example` file with minimum number of values available - [.env.example](./.env.example)
+| File | Used by |
+| ---- | ------- |
+| `.dev.vars` | `pnpm run dev` |
+| `.dev.vars.staging` | staging's first deploy |
+| `.dev.vars.production` | production's first deploy |
+
+Each file lists every secret `cloudflare.config.ts` declares in `SECRETS`, because the
+files are never merged. A secret in `OPTIONAL_SECRETS` keeps its line and may be empty.
+`pnpm run dev` and every build name the secrets that are missing or empty and the keys
+the config does not declare, never a value.
+
+A Worker's first deploy uploads its file. From the repo root:
+
+```bash
+pnpm run deploy:staging:user-application --secrets-file .dev.vars.staging
+pnpm run deploy:production:user-application --secrets-file .dev.vars.production
+```
+
+`cf` uploads an empty value as an empty string and any other key as one more secret, so
+fix whatever the build names before that deploy. Running it again later replaces the
+Worker's secrets with the file's.
+
+After that, `pnpm run deploy:staging:user-application` keeps what is set, and stops when a secret
+declared since was never set on the Worker. Set a new secret on every deployed Worker
+before deploying the code that declares it. One secret is set or changed by name; the
+command asks for the value and leaves the others alone:
+
+```bash
+pnpm --filter user-application exec cf workers secrets update DATABASE_PASSWORD --worker saas-on-cf-ua-staging --type secret_text
+```
+
+The Worker's name is `<projectName>-ua-<environment>`, `projectName` being the constant
+at the top of `cloudflare.config.ts`. Change the secret in that mode's file too, so the
+file still matches the Worker.
+
+`VITE_DATA_SERVICE_URL` is not a secret: Vite builds it into the browser bundle. It has
+its own files, `.env` (local), `.env.staging` and `.env.production`, copied from
+[.env.example](./.env.example), and never goes in a `.dev.vars*` file. Left empty it means
+`http://localhost:8788`, which is right for local dev only: `pnpm run init-project` sets it in
+`.env.staging` and `.env.production` from the domain you give it, and without a domain you set
+it to the data-service Worker's `workers.dev` address yourself.
+
+To add a secret:
+1. Declare it in `SECRETS` in `cloudflare.config.ts` as `bindings.secret()`
+2. Add its name, without a value, to the three `.dev.vars*.example` files, and its value to your own files
+3. Classify it in `scripts/log-redaction.test.ts` as secret or readable
+
+`scripts/secret-files.test.ts` fails when an example and the config disagree, when an
+example carries a value, and when git or a coding agent could read one of the real files.
 
 Variables the code reads:
-- `CLOUDFLARE_ENV` - Current environment (dev/staging/production)
+- `CLOUDFLARE_ENV` - Current environment (dev/staging/production). Declared in `cloudflare.config.ts` for every mode, never in an env file
+- `SERVICE_NAME` - What `GET /api/health` reports as `service`: the config's `projectName` with `-ua`, never in an env file
 - `DATABASE_HOST` - PostgreSQL database host
 - `DATABASE_USERNAME` - Database username
 - `DATABASE_PASSWORD` - Database password
@@ -690,17 +741,3 @@ Variables the code reads:
 - `DATA_SERVICE_API_TOKEN` - Bearer token for service-binding calls; must equal the data-service's `API_TOKEN`
 - `VITE_DATA_SERVICE_URL` - Public data-service URL for the browser API client (defaults to `http://localhost:8788`)
 
-### Helper Scripts
-
-Sync script - synchronize secrets with remote environment
-
-```bash
-chmod +x sync-secrets.sh
-./sync-secrets.sh {env}
-```
-
-Example:
-```bash
-./sync-secrets.sh staging
-./sync-secrets.sh production
-```

@@ -23,6 +23,7 @@ const SKIP_DIRS = new Set([
 	".cache",
 	".git",
 	".turbo",
+	".cloudflare",
 	".wrangler",
 	"coverage",
 	"dist",
@@ -32,7 +33,7 @@ const SKIP_DIRS = new Set([
 ]);
 
 /**
- * Documents an agent is expected to follow. CLAUDE.md is a symlink to AGENTS.md.
+ * Documents an agent is expected to follow. There is no CLAUDE.md: every agent reads AGENTS.md.
  * READMEs count too: an agent starting a project from this template follows them.
  */
 function isAgentFacing(relative: string): boolean {
@@ -164,4 +165,13 @@ describe("agent-facing documentation only points at files that exist", () => {
 			).toEqual([]);
 		});
 	}
+});
+
+describe("agent instructions live in AGENTS.md alone", () => {
+	// Claude Code skips an AGENTS.md wherever one of these sits beside or above it.
+	it("no CLAUDE.md or CLAUDE.local.md is committed to hide one", () => {
+		const hiding = repo.files.filter((file) => /(^|\/)CLAUDE(\.local)?\.md$/.test(file));
+
+		expect(hiding).toEqual([]);
+	});
 });

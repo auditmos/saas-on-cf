@@ -45,7 +45,10 @@ export function collectAssets(manifest: Manifest, roots: string[]): Set<string> 
 }
 
 function checkBundle() {
-	const clientDir = resolve(import.meta.dirname, "../apps/user-application/dist/client");
+	const clientDir = resolve(
+		import.meta.dirname,
+		"../apps/user-application/.cloudflare/output/v1/workers/default/assets",
+	);
 	const manifest = JSON.parse(
 		readFileSync(join(clientDir, ".vite/manifest.json"), "utf8"),
 	) as Manifest;

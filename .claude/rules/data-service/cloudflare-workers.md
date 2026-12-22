@@ -31,15 +31,15 @@ export default class DataService extends WorkerEntrypoint<Env> {
 
 ## Env Bindings
 
-- Run `pnpm cf-typegen` to generate types from wrangler.jsonc and environment variables
-- Above script modifies `Env` interface in **worker-configuration.d.ts**
+- `Env` is inferred from `cloudflare.config.ts`: `pnpm cf-typegen` (`cf workers types`) writes `.cloudflare/types`, gitignored, and `pnpm run types` runs it first. Never edit that folder; add a binding to the config
 - Access via `this.env` or `c.env` (Hono)
-- Every env block in `wrangler.jsonc` declares `vars.CLOUDFLARE_ENV` equal to its name; `scripts/wrangler-config.test.ts` checks it
+- `cloudflare.config.ts` declares `CLOUDFLARE_ENV` for every mode, equal to the mode's environment (`dev`, `staging`, `production`); `scripts/cloudflare-config.test.ts` checks it
 
 ## Secrets Management
 
 - Never hardcode secrets
-- Local: `.dev.vars` (gitignored). Remote: push them with `sync-secrets.sh`
+- One gitignored file per mode: `.dev.vars` (local), `.dev.vars.staging`, `.dev.vars.production`. A Worker's first deploy uploads its file with `--secrets-file`; after that a secret is changed by name (`cloudflare-deployment.md`)
+- Declare each in `SECRETS` in `cloudflare.config.ts`: `cf dev` drops a key the config does not declare
 - Access same as env vars: `env.SECRET_NAME`
 
 ## Request Handling

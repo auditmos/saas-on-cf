@@ -1,0 +1,21 @@
+# Secrets for production, copied to .dev.vars.production. The Worker's first deploy uploads
+# every key in it: `pnpm run deploy:production:user-application --secrets-file .dev.vars.production`.
+# After that, change a secret on the Worker by name (see this app's README).
+#
+# Left empty on purpose: every build names an empty value, and would accept a placeholder.
+# Keep the quotes: without them a value ends at the first #. Write a $ inside a value as
+# \$, or $NAME is expanded.
+
+DATABASE_HOST=""
+DATABASE_USERNAME=""
+DATABASE_PASSWORD=""
+
+# Must equal data-service's, which checks the session cookie with its own Better Auth.
+BETTER_AUTH_SECRET=""
+BETTER_AUTH_BASE_URL=""
+
+# Optional; may stay empty, which means none. When set, must equal data-service's.
+BETTER_AUTH_COOKIE_DOMAIN=""
+
+# Bearer for the service binding. Must equal API_TOKEN in data-service.
+DATA_SERVICE_API_TOKEN=""

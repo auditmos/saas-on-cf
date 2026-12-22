@@ -3,20 +3,27 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { requireMode } from "../../scripts/require-mode.ts";
+import { localSecrets } from "../../scripts/secret-files.ts";
+import cloudflareConfig, { OPTIONAL_SECRETS } from "./cloudflare.config.ts";
 
 const config = defineConfig({
 	// Resolves the `@/*` alias from tsconfig.json.
 	resolve: { tsconfigPaths: true },
-	// `upload_source_maps` in wrangler.jsonc can only upload a map that exists,
-	// and Vite emits none by default — so the Worker's traces would stay
-	// minified however the deploy is configured. Scoped to the server bundle on
-	// purpose: turning this on globally would publish the client's sources.
+	// `cf deploy` uploads every source map in the build output, and can only
+	// upload one that exists: without it the Worker's traces stay minified.
+	// Scoped to the server bundle on purpose: turning this on globally would
+	// publish the client's sources.
 	environments: {
 		ssr: {
 			build: { sourcemap: true },
 		},
 	},
 	plugins: [
+		// Refuses a production build nobody asked for by name: a build without --mode.
+		requireMode,
+		// Names what is missing, empty or undeclared in this run's `.dev.vars*` file.
+		localSecrets({ config: cloudflareConfig, optional: OPTIONAL_SECRETS }),
 		tailwindcss(),
 		tanstackStart({
 			srcDirectory: "src",

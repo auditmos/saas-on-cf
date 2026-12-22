@@ -21,7 +21,7 @@ DATABASE_PASSWORD="npg_xxx"
 
 - HOST includes DB name, SSL params, and pooler config
 - Separate values per environment (dev/staging/production)
-- Local values live in `.env*` files (user-application) and `.*.vars` files (data-service); each app's `sync-secrets.sh` pushes them to Cloudflare. Never put them in `wrangler.jsonc`
+- The Workers' values live in each app's `.dev.vars*` files, one per mode; a Worker's first deploy uploads its file with `--secrets-file` (`cloudflare-deployment.md`). Never put them in `cloudflare.config.ts`
 
 ## Serverless Constraints
 

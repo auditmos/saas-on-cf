@@ -2,7 +2,7 @@
 	"name": "@repo/data-ops",
 	"version": "1.0.0",
 	"description": "Manage auth, database, schemas, and queries",
-	"//exports": "`@repo/source` is listed first so it wins for anything told to apply it — TypeScript alone, via `customConditions` in each consumer's tsconfig. Nothing else opts in, so bundlers, vitest, wrangler and any published consumer fall through to `default` and get dist/. See packages/data-ops/AGENTS.md and scripts/data-ops-source-resolution.test.ts.",
+	"//exports": "`@repo/source` is listed first so it wins for anything told to apply it — TypeScript alone, via `customConditions` in each consumer's tsconfig. Nothing else opts in, so bundlers, vitest, cf and any published consumer fall through to `default` and get dist/. See packages/data-ops/AGENTS.md and scripts/data-ops-source-resolution.test.ts.",
 	"exports": {
 		"./client": {
 			"@repo/source": "./src/client/index.ts",

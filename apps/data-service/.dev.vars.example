@@ -1,21 +1,25 @@
-# CLOUDFLARE_ENV is declared in wrangler.jsonc vars per env block — do not duplicate it here.
+# Secrets for local development, copied to .dev.vars. The local Worker (`cf dev`) reads them. Plain
+# configuration (CLOUDFLARE_ENV) lives in cloudflare.config.ts.
+#
+# Left empty on purpose: `pnpm dev` and every build name an empty value, and would
+# accept a placeholder. Keep the quotes: without them a value ends at the first #.
 
-DATABASE_HOST=
-DATABASE_USERNAME=
-DATABASE_PASSWORD=
+DATABASE_HOST=""
+DATABASE_USERNAME=""
+DATABASE_PASSWORD=""
 
 # Service-to-service bearer. Must equal DATA_SERVICE_API_TOKEN in user-application,
 # which sends it over the service binding. Browsers authenticate with the session cookie.
-API_TOKEN=
+API_TOKEN=""
 
-# Comma-separated list of allowed origins for CORS. Ignored in dev, which allows
-# http://localhost:3000 and http://127.0.0.1:3000 only.
-ALLOWED_ORIGINS=
+# Optional; may stay empty. Comma-separated list of allowed origins for CORS. Ignored
+# in dev, which allows http://localhost:3000 and http://127.0.0.1:3000 only.
+ALLOWED_ORIGINS=""
 
 # This Worker's own Better Auth checks a browser's session cookie with these, so
 # both must equal user-application's. The Worker refuses to start without either.
-BETTER_AUTH_SECRET=
-BETTER_AUTH_BASE_URL=
+BETTER_AUTH_SECRET=""
+BETTER_AUTH_BASE_URL=""
 
-# Optional; empty means none. When set, must equal user-application's.
-BETTER_AUTH_COOKIE_DOMAIN=
+# Optional; may stay empty, which means none. When set, must equal user-application's.
+BETTER_AUTH_COOKIE_DOMAIN=""

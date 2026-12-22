@@ -7,7 +7,7 @@ paths:
 
 ## App Setup
 
-- `App` in `src/hono/app.ts` is `new Hono<{ Bindings: Env }>()`. `Env` is global, generated into `worker-configuration.d.ts` by `pnpm cf-typegen`; don't import or redeclare it
+- `App` in `src/hono/app.ts` is `new Hono<{ Bindings: Env }>()`. `Env` is global, inferred from `cloudflare.config.ts` (`pnpm cf-typegen` writes `.cloudflare/types`); don't import or redeclare it
 - The Worker entry `src/index.ts` is a `WorkerEntrypoint` class whose `fetch` calls `App.fetch(request, this.env, this.ctx)`; don't export a `{ fetch }` object
 - Read env via `c.env`, never `process.env`
 

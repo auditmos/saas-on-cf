@@ -15,4 +15,4 @@ paths:
 
 ## Extending the User
 
-Add fields with `user.additionalFields`; `input: false` stops the client from setting them. The existing `approved` flag works this way: every sign-up starts unapproved, and the user-application gates such accounts (see its `auth.md` rule).
+Add fields with `user.additionalFields`; `input: false` stops the client from setting them. The existing `approved` flag works this way: every sign-up starts unapproved, and both apps refuse such accounts with `NOT_APPROVED` (403): user-application's global middleware (see its `auth.md` rule) and data-service's `sessionAuth`. A new way to reach data has to check the flag too.

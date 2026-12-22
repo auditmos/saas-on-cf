@@ -10,7 +10,8 @@ export interface DriftReport {
 
 export interface DriftInput {
 	setupSource: string;
-	wranglerSources: Array<{ name: string; source: string }>;
+	/** Each Worker's bindings, one map per mode of its `cloudflare.config.ts`. */
+	workers: Array<{ name: string; modes: Bindings[] }>;
 }
 
 function detectAdapter(setupSource: string): { kind: "neon" | "non-neon"; importPath: string } {
@@ -22,22 +23,12 @@ function detectAdapter(setupSource: string): { kind: "neon" | "non-neon"; import
 	return { kind: "neon", importPath: "drizzle-orm/neon-http" };
 }
 
-function stripJsoncComments(text: string): string {
-	return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-}
+/** One mode's bindings, as `cloudflare.config.ts` returns them under `worker.env`. */
+type Bindings = Record<string, { type: string }>;
 
-interface WranglerConfig {
-	hyperdrive?: unknown[];
-	env?: Record<string, { hyperdrive?: unknown[] }>;
-}
-
-function hasHyperdriveBinding(wranglerSource: string): boolean {
-	const parsed = JSON.parse(stripJsoncComments(wranglerSource)) as WranglerConfig;
-	if (Array.isArray(parsed.hyperdrive) && parsed.hyperdrive.length > 0) return true;
-	for (const block of Object.values(parsed.env ?? {})) {
-		if (Array.isArray(block?.hyperdrive) && block.hyperdrive.length > 0) return true;
-	}
-	return false;
+/** A binding in any one mode counts: staging and production need not both use Hyperdrive. */
+function hasHyperdriveBinding(modes: Bindings[]): boolean {
+	return modes.some((env) => Object.values(env).some((binding) => binding.type === "hyperdrive"));
 }
 
 export function checkHyperdriveDrift(input: DriftInput): DriftReport {
@@ -45,8 +36,8 @@ export function checkHyperdriveDrift(input: DriftInput): DriftReport {
 	if (adapter.kind === "neon") {
 		return { adapter: "neon", adapterImport: adapter.importPath, missingHyperdrive: [] };
 	}
-	const missingHyperdrive = input.wranglerSources
-		.filter((w) => !hasHyperdriveBinding(w.source))
+	const missingHyperdrive = input.workers
+		.filter((w) => !hasHyperdriveBinding(w.modes))
 		.map((w) => w.name);
 	return { adapter: "non-neon", adapterImport: adapter.importPath, missingHyperdrive };
 }

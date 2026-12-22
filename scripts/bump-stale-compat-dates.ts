@@ -1,12 +1,12 @@
 #!/usr/bin/env tsx
 /**
- * Bumps each Worker's compatibility_date once it is more than 90 days old.
+ * Bumps each Worker's compatibilityDate once it is more than 90 days old.
  *
  * The new date is today, capped at the newest date the Worker's local runtimes
- * support. Each tool that runs a Worker locally — wrangler, the Vite plugin,
- * the Vitest plugin — ships its own workerd, and workerd refuses to start a
+ * support. Each tool that runs a Worker locally — the Vite plugin, the Vitest
+ * plugin — ships its own workerd, and workerd refuses to start a
  * Worker dated later than it knows. A date past the oldest of them stops
- * `wrangler dev`, `vite dev` or the Workers test pool, and the runtime
+ * `cf dev`, `vite dev` or the Workers test pool, and the runtime
  * behaviour it turns on reaches production without ever running locally.
  * When the cap holds a Worker back, upgrading those tools is what moves it.
  */
@@ -18,10 +18,10 @@ import { pathToFileURL } from "node:url";
 
 const THRESHOLD_DAYS = 90;
 const MS_PER_DAY = 86_400_000;
-const DATE_FIELD_RE = /("compatibility_date"\s*:\s*")(\d{4}-\d{2}-\d{2})(")/;
+const DATE_FIELD_RE = /(\bcompatibilityDate\s*:\s*")(\d{4}-\d{2}-\d{2})(")/;
 
 /** Tools that load a Worker into a local workerd. */
-const RUNTIME_TOOLS = ["wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-plugin"];
+const RUNTIME_TOOLS = ["@cloudflare/vite-plugin", "@cloudflare/vitest-plugin"];
 
 export class RuntimeLookupError extends Error {
 	constructor(
@@ -93,7 +93,7 @@ export function installedRuntimes(workerDir: string): Runtime[] {
 				`${tool} is declared but not installed — run \`pnpm install\``,
 			);
 		}
-		// wrangler depends on workerd directly; the plugins reach it through miniflare.
+		// The plugins reach workerd through miniflare; a tool may also depend on it directly.
 		const miniflareDir = dependencyDir("miniflare", toolDir);
 		const workerdDirs = new Set(
 			[
@@ -149,12 +149,12 @@ interface FileOutcome {
 	summary?: string;
 }
 
-/** Checks one wrangler.jsonc and, unless `checkOnly`, bumps it. */
+/** Checks one cloudflare.config.ts and, unless `checkOnly`, bumps it. */
 function bumpFile(file: string, today: string, checkOnly: boolean): FileOutcome {
 	const content = readFileSync(file, "utf8");
 	const current = content.match(DATE_FIELD_RE)?.[2];
 	if (!current) {
-		console.warn(`::warning file=${file}::no compatibility_date found`);
+		console.warn(`::warning file=${file}::no compatibilityDate found`);
 		return { stale: false };
 	}
 
@@ -178,7 +178,7 @@ function bumpFile(file: string, today: string, checkOnly: boolean): FileOutcome 
 
 	if (plan.kind === "blocked") {
 		console.warn(
-			`::warning file=${file}::compatibility_date ${current} is ${age}d old, and the local runtimes support nothing newer than ${supported} (${runtimeList}). Upgrade them to move it.`,
+			`::warning file=${file}::compatibilityDate ${current} is ${age}d old, and the local runtimes support nothing newer than ${supported} (${runtimeList}). Upgrade them to move it.`,
 		);
 		return { stale: true };
 	}
@@ -206,15 +206,18 @@ function main(): void {
 	const checkOnly = process.argv.includes("--check");
 	const today = new Date().toISOString().slice(0, 10);
 
-	const files = execSync('find apps packages -name wrangler.jsonc -not -path "*/node_modules/*"', {
-		encoding: "utf8",
-	})
+	const files = execSync(
+		'find apps packages -name cloudflare.config.ts -not -path "*/node_modules/*"',
+		{
+			encoding: "utf8",
+		},
+	)
 		.trim()
 		.split("\n")
 		.filter(Boolean);
 
 	if (files.length === 0) {
-		console.error("No wrangler.jsonc files found under apps/ or packages/");
+		console.error("No cloudflare.config.ts files found under apps/ or packages/");
 		process.exit(1);
 	}
 
@@ -233,7 +236,7 @@ function main(): void {
 	}
 
 	if (checkOnly && stale > 0) {
-		console.error(`\n${stale} file(s) have compatibility_date older than ${THRESHOLD_DAYS} days`);
+		console.error(`\n${stale} file(s) have compatibilityDate older than ${THRESHOLD_DAYS} days`);
 		process.exit(1);
 	}
 

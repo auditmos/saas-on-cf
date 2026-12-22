@@ -5,7 +5,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	plugins: [
 		cloudflareTest({
-			wrangler: { configPath: "./wrangler.jsonc", environment: "dev" },
+			// Vitest runs in mode `test`, which `cloudflare.config.ts` maps to the dev environment.
+			config: true,
 			// The entry refuses to start without these; tests never read a real .dev.vars value.
 			miniflare: {
 				bindings: {

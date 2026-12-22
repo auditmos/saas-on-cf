@@ -10,18 +10,19 @@ Monorepo: TanStack Start frontend + Hono API backend on Cloudflare Workers.
 | `apps/data-service` | REST API (Hono on CF Workers) |
 | `apps/user-application` | SSR Frontend (TanStack Start on CF Workers) |
 
-Each has its own `AGENTS.md` with package-specific patterns (`CLAUDE.md` symlinks to `AGENTS.md`).
+Each has its own `AGENTS.md` with package-specific patterns. Every coding agent reads these files; never add a `CLAUDE.md`, because Claude Code then reads that instead.
 
 ## Commands
 
 ```bash
+pnpm run init-project             # name the project, create env files, set custom domains (--help lists flags)
 pnpm run setup                    # install + build data-ops
 pnpm run dev:user-application     # frontend dev (port 3000)
 pnpm run dev:data-service         # API dev (port 8788)
+pnpm run deploy:staging:data-service        # data-service first: user-application binds it by name
 pnpm run deploy:staging:user-application
-pnpm run deploy:staging:data-service
-pnpm run deploy:production:user-application
 pnpm run deploy:production:data-service
+pnpm run deploy:production:user-application
 pnpm run db:seed:dev / db:seed:staging / db:seed:production
 pnpm run lint                     # check all (formatting + linting)
 pnpm run lint:fix                 # auto-fix all
@@ -29,7 +30,12 @@ pnpm run bundle:check             # build frontend and check Brotli budgets (aft
 pnpm run test                     # run all tests
 pnpm run test:watch               # watch mode
 pnpm run test:coverage            # with coverage report
+pnpm run knip                     # unused files, exports and dependencies
 ```
+
+## Commits and releases
+
+Commits follow Conventional Commits. A push to `main` runs `.github/workflows/release.yml`: lint, types, the bundle budgets, tests and knip, then semantic-release (`.releaserc.json`), which cuts a release for a `feat:`, `fix:`, `perf:`, `revert:` or `refactor:` commit and none for `docs:`, `chore:`, `build:` or `test:`. The git hooks run `lint:ci` before a commit and `types` and `knip` before a push.
 
 ## Verification
 

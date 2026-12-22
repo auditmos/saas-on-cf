@@ -319,13 +319,13 @@ describe("enforceRateLimit", () => {
 			worker: "data-service",
 			request: listRequest({ "cf-connecting-ip": "203.0.113.1" }),
 			message:
-				'Rule "ds:clients:read" needs binding "RATE_LIMITER_READS", which data-service does not declare. Add it to the ratelimits block in wrangler.jsonc.',
+				'Rule "ds:clients:read" needs binding "RATE_LIMITER_READS", which data-service does not declare. Add it with bindings.rateLimit() in cloudflare.config.ts.',
 		},
 		{
 			worker: "user-application",
 			request: new Request("https://app.example.com/_serverFn/abc", { method: "POST" }),
 			message:
-				'Rule "ua:server-fn" needs binding "RATE_LIMITER_SERVER_FN", which user-application does not declare. Add it to the ratelimits block in wrangler.jsonc.',
+				'Rule "ua:server-fn" needs binding "RATE_LIMITER_SERVER_FN", which user-application does not declare. Add it with bindings.rateLimit() in cloudflare.config.ts.',
 		},
 	] as const)(
 		"refuses to run unmetered when $worker lacks the rule's binding: an InvariantError",

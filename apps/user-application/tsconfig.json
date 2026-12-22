@@ -1,5 +1,5 @@
 {
-	"include": ["**/*.ts", "**/*.tsx"],
+	"include": [".cloudflare/types", "**/*.ts", "**/*.tsx"],
 	"compilerOptions": {
 		"noUncheckedIndexedAccess": true,
 		"target": "ES2022",

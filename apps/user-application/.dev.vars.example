@@ -1,0 +1,19 @@
+# Secrets for local development, copied to .dev.vars. The local Worker (`cf dev`) reads them. Plain
+# configuration (CLOUDFLARE_ENV) lives in cloudflare.config.ts.
+#
+# Left empty on purpose: `pnpm dev` and every build name an empty value, and would
+# accept a placeholder. Keep the quotes: without them a value ends at the first #.
+
+DATABASE_HOST=""
+DATABASE_USERNAME=""
+DATABASE_PASSWORD=""
+
+# Must equal data-service's, which checks the session cookie with its own Better Auth.
+BETTER_AUTH_SECRET=""
+BETTER_AUTH_BASE_URL=""
+
+# Optional; may stay empty, which means none. When set, must equal data-service's.
+BETTER_AUTH_COOKIE_DOMAIN=""
+
+# Bearer for the service binding. Must equal API_TOKEN in data-service.
+DATA_SERVICE_API_TOKEN=""

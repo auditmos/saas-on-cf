@@ -8,8 +8,8 @@
  * drift apart silently, and nobody can answer "what is metered?" without
  * reading every route file.
  *
- * The declared `limit`/`period` mirror the platform bindings in each Worker's
- * `wrangler.jsonc` `ratelimits` block. The platform enforces the binding's
+ * The declared `limit`/`period` mirror the `bindings.rateLimit()` entries in each
+ * Worker's `cloudflare.config.ts`. The platform enforces the binding's
  * numbers; these exist so the policy is readable and so the guardrail test can
  * assert the two agree.
  */
@@ -238,7 +238,7 @@ export async function enforceRateLimit(args: {
 	const binding = args.env[rule.binding];
 	if (!isPlatformLimiter(binding)) {
 		throw new InvariantError(
-			`Rule "${rule.id}" needs binding "${rule.binding}", which ${args.worker} does not declare. Add it to the ratelimits block in wrangler.jsonc.`,
+			`Rule "${rule.id}" needs binding "${rule.binding}", which ${args.worker} does not declare. Add it with bindings.rateLimit() in cloudflare.config.ts.`,
 		);
 	}
 
