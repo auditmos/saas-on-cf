@@ -56,7 +56,7 @@ export function PagingRow({ to, offset, list }: PagingRowProps) {
 	const onPage = (next: number) => navigate({ to, search: { offset: next } });
 
 	return (
-		<div className="flex items-center justify-between">
+		<div className="flex flex-wrap items-center justify-between gap-2">
 			<span className="text-sm text-muted-foreground">
 				Showing {offset + 1} - {offset + list.data.length} of {list.pagination.total}
 			</span>
