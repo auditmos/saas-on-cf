@@ -59,6 +59,29 @@ describe("deriveRateLimitKey", () => {
 		expect(withStaleCookie).toBe(withNoCookieAtAll);
 	});
 
+	it.each([
+		["two addresses of one /64", "2001:db8:1:2::1", "2001:db8:1:2:ffff:ffff:ffff:ffff"],
+		["two spellings of one address", "2001:DB8:0:0:0:0:0:1", "2001:db8::1"],
+		["an IPv4 address and its IPv6 form", "203.0.113.1", "::ffff:203.0.113.1"],
+	])("spends one budget for %s", async (_case, a, b) => {
+		const rule = anyRule();
+
+		expect(await deriveRateLimitKey(rule, { address: a })).toBe(
+			await deriveRateLimitKey(rule, { address: b }),
+		);
+	});
+
+	it.each([
+		["two /64s", "2001:db8:1:2::1", "2001:db8:1:3::1"],
+		["two IPv4 addresses in IPv6 form", "::ffff:203.0.113.1", "::ffff:203.0.113.2"],
+	])("keeps %s on separate budgets", async (_case, a, b) => {
+		const rule = anyRule();
+
+		expect(await deriveRateLimitKey(rule, { address: a })).not.toBe(
+			await deriveRateLimitKey(rule, { address: b }),
+		);
+	});
+
 	it("ignores the session on a rule keyed by address, so a made-up cookie buys no fresh budget", async () => {
 		const rule: RateLimitRule = { ...anyRule(), keyBy: "address" };
 		const address = "203.0.113.1";

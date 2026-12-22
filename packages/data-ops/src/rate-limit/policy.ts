@@ -164,6 +164,34 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 /**
+ * What an address counts as: IPv4 whole, IPv6 by its /64. One subscriber holds a
+ * whole /64, so a budget per IPv6 address would be free to renew.
+ */
+function addressBucket(address: string): string {
+	if (!address.includes(":")) return address;
+	const canonical = URL.parse(`http://[${address}]`)?.hostname.slice(1, -1);
+	if (!canonical) return address;
+
+	const [head = "", tail] = canonical.split("::");
+	const left = head ? head.split(":") : [];
+	const right = tail ? tail.split(":") : [];
+	const zeros = tail === undefined ? 0 : 8 - left.length - right.length;
+	const groups = [...left, ...Array<string>(zeros).fill("0"), ...right];
+
+	// An IPv4 address written as IPv6 (::ffff:a.b.c.d) is that IPv4 address.
+	if (groups.slice(0, 6).join(":") === "0:0:0:0:0:ffff") {
+		return groups
+			.slice(6)
+			.flatMap((group) => {
+				const value = Number.parseInt(group, 16);
+				return [value >> 8, value & 0xff];
+			})
+			.join(".");
+	}
+	return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
+/**
  * Session identity where a session exists, client address otherwise.
  *
  * The two branches are what make the limit hard to shed. Keying a session on
@@ -179,7 +207,7 @@ export async function deriveRateLimitKey(
 	if (caller.sessionToken && rule.keyBy !== "address") {
 		return `${rule.id}:s:${(await sha256Hex(caller.sessionToken)).slice(0, 32)}`;
 	}
-	return `${rule.id}:a:${caller.address ?? "unattributed"}`;
+	return `${rule.id}:a:${caller.address ? addressBucket(caller.address) : "unattributed"}`;
 }
 
 /** The single body shape both Workers return when a caller is throttled. */
