@@ -81,6 +81,29 @@ describe("applyRouteConfig", () => {
 		}
 	});
 
+	// A new project's first commit runs `lint:ci`, which fails on an unformatted file.
+	describe("formatting", () => {
+		it.each([
+			["data-service", "apps/data-service/cloudflare.config.ts"],
+			["user-application", "apps/user-application/cloudflare.config.ts"],
+		] as const)("%s: the config is still formatted, whatever the domain's length", (kind, path) => {
+			for (const domain of ["a.co", "a-rather-long-project-name.example.com"]) {
+				const content = applyRouteConfig(
+					readConfig(path),
+					{ domain, stagingPrefix: "staging" },
+					kind,
+				);
+				const formatted = execFileSync(
+					resolve(repoRoot, "node_modules/.bin/biome"),
+					["format", `--stdin-file-path=${path}`],
+					{ cwd: repoRoot, input: content, encoding: "utf8" },
+				);
+
+				expect(content, domain).toBe(formatted);
+			}
+		});
+	});
+
 	describe("update", () => {
 		it("re-running with a different domain overwrites the previous domains", () => {
 			const first = applyRouteConfig(

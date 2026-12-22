@@ -28,9 +28,18 @@ interface EnvironmentSettings {
 
 /** Each environment is its own Worker, with its own rate-limit namespaces. */
 const ENVIRONMENTS: Record<Environment, EnvironmentSettings> = {
-	dev: { domains: [], rateLimitNamespaces: { serverFn: "2001", auth: "2011" } },
-	staging: { domains: [], rateLimitNamespaces: { serverFn: "2002", auth: "2012" } },
-	production: { domains: [], rateLimitNamespaces: { serverFn: "2003", auth: "2013" } },
+	dev: {
+		domains: [],
+		rateLimitNamespaces: { serverFn: "2001", auth: "2011" },
+	},
+	staging: {
+		domains: [],
+		rateLimitNamespaces: { serverFn: "2002", auth: "2012" },
+	},
+	production: {
+		domains: [],
+		rateLimitNamespaces: { serverFn: "2003", auth: "2013" },
+	},
 };
 
 function isMode(mode: string): mode is Mode {
