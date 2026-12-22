@@ -3,8 +3,11 @@
  * variables. These tests hold what the apps make of them, and that without them
  * nothing changes. The project's name is read, so they hold after `init-project`.
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { type AddressInfo, createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { repoRoot, WORKERS, type WorkerProject, type WorkerSettings } from "./worker-config";
 
@@ -13,11 +16,9 @@ const { name: NAME } = JSON.parse(readFileSync(resolve(repoRoot, "package.json")
 };
 const ENV_NAME = NAME.toUpperCase().replace(/[-.]/g, "_");
 const FRONT = `PORTLESS_URL_${ENV_NAME}`;
-const API = `PORTLESS_URL_API_${ENV_NAME}`;
 
 beforeEach(() => {
 	vi.stubEnv(FRONT, undefined);
-	vi.stubEnv(API, undefined);
 	vi.stubEnv("PORT", undefined);
 });
 
@@ -46,6 +47,70 @@ function localNames(): { dataService: string; userApplication: string; binding: 
 		binding: userApplication.env?.DATA_SERVICE?.worker,
 	};
 }
+
+/**
+ * portless hands each app its port in `PORT`, and proxies that one only: a dev
+ * server that moved to the next free port would answer nobody.
+ */
+describe("the port of a dev server", () => {
+	const PORTS = {
+		"data-service": { config: "vite.config.mts", port: 8788 },
+		"user-application": { config: "vite.config.ts", port: 3000 },
+	} as const;
+
+	describe.each(WORKERS)("$name", ({ name, dir }) => {
+		const cwd = resolve(repoRoot, dir);
+		const { config, port } = PORTS[name];
+
+		/** The app's server options with this `PORT`, and the Vite that reads them. */
+		async function serverOptions(value: string | undefined) {
+			vi.stubEnv("PORT", value);
+			const vite = (await import(
+				createRequire(join(cwd, "package.json")).resolve("vite")
+			)) as typeof import("vite");
+			const loaded = await vite.loadConfigFromFile(
+				{ command: "serve", mode: "development" },
+				join(cwd, config),
+			);
+			return { vite, server: loaded?.config.server };
+		}
+
+		it.each([
+			[undefined, port],
+			["", port],
+			["4123", 4123],
+		])("PORT=%j: port %i", async (value, expected) => {
+			expect((await serverOptions(value)).server?.port).toBe(expected);
+		});
+
+		it("is taken: the server fails instead of moving", async () => {
+			const holder = createServer();
+			await new Promise<void>((done) => holder.listen(0, "localhost", done));
+			const { port: taken } = holder.address() as AddressInfo;
+			const { vite, server } = await serverOptions(String(taken));
+			const root = mkdtempSync(join(tmpdir(), "taken-port-"));
+			// The app's server options alone: its plugins would start a Worker, and Vite
+			// refuses a second dev server in a folder where a developer runs one.
+			const dev = await vite.createServer({ configFile: false, logLevel: "silent", root, server });
+			try {
+				await expect(dev.listen()).rejects.toThrow(`Port ${taken} is already in use`);
+			} finally {
+				await dev.close();
+				holder.close();
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		// A `--port` there would win over the config, and portless would proxy a port nobody serves.
+		it("comes from the config: the dev script names none", () => {
+			const { scripts } = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as {
+				scripts: Record<string, string>;
+			};
+			expect(scripts.dev).toMatch(/^cf dev\b/);
+			expect(scripts.dev).not.toContain("--port");
+		});
+	});
+});
 
 describe("the local Workers under portless", () => {
 	const UNCHANGED = {

@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "cf dev --port 3000",
+		"dev": "cf dev",
 		"build:staging": "vite build --mode staging",
 		"build:production": "vite build --mode production",
 		"deploy:staging": "pnpm run build:staging && cf deploy --prebuilt --mode staging",

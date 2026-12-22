@@ -12,7 +12,14 @@ export default defineConfig({
 	// `https://data-service/...`, a host the dev server refuses unless listed.
 	// `cors: false` leaves a preflight to the Worker: Vite would answer it itself,
 	// without the `Access-Control-Allow-Credentials` the browser's API client needs.
-	server: { allowedHosts: ["data-service"], cors: false },
+	// portless (`pnpm dev:portless`) assigns `PORT`. A taken port fails: on another
+	// one, neither portless nor the browser's API client would find this Worker.
+	server: {
+		allowedHosts: ["data-service"],
+		cors: false,
+		port: Number(process.env.PORT) || 8788,
+		strictPort: true,
+	},
 	// `cf deploy` uploads every source map in the build output, and can only
 	// upload one that exists: without it every stack trace in the dashboard
 	// points at bundled output. `ssr` is the Worker's environment.

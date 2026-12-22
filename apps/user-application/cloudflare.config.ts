@@ -4,6 +4,8 @@ import { portlessWorker } from "../../scripts/portless.ts";
 /** The name every Worker name is built from. `pnpm run init-project` sets it. */
 const projectName = "saas-on-cf";
 
+export { projectName };
+
 /**
  * `--mode` selects the environment this Worker is built for, and Vite loads
  * `.env.<mode>` beside it. `development` is what `cf dev` passes when no mode

@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 const MAX_WORKER_NAME = 63;
 
 /** The URL portless gave the app `portless.json` calls `name`. */
-function portlessUrl(name: string): string | undefined {
+export function portlessUrl(name: string): string | undefined {
 	return process.env[`PORTLESS_URL_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`] || undefined;
 }
 
