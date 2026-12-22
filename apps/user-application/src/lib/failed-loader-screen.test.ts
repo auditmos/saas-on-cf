@@ -1,9 +1,11 @@
 import { AppError } from "@repo/data-ops/errors";
+import type { AnyRoute } from "@tanstack/react-router";
 import {
 	createRequestHandler,
 	RouterServer,
 	renderRouterToString,
 } from "@tanstack/react-router/ssr/server";
+import { Window } from "happy-dom";
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/core/errors";
@@ -15,7 +17,7 @@ import { startInstance } from "@/start";
 import { arrivesAs } from "@/test/server-fn-harness";
 
 /**
- * #99: a dashboard page whose loader throws on a full page load, rendered to
+ * #99: a page whose route throws on a full page load, rendered to
  * HTML by the app's own router as the server renders it. Only the server
  * functions are replaced, the network boundary the routes see.
  */
@@ -93,8 +95,71 @@ describe.each(PAGES)("$path with a failed loader, rendered on the server", ({ pa
 		]) {
 			expect(main).toContain(text);
 		}
+		// The layout paints the background; the screen does not paint a second one.
+		expect(aroundScreen(html)).not.toContain("min-h-screen");
 		// The router's built-in screen.
 		expect(html).not.toMatch(/Show Error|Hide Error/);
+	});
+});
+
+/** The classes of the element directly around the error screen. */
+function aroundScreen(html: string): string[] {
+	const page = new new Window().DOMParser().parseFromString(html, "text/html");
+	const screen = page.querySelector('[class*="min-h-[60vh]"]');
+	expect(screen?.textContent).toContain("Something went wrong");
+	return screen?.parentElement?.className.split(" ") ?? [];
+}
+
+const PAINTED = ["min-h-screen", "bg-background"];
+
+/**
+ * No layout stands around a route directly under the root, so its error screen
+ * paints the whole screen itself, as the root `errorComponent` does (#92).
+ * Read from the route tree, so a route added there later is held to it too.
+ */
+const TOP_LEVEL = (Object.values(getRouter().routesById) as AnyRoute[])
+	.filter((route) => route.parentRoute?.isRoot && route.options.component)
+	.map((route) => ({ route, id: route.id as string }));
+
+describe("a failed route directly under the root, rendered on the server", () => {
+	it("knows the root's page routes", () => {
+		expect(TOP_LEVEL.map(({ id }) => id)).toEqual(
+			expect.arrayContaining(["/", "/_auth", "/signin", "/signup"]),
+		);
+	});
+
+	it("/_auth, its session lookup rejected: the error screen paints the whole screen", async () => {
+		vi.mocked(getAuthView).mockRejectedValue(
+			new AppError("Internal server error", "INTERNAL", 500),
+		);
+
+		const { html, status } = await serverRender("/dashboard");
+
+		expect(status).toBe(500);
+		expect(html).toContain("Something went wrong");
+		expect(html).not.toContain("<header");
+		expect(aroundScreen(html)).toEqual(expect.arrayContaining(PAINTED));
+	});
+
+	it.each(
+		TOP_LEVEL.flatMap(({ route, id }) =>
+			(["beforeLoad", "loader"] as const).map((stage) => ({ route, id, stage })),
+		),
+	)("$id, its $stage throws: the error screen paints the whole screen", async (row) => {
+		const { route, id, stage } = row;
+		const own = route.options[stage];
+		route.options[stage] = () => {
+			throw new Error("Network down");
+		};
+		try {
+			const { html, status } = await serverRender(id === "/_auth" ? "/dashboard" : id);
+
+			expect(status).toBe(500);
+			expect(html).toContain("Network down");
+			expect(aroundScreen(html)).toEqual(expect.arrayContaining(PAINTED));
+		} finally {
+			route.options[stage] = own;
+		}
 	});
 });
 
