@@ -12,19 +12,19 @@
 		"test": "vitest run",
 		"test:watch": "vitest"
 	},
-	"packageManager": "pnpm@12.29.0",
+	"packageManager": "pnpm@12.30.1",
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "^2.2.0",
-		"@cloudflare/vitest-plugin": "^1.11.3",
+		"@cloudflare/vitest-plugin": "^1.13.0",
 		"@types/node": "^24.19.5",
 		"cf": "^1.2.0",
 		"typescript": "^6.0.3",
-		"vite": "^8.4.2",
+		"vite": "^8.4.4",
 		"vitest": "^5.1.2"
 	},
 	"dependencies": {
 		"@hono/zod-validator": "^0.9.1",
 		"@repo/data-ops": "workspace:*",
-		"hono": "^4.13.26"
+		"hono": "^4.13.27"
 	}
 }
