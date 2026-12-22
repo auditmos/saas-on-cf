@@ -1,3 +1,9 @@
+# [1.19.0](https://github.com/auditmos/saas-on-cf/compare/v1.18.6...v1.19.0) (2026-12-22)
+
+### Features
+
+* **deps:** Node 26, TypeScript 7, hono 5 and the other held-back majors ([c05a756](https://github.com/auditmos/saas-on-cf/commit/c05a75697376023abcd70375bc65c768c277d9e2)), references [#60](https://github.com/auditmos/saas-on-cf/issues/60)
+
 ## [1.18.6](https://github.com/auditmos/saas-on-cf/compare/v1.18.5...v1.18.6) (2026-12-22)
 
 
