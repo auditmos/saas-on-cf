@@ -15,7 +15,8 @@ DATABASE_PASSWORD=""
 API_TOKEN=""
 
 # Optional; may stay empty. Comma-separated list of allowed origins for CORS. Ignored
-# in dev, which allows http://localhost:3000 and http://127.0.0.1:3000 only.
+# in dev, which allows http://localhost:3000, http://127.0.0.1:3000 and any https
+# origin under .localhost (pnpm dev:portless).
 ALLOWED_ORIGINS=""
 
 # This Worker's own Better Auth checks a browser's session cookie with these, so

@@ -17,6 +17,13 @@ const parseAllowed = (raw: string | undefined): string[] =>
 const buildOriginMatcher = (allowed: string[]) => (origin: string) =>
 	allowed.includes(origin) ? origin : undefined;
 
+/** `pnpm dev:portless` serves the frontend at an https URL under `.localhost`, on any port. */
+const matchDevOrigin = (origin: string) => {
+	const url = URL.parse(origin);
+	const underLocalhost = url?.protocol === "https:" && url.hostname.endsWith(".localhost");
+	return underLocalhost || DEV_ORIGINS.includes(origin) ? origin : undefined;
+};
+
 type CorsMiddleware = ReturnType<typeof cors>;
 
 export const createCorsMiddleware = () => {
@@ -26,7 +33,7 @@ export const createCorsMiddleware = () => {
 
 	return async (c: Context<{ Bindings: Env }>, next: Next) => {
 		if (c.env.CLOUDFLARE_ENV === "dev") {
-			devCors ??= cors({ origin: buildOriginMatcher(DEV_ORIGINS), ...CORS_OPTIONS });
+			devCors ??= cors({ origin: matchDevOrigin, ...CORS_OPTIONS });
 			return devCors(c, next);
 		}
 

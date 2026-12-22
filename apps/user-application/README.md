@@ -661,7 +661,7 @@ The CSP's `connect-src` is `'self' https:`. Under the dev server (`vite dev`) it
 To use it outside local development:
 1. Set the environment's `domains` in `apps/data-service/cloudflare.config.ts` (`pnpm run init-project` does it from your domain)
 2. Set `VITE_DATA_SERVICE_URL` in the matching `.env.<mode>` file, as an `https:` URL: a built app's CSP allows no `http:` origin
-3. Add this app's origin to the data-service's `ALLOWED_ORIGINS` for that environment (dev allows `localhost:3000` without it)
+3. Add this app's origin to the data-service's `ALLOWED_ORIGINS` for that environment (dev allows `localhost:3000` and any `https` origin under `.localhost` without it)
 4. Set `BETTER_AUTH_COOKIE_DOMAIN` in both apps' `.dev.vars.<mode>` to the domain the two hostnames share (`example.com` for `example.com` and `api.example.com`), or the browser does not send the session cookie to the API and every call answers 401
 
 Without a custom domain, skip step 1, use the data-service Worker's `workers.dev` address in step 2 and `<account>.workers.dev` in step 4; that cookie then reaches every Worker of the account (root README, Deployment).
