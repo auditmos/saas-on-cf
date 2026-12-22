@@ -31,6 +31,7 @@ Deployment is left open too. The `deploy:*` scripts run from your machine; the t
 - **Deploys from CI**: no workflow deploys, to staging or to production, and none asks for approval
 - **A migration check before a deploy**: nothing stops code from shipping ahead of its schema, so apply the environment's migrations first
 - **Smart Placement**: not set on either Worker. Measure latency from where your users are before you turn it on
+- **A branch rule on `main`**: CI runs on every pull request, but a failing check does not block the merge. To block it, require the `verify` check, and let the release workflow through: it pushes its changelog commit straight to `main`
 
 The Content-Security-Policy is a development-time default to tighten before production: see "Content-Security-Policy" in the [user-application README](./apps/user-application/README.md).
 
