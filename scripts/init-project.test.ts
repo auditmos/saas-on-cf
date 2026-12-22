@@ -281,10 +281,12 @@ describe("init-project env files", () => {
 		return tmp;
 	}
 
-	function init(root: string, ...args: string[]): void {
-		execFileSync(tsxBin, [scriptPath, "--name", "my-app", "--non-interactive", ...args], {
+	/** Runs the script and returns what it printed. */
+	function init(root: string, ...args: string[]): string {
+		return execFileSync(tsxBin, [scriptPath, "--name", "my-app", "--non-interactive", ...args], {
 			env: { ...process.env, INIT_PROJECT_ROOT: root },
 			stdio: "pipe",
+			encoding: "utf-8",
 			timeout: 60_000,
 			killSignal: "SIGKILL",
 		});
@@ -325,6 +327,23 @@ describe("init-project env files", () => {
 		expect(domainsOf(readConfig(DATA_SERVICE_CONFIG, tmp), "staging")).toEqual([
 			"api-preview.example.com",
 		]);
+	});
+
+	it("with a domain, the next steps do not ask for the API URL the run has just set", () => {
+		const printed = init(freshCheckout(), "--domain", "example.com");
+
+		expect(printed).toContain("(set VITE_DATA_SERVICE_URL)");
+		expect(printed).not.toContain("Without a domain");
+		expect(printed).not.toContain("workers.dev");
+		// The cookie domain to set is the one given, not a placeholder.
+		expect(printed).toContain("the domain both Workers share: example.com");
+	});
+
+	it("without a domain, the next steps ask for the API URL", () => {
+		const printed = init(freshCheckout());
+
+		expect(printed).toContain("Without a domain, set VITE_DATA_SERVICE_URL");
+		expect(printed).toContain("<account>.workers.dev");
 	});
 
 	it("a second run with another domain moves the API URL with it", () => {

@@ -130,7 +130,27 @@ export function applyRouteConfig(content: string, config: RouteConfig, kind: Wor
 	return result;
 }
 
-const NEXT_STEPS = [
+/**
+ * What is left to do by hand. A run that was given a domain has set the API URL
+ * itself, so it does not ask for it and names that domain as the one to share.
+ */
+function nextSteps(domain: string): string[] {
+	return [
+		...STEPS_BEFORE_API_URL,
+		...(domain ? [] : API_URL_WITHOUT_A_DOMAIN),
+		"The dashboard's API pages call data-service from the browser. Deployed, they also",
+		"  need ALLOWED_ORIGINS (data-service) set to the frontend's URL and",
+		...(domain
+			? [`  BETTER_AUTH_COOKIE_DOMAIN (both apps) set to the domain both Workers share: ${domain}`]
+			: [
+					"  BETTER_AUTH_COOKIE_DOMAIN (both apps) set to the domain both Workers share:",
+					"  example.com, or <account>.workers.dev without a custom domain.",
+				]),
+		...STEPS_AFTER_API_URL,
+	];
+}
+
+const STEPS_BEFORE_API_URL = [
 	"Fill DB credentials (DATABASE_HOST/USERNAME/PASSWORD) in:",
 	"  - apps/data-service/.dev.vars{,.staging,.production}",
 	"  - apps/user-application/.dev.vars{,.staging,.production}",
@@ -143,13 +163,15 @@ const NEXT_STEPS = [
 	"Set DATA_SERVICE_API_TOKEN (user-application) and API_TOKEN (data-service)",
 	"  to the same value per env — the bearer for the service binding.",
 	"`pnpm run dev:*` and every build name what a .dev.vars* file is missing.",
+];
+
+const API_URL_WITHOUT_A_DOMAIN = [
 	"Without a domain, set VITE_DATA_SERVICE_URL in apps/user-application/.env.staging",
 	"  and .env.production to that environment's data-service URL (its workers.dev",
 	"  address). Left empty, the deployed frontend calls http://localhost:8788.",
-	"The dashboard's API pages call data-service from the browser. Deployed, they also",
-	"  need ALLOWED_ORIGINS (data-service) set to the frontend's URL and",
-	"  BETTER_AUTH_COOKIE_DOMAIN (both apps) set to the domain both Workers share:",
-	"  example.com, or <account>.workers.dev without a custom domain.",
+];
+
+const STEPS_AFTER_API_URL = [
 	"A Worker's first deploy uploads its file:",
 	"  pnpm run deploy:staging:data-service --secrets-file .dev.vars.staging",
 	"(optional) Delete the example `client` domain when ready — see README Step 8.",
@@ -309,9 +331,9 @@ function stepWireRoutes(config: RouteConfig): void {
 	}
 }
 
-function stepNextSteps(name: string): void {
+function stepNextSteps(name: string, domain: string): void {
 	console.log("\n[5/5] Next steps:\n");
-	for (const step of NEXT_STEPS) console.log(`  ${step}`);
+	for (const step of nextSteps(domain)) console.log(`  ${step}`);
 	console.log(
 		`\n✓ Project "${name}" initialized. Re-run anytime — already-applied steps are skipped.`,
 	);
@@ -404,7 +426,7 @@ async function main(): Promise<void> {
 	} else {
 		console.log("\n[4/5] Set custom domains — skipped (no domain provided)");
 	}
-	stepNextSteps(name);
+	stepNextSteps(name, domain);
 }
 
 const isCliEntry = process.argv[1] === fileURLToPath(import.meta.url);
