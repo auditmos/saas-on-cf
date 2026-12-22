@@ -1,4 +1,6 @@
 import type { ClientListResponse } from "@repo/data-ops/client/schema";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 
@@ -14,14 +16,45 @@ export function pageParams({ offset }: { offset: number }): { limit: number; off
 	return { limit: PAGE_SIZE, offset };
 }
 
+/** The routes that page with `pageSearchSchema`. */
+type PagedRoute = `/dashboard/${"api" | "binding" | "direct"}/delete`;
+
+/**
+ * Replaces an offset at or past the total with the last page's: the page was
+ * emptied by a delete, or the URL names one that does not exist. Returns
+ * whether the offset is such a one, so the route shows neither its rows nor
+ * "No Clients" until the last page is there.
+ */
+export function useStepToLastPage(
+	to: PagedRoute,
+	offset: number,
+	{ data, isFetching }: { data: ClientListResponse | undefined; isFetching: boolean },
+): boolean {
+	const navigate = useNavigate();
+	const total = data?.pagination.total ?? 0;
+	const isPastEnd = total > 0 && offset >= total;
+	const lastOffset = Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE;
+
+	useEffect(() => {
+		// A cached total may be out of date: wait for the refetch before leaving the page.
+		if (!isPastEnd || isFetching) return;
+		navigate({ to, search: { offset: lastOffset }, replace: true });
+	}, [isPastEnd, isFetching, navigate, to, lastOffset]);
+
+	return isPastEnd;
+}
+
 interface PagingRowProps {
+	to: PagedRoute;
 	offset: number;
 	list: ClientListResponse;
-	onPage: (offset: number) => void;
 }
 
 /** "Showing a - b of total" with "Previous" and "Next", as on the list pages. */
-export function PagingRow({ offset, list, onPage }: PagingRowProps) {
+export function PagingRow({ to, offset, list }: PagingRowProps) {
+	const navigate = useNavigate();
+	const onPage = (next: number) => navigate({ to, search: { offset: next } });
+
 	return (
 		<div className="flex items-center justify-between">
 			<span className="text-sm text-muted-foreground">

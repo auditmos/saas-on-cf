@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { PagingRow, pageParams, pageSearchSchema } from "@/components/client-paging";
+import {
+	PagingRow,
+	pageParams,
+	pageSearchSchema,
+	useStepToLastPage,
+} from "@/components/client-paging";
 import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -25,16 +30,17 @@ export const Route = createFileRoute("/_auth/dashboard/api/delete")({
 
 function ApiDeletePage() {
 	const { offset } = Route.useSearch();
-	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const [deleteClientId, setDeleteClientId] = useState<string | null>(null);
 
 	const {
 		data,
 		isLoading,
+		isFetching,
 		error: fetchError,
 		refetch,
 	} = useQuery(clientApiQueries.list(pageParams({ offset })));
+	const isPastEnd = useStepToLastPage("/dashboard/api/delete", offset, { data, isFetching });
 
 	const deleteMutation = useMutation({
 		mutationFn: (id: string) => deleteClientApi(id),
@@ -89,21 +95,21 @@ Response → Invalidate queries → UI refresh`}
 						</Alert>
 					)}
 
-					{isLoading && (
+					{(isLoading || isPastEnd) && (
 						<div className="flex items-center gap-2">
 							<div className="animate-spin h-4 w-4 border-2 border-primary border-t-transparent rounded-full" />
 							<span>Loading...</span>
 						</div>
 					)}
 
-					{data && data.data.length === 0 && (
+					{data?.pagination.total === 0 && (
 						<Alert>
 							<AlertTitle>No Clients</AlertTitle>
 							<AlertDescription>No clients found. Create some first.</AlertDescription>
 						</Alert>
 					)}
 
-					{data && data.data.length > 0 && (
+					{data && data.pagination.total > 0 && !isPastEnd && (
 						<div className="border rounded overflow-x-auto">
 							<table className="w-full">
 								<thead className="bg-muted">
@@ -142,12 +148,8 @@ Response → Invalidate queries → UI refresh`}
 						</div>
 					)}
 
-					{data && data.data.length > 0 && (
-						<PagingRow
-							offset={offset}
-							list={data}
-							onPage={(to) => navigate({ to: "/dashboard/api/delete", search: { offset: to } })}
-						/>
+					{data && data.pagination.total > 0 && !isPastEnd && (
+						<PagingRow offset={offset} list={data} to="/dashboard/api/delete" />
 					)}
 
 					<Button onClick={() => refetch()} variant="outline">

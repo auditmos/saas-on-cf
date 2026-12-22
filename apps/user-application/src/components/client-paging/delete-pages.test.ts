@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { clientKeys } from "@/lib/query-keys";
 import { openPage } from "@/test/form-page";
 
 /**
@@ -123,6 +124,31 @@ const LAST_OF_23 = {
 
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
+/** Deletes client `n` as a person does: its row's button, then the dialog's. */
+async function deleteClient(n: number) {
+	const row = screen.getByText(nameOf(n), { selector: "td" }).closest("tr");
+	if (!row) throw new TypeError(`${nameOf(n)} is in no row`);
+	fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+	const dialog = await screen.findByRole("dialog");
+	fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+	await waitFor(() => expect(store.remove).toHaveBeenCalledWith(`id-${n}`));
+}
+
+/** Watches the document from now on; the answer is whether `text` was ever in it. */
+function watchFor(text: string): () => boolean {
+	let seen = false;
+	const look = () => {
+		seen ||= document.body.textContent?.includes(text) ?? false;
+	};
+	const observer = new MutationObserver(look);
+	observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+	onTestFinished(() => observer.disconnect());
+	return () => {
+		look();
+		return seen;
+	};
+}
+
 beforeEach(() => {
 	store.getList.mockClear();
 	store.remove.mockClear();
@@ -198,6 +224,109 @@ describe.each(PAGES)("the $pattern delete page", ({ pattern, load }) => {
 			await expectPage(FIRST_OF_23);
 		},
 	);
+
+	it("steps to the previous page when the last page's only client is deleted", async () => {
+		storeClients(21);
+		const { router } = await open("?offset=20");
+		await expectPage({ ...LAST_OF_23, names: names(21, 21), showing: "Showing 21 - 21 of 21" });
+		const entries = router.history.length;
+		const noClients = watchFor("No Clients");
+
+		await deleteClient(21);
+
+		await expectPage({ ...SECOND_OF_23, showing: "Showing 11 - 20 of 20", next: "disabled" });
+		expect(router.state.location.search).toEqual({ offset: 10 });
+		expect(router.history.length).toBe(entries);
+		expect(noClients()).toBe(false);
+		expect(screen.getByText("Client deleted!")).toBeDefined();
+	});
+
+	it.each([
+		{ offset: 500, total: 23, lands: LAST_OF_23, on: 20 },
+		{ offset: 23, total: 23, lands: LAST_OF_23, on: 20 },
+		{
+			offset: 20,
+			total: 20,
+			lands: { ...SECOND_OF_23, showing: "Showing 11 - 20 of 20", next: "disabled" as const },
+			on: 10,
+		},
+		{
+			offset: 10,
+			total: 1,
+			lands: {
+				...FIRST_OF_23,
+				names: names(1, 1),
+				showing: "Showing 1 - 1 of 1",
+				next: "disabled" as const,
+			},
+			on: 0,
+		},
+	])("steps from offset=$offset to offset=$on with $total clients", async (row) => {
+		storeClients(row.total);
+		const noClients = watchFor("No Clients");
+		const { router } = await open(`?offset=${row.offset}`);
+
+		await expectPage(row.lands);
+		expect(router.state.location.search).toEqual({ offset: row.on });
+		expect(router.history.length).toBe(1);
+		expect(noClients()).toBe(false);
+	});
+
+	it("stays on the last client of an offset between two pages", async () => {
+		storeClients(23);
+		const { router } = await open("?offset=22");
+		await expectPage({ ...LAST_OF_23, names: names(23, 23), showing: "Showing 23 - 23 of 23" });
+		expect(router.state.location.search).toEqual({ offset: 22 });
+	});
+
+	it("keeps the offset and reloads the page when another client stays on it", async () => {
+		storeClients(23);
+		const { router } = await open("?offset=10");
+		await expectPage(SECOND_OF_23);
+
+		await deleteClient(12);
+
+		await expectPage({
+			...SECOND_OF_23,
+			names: [nameOf(11), ...names(13, 21)],
+			showing: "Showing 11 - 20 of 22",
+		});
+		expect(router.state.location.search).toEqual({ offset: 10 });
+		expect(router.history.length).toBe(1);
+	});
+
+	it("shows the alert once the only client is deleted", async () => {
+		storeClients(1);
+		await open();
+		await expectPage({
+			...FIRST_OF_23,
+			names: names(1, 1),
+			showing: "Showing 1 - 1 of 1",
+			next: "disabled",
+		});
+
+		await deleteClient(1);
+
+		await screen.findByText("No Clients");
+		expect(screen.queryByText(/^Showing/)).toBeNull();
+	});
+
+	it("opens a page again that it stepped back from, once a client is on it", async () => {
+		storeClients(21);
+		const { router, queryClient } = await open("?offset=20");
+		await expectPage({ ...LAST_OF_23, names: names(21, 21), showing: "Showing 21 - 21 of 21" });
+		await deleteClient(21);
+		await expectPage({ ...SECOND_OF_23, showing: "Showing 11 - 20 of 20", next: "disabled" });
+
+		// What the create pages do: the emptied page is still in the cache, out of date.
+		storeClients(21);
+		await queryClient.invalidateQueries({ queryKey: clientKeys.all });
+		await expectPage({ ...SECOND_OF_23, showing: "Showing 11 - 20 of 21" });
+		press("Next");
+
+		await expectPage({ ...LAST_OF_23, names: names(21, 21), showing: "Showing 21 - 21 of 21" });
+		expect(router.state.location.search).toEqual({ offset: 20 });
+	});
 });
 
 describe.each(PAGES.filter(({ pattern }) => pattern !== "api"))(
