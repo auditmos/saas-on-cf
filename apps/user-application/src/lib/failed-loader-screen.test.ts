@@ -40,7 +40,12 @@ async function serverRender(path: string): Promise<{ status: number; html: strin
 		request: new Request(`http://localhost${path}`),
 		createRouter: () => {
 			const router = getRouter();
-			router.update({ ...router.options, serializationAdapters, isServer: true });
+			router.update({
+				...router.options,
+				isServer: true,
+				// Start sets it on the router the same way; the constructor's type omits it.
+				...{ serializationAdapters },
+			});
 			return router;
 		},
 	});
