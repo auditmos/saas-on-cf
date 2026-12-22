@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { PagingRow, pageParams, pageSearchSchema } from "@/components/client-paging";
 import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,17 +14,18 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { deleteClientApi, fetchClients } from "@/lib/api-client";
+import { deleteClientApi } from "@/lib/api-client";
 import { dataServiceUrl } from "@/lib/data-service-url";
-import { clientKeys } from "@/lib/query-keys";
-
-const pagination = { limit: 10, offset: 0 };
+import { clientApiQueries, clientKeys } from "@/lib/query-keys";
 
 export const Route = createFileRoute("/_auth/dashboard/api/delete")({
 	component: ApiDeletePage,
+	validateSearch: pageSearchSchema,
 });
 
 function ApiDeletePage() {
+	const { offset } = Route.useSearch();
+	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const [deleteClientId, setDeleteClientId] = useState<string | null>(null);
 
@@ -32,10 +34,7 @@ function ApiDeletePage() {
 		isLoading,
 		error: fetchError,
 		refetch,
-	} = useQuery({
-		queryKey: clientKeys.list(pagination, "api"),
-		queryFn: () => fetchClients(pagination),
-	});
+	} = useQuery(clientApiQueries.list(pageParams({ offset })));
 
 	const deleteMutation = useMutation({
 		mutationFn: (id: string) => deleteClientApi(id),
@@ -141,6 +140,14 @@ Response → Invalidate queries → UI refresh`}
 								</tbody>
 							</table>
 						</div>
+					)}
+
+					{data && data.data.length > 0 && (
+						<PagingRow
+							offset={offset}
+							list={data}
+							onPage={(to) => navigate({ to: "/dashboard/api/delete", search: { offset: to } })}
+						/>
 					)}
 
 					<Button onClick={() => refetch()} variant="outline">

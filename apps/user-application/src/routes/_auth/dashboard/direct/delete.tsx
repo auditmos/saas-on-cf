@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { PagingRow, pageParams, pageSearchSchema } from "@/components/client-paging";
 import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,16 +17,18 @@ import {
 import { deleteClientDirect } from "@/core/functions/clients/direct";
 import { clientDirectQueries, clientKeys } from "@/lib/query-keys";
 
-const pagination = { limit: 10, offset: 0 };
-
 export const Route = createFileRoute("/_auth/dashboard/direct/delete")({
 	component: DirectDeletePage,
-	loader: async ({ context }) => {
-		await context.queryClient.ensureQueryData(clientDirectQueries.list(pagination));
+	validateSearch: pageSearchSchema,
+	loaderDeps: ({ search }) => ({ offset: search.offset }),
+	loader: async ({ context, deps }) => {
+		await context.queryClient.ensureQueryData(clientDirectQueries.list(pageParams(deps)));
 	},
 });
 
 function DirectDeletePage() {
+	const { offset } = Route.useSearch();
+	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const [deleteClientId, setDeleteClientId] = useState<string | null>(null);
 
@@ -33,10 +36,7 @@ function DirectDeletePage() {
 		data,
 		isLoading,
 		error: fetchError,
-	} = useQuery({
-		...clientDirectQueries.list(pagination),
-		placeholderData: (prev) => prev,
-	});
+	} = useQuery(clientDirectQueries.list(pageParams({ offset })));
 
 	const deleteMutation = useMutation({
 		mutationFn: (id: string) => deleteClientDirect({ data: { id } }),
@@ -141,6 +141,14 @@ Response → Invalidate queries → UI refresh`}
 								</tbody>
 							</table>
 						</div>
+					)}
+
+					{data && data.data.length > 0 && (
+						<PagingRow
+							offset={offset}
+							list={data}
+							onPage={(to) => navigate({ to: "/dashboard/direct/delete", search: { offset: to } })}
+						/>
 					)}
 				</CardContent>
 			</Card>

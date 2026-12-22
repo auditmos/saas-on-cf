@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { PagingRow, pageParams, pageSearchSchema } from "@/components/client-paging";
 import { FormErrorAlert, placeError } from "@/components/form-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,16 +17,18 @@ import {
 import { deleteClientBinding } from "@/core/functions/clients/binding";
 import { clientBindingQueries, clientKeys } from "@/lib/query-keys";
 
-const pagination = { limit: 10, offset: 0 };
-
 export const Route = createFileRoute("/_auth/dashboard/binding/delete")({
 	component: BindingDeletePage,
-	loader: async ({ context }) => {
-		await context.queryClient.ensureQueryData(clientBindingQueries.list(pagination));
+	validateSearch: pageSearchSchema,
+	loaderDeps: ({ search }) => ({ offset: search.offset }),
+	loader: async ({ context, deps }) => {
+		await context.queryClient.ensureQueryData(clientBindingQueries.list(pageParams(deps)));
 	},
 });
 
 function BindingDeletePage() {
+	const { offset } = Route.useSearch();
+	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const [deleteClientId, setDeleteClientId] = useState<string | null>(null);
 
@@ -33,10 +36,7 @@ function BindingDeletePage() {
 		data,
 		isLoading,
 		error: fetchError,
-	} = useQuery({
-		...clientBindingQueries.list(pagination),
-		placeholderData: (prev) => prev,
-	});
+	} = useQuery(clientBindingQueries.list(pageParams({ offset })));
 
 	const deleteMutation = useMutation({
 		mutationFn: (id: string) => deleteClientBinding({ data: { id } }),
@@ -147,6 +147,14 @@ Response → Invalidate queries → UI refresh`}
 								</tbody>
 							</table>
 						</div>
+					)}
+
+					{data && data.data.length > 0 && (
+						<PagingRow
+							offset={offset}
+							list={data}
+							onPage={(to) => navigate({ to: "/dashboard/binding/delete", search: { offset: to } })}
+						/>
 					)}
 				</CardContent>
 			</Card>
