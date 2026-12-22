@@ -42,6 +42,7 @@ src/
     ├── navigation/           # Nav bar
     ├── theme/                # Theme toggle + provider
     ├── auth/                 # Auth components
+    ├── client-paging/        # The delete pages' paging: offset in the URL, 10 a page, never past the last page
     ├── form-error/           # placeError, FormInput, FormErrorAlert: where an error is shown
     └── ui/                   # Radix/shadcn primitives
 ```
