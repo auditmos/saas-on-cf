@@ -1,3 +1,13 @@
+# [1.20.0](https://github.com/auditmos/saas-on-cf/compare/v1.19.1...v1.20.0) (2026-12-22)
+
+### Features
+
+* **data-service:** dev CORS accepts https origins under .localhost ([#96](https://github.com/auditmos/saas-on-cf/issues/96)) ([4d604fc](https://github.com/auditmos/saas-on-cf/commit/4d604fc5fd2f19327a1ff7b34e3e7392e28a789a))
+* **dev:** add the opt-in dev:portless script and name its hosts in init-project ([#96](https://github.com/auditmos/saas-on-cf/issues/96)) ([33565ae](https://github.com/auditmos/saas-on-cf/commit/33565ae3dbd590fa46e653a20c463e9b4b0ad887))
+* **dev:** dev servers take their port and API URL from portless ([#96](https://github.com/auditmos/saas-on-cf/issues/96)) ([e957edf](https://github.com/auditmos/saas-on-cf/commit/e957edf10adc1d8dcb07dee82cdc220e047d9e0a))
+* **dev:** local Workers take their URL, cookie domain and name from portless ([#96](https://github.com/auditmos/saas-on-cf/issues/96)) ([8af2ec8](https://github.com/auditmos/saas-on-cf/commit/8af2ec845480d5189e1c170075cb261c4893cf25))
+* **dev:** the secrets check accepts the values portless replaces ([#96](https://github.com/auditmos/saas-on-cf/issues/96)) ([fbcf670](https://github.com/auditmos/saas-on-cf/commit/fbcf6707dbfd204f1e0be723b6bda371bc1522b1))
+
 ## [1.19.1](https://github.com/auditmos/saas-on-cf/compare/v1.19.0...v1.19.1) (2026-12-22)
 
 ### Bug Fixes
