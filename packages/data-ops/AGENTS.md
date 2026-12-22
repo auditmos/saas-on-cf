@@ -119,7 +119,10 @@ adds the same `requestId`, `requestIdOf(request)`, to the body and as
 Key derivation is session-first, address-second, and deliberately not overridable
 per call site: a session keyed on its token cannot reset its budget by changing
 address, and an anonymous caller keyed on address cannot reset it by dropping
-cookies.
+cookies. A rule whose caller needs no valid session sets `keyBy: "address"`: the
+cookie is not verified before the limiter runs, so a made-up one per request would
+otherwise buy a fresh budget. `ua:auth:write` (every write under `/api/auth`) does.
+Better Auth's own limiter is off (`src/auth/setup.ts`): it counts per isolate.
 
 A test that spends a limiter's budget and then expects a 429 must run inside one
 window. The local limiter (miniflare) counts in windows aligned to the wall

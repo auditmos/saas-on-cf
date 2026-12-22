@@ -23,14 +23,14 @@ type Environment = (typeof ENVIRONMENT_BY_MODE)[Mode];
 interface EnvironmentSettings {
 	/** Custom domains, e.g. `["example.com"]`. `pnpm run init-project` fills them in. */
 	domains: string[];
-	rateLimitNamespace: string;
+	rateLimitNamespaces: { serverFn: string; auth: string };
 }
 
-/** Each environment is its own Worker, with its own rate-limit namespace. */
+/** Each environment is its own Worker, with its own rate-limit namespaces. */
 const ENVIRONMENTS: Record<Environment, EnvironmentSettings> = {
-	dev: { domains: [], rateLimitNamespace: "2001" },
-	staging: { domains: [], rateLimitNamespace: "2002" },
-	production: { domains: [], rateLimitNamespace: "2003" },
+	dev: { domains: [], rateLimitNamespaces: { serverFn: "2001", auth: "2011" } },
+	staging: { domains: [], rateLimitNamespaces: { serverFn: "2002", auth: "2012" } },
+	production: { domains: [], rateLimitNamespaces: { serverFn: "2003", auth: "2013" } },
 };
 
 function isMode(mode: string): mode is Mode {
@@ -92,12 +92,16 @@ export default defineConfig(({ mode }) => {
 				// Each environment binds its own backend, never another one's.
 				// `scripts/cloudflare-config.test.ts` checks it.
 				DATA_SERVICE: bindings.worker({ worker: `${projectName}-ds-${environment}` }),
-				// The threshold mirrors RATE_LIMIT_POLICY in @repo/data-ops/rate-limit, which is
+				// The thresholds mirror RATE_LIMIT_POLICY in @repo/data-ops/rate-limit, which is
 				// where it is decided. `scripts/rate-limit-policy.test.ts` fails if the two
 				// disagree.
 				RATE_LIMITER_SERVER_FN: bindings.rateLimit({
-					namespace: settings.rateLimitNamespace,
+					namespace: settings.rateLimitNamespaces.serverFn,
 					simple: { limit: 100, period: 60 },
+				}),
+				RATE_LIMITER_AUTH: bindings.rateLimit({
+					namespace: settings.rateLimitNamespaces.auth,
+					simple: { limit: 10, period: 60 },
 				}),
 				...SECRETS,
 			},

@@ -17,6 +17,9 @@ export const createBetterAuth = (config: {
 		// (`console.error("# SERVER_ERROR: ", error)`); `auth.handler` throws it
 		// instead, for the caller to log through `logUnhandledError`.
 		onAPIError: { throw: true },
+		// Its limiter counts in memory, so per isolate, and answers its own body.
+		// `ua:auth:write` in RATE_LIMIT_POLICY limits these endpoints instead.
+		rateLimit: { enabled: false },
 		advanced: config.crossSubDomainCookieDomain
 			? {
 					crossSubDomainCookies: {

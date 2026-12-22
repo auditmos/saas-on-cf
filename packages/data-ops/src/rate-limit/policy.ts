@@ -38,6 +38,13 @@ export interface RateLimitRule {
 	readonly limit: number;
 	/** Seconds. Mirrors `ratelimits[].simple.period`. */
 	readonly period: RateLimitPeriod;
+	/**
+	 * `"address"` ignores the session cookie. The cookie is not verified before
+	 * the limiter runs, so where a caller needs no valid session (signing in), a
+	 * made-up cookie per request would buy a fresh budget each time. Default:
+	 * session first, address second.
+	 */
+	readonly keyBy?: "address";
 	/** Why this limit exists, for whoever reads the policy next. */
 	readonly reason: string;
 }
@@ -81,6 +88,18 @@ export const RATE_LIMIT_POLICY: readonly RateLimitRule[] = [
 		period: 60,
 		reason:
 			"Server functions are public HTTP endpoints and the frontend's whole data surface. Generous enough that ordinary interaction never notices; low enough to cap scripted enumeration.",
+	},
+	{
+		id: "ua:auth:write",
+		worker: "user-application",
+		binding: "RATE_LIMITER_AUTH",
+		methods: WRITE_METHODS,
+		pathPrefix: "/api/auth",
+		limit: 10,
+		period: 60,
+		keyBy: "address",
+		reason:
+			"Sign-in, sign-up and password changes: every request that guesses a credential is a write here. Reads (get-session) run on every page view, guess nothing, and stay unmetered.",
 	},
 ];
 
@@ -151,12 +170,13 @@ async function sha256Hex(value: string): Promise<string> {
  * its token alone means moving address does not reset the budget; keying an
  * anonymous caller on address alone means dropping cookies does not either.
  * A caller with neither lands in a shared bucket rather than escaping metering.
+ * A rule with `keyBy: "address"` always takes the address branch.
  */
 export async function deriveRateLimitKey(
 	rule: RateLimitRule,
 	caller: RateLimitCaller,
 ): Promise<string> {
-	if (caller.sessionToken) {
+	if (caller.sessionToken && rule.keyBy !== "address") {
 		return `${rule.id}:s:${(await sha256Hex(caller.sessionToken)).slice(0, 32)}`;
 	}
 	return `${rule.id}:a:${caller.address ?? "unattributed"}`;

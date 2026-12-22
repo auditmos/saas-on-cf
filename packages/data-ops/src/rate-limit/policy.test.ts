@@ -59,6 +59,15 @@ describe("deriveRateLimitKey", () => {
 		expect(withStaleCookie).toBe(withNoCookieAtAll);
 	});
 
+	it("ignores the session on a rule keyed by address, so a made-up cookie buys no fresh budget", async () => {
+		const rule: RateLimitRule = { ...anyRule(), keyBy: "address" };
+		const address = "203.0.113.1";
+		const plain = await deriveRateLimitKey(rule, { address });
+
+		expect(await deriveRateLimitKey(rule, { address, sessionToken: "forged-1" })).toBe(plain);
+		expect(await deriveRateLimitKey(rule, { address, sessionToken: "forged-2" })).toBe(plain);
+	});
+
 	it("never carries the raw session token, which is a credential", async () => {
 		const rule = anyRule();
 		const key = await deriveRateLimitKey(rule, { sessionToken: "super-secret-token" });
@@ -153,6 +162,22 @@ describe("resolveRateLimitRule", () => {
 
 	it("matches the frontend's server-function endpoint", () => {
 		expect(resolveRateLimitRule("user-application", "POST", "/_serverFn/abc")).toBeDefined();
+	});
+
+	it.each(["/api/auth/sign-in/email", "/api/auth/sign-up/email", "/api/auth/change-password"])(
+		"meters POST %s by address",
+		(path) => {
+			expect(resolveRateLimitRule("user-application", "POST", path)).toMatchObject({
+				id: "ua:auth:write",
+				keyBy: "address",
+			});
+		},
+	);
+
+	it("does not meter the session read every page makes", () => {
+		expect(
+			resolveRateLimitRule("user-application", "GET", "/api/auth/get-session"),
+		).toBeUndefined();
 	});
 
 	it("does not meter the frontend's static asset paths", () => {

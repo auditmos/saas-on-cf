@@ -155,6 +155,20 @@ describe("submitting: a failure shows its message in the alert and leaves no rej
 		expect(await unhandledRejections()).toEqual([]);
 	});
 
+	it("sign-in, throttled by the rate limiter: says to wait, though its body has no message", async () => {
+		auth.signIn.mockResolvedValue({
+			data: null,
+			error: { error: "Too many requests", code: "RATE_LIMITED", retryAfter: 60, status: 429 },
+		});
+		await openPage(SIGNIN.load, "/signin");
+
+		submitValid(SIGNIN);
+
+		await waitFor(() =>
+			expect(alertText()).toBe("Too many attempts. Wait a minute, then try again."),
+		);
+	});
+
 	// What the call can reject with, and what the alert says: an error's message, else the fallback.
 	it.each([
 		{

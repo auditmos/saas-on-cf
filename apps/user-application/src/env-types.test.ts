@@ -16,5 +16,6 @@ describe("Env, inferred from cloudflare.config.ts", () => {
 		expectTypeOf<Env["DATABASE_HOST"]>().toEqualTypeOf<string>();
 		expectTypeOf<Env["DATA_SERVICE"]>().toEqualTypeOf<Fetcher>();
 		expectTypeOf<Env["RATE_LIMITER_SERVER_FN"]>().toEqualTypeOf<RateLimit>();
+		expectTypeOf<Env["RATE_LIMITER_AUTH"]>().toEqualTypeOf<RateLimit>();
 	});
 });

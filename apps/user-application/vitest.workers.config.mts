@@ -44,10 +44,11 @@ export default defineConfig({
 				compatibilityFlags: ["nodejs_compat"],
 				bindings: { CLOUDFLARE_ENV: "dev" },
 				serviceBindings: { DATA_SERVICE: echoUpstream },
-				// Hand-copied from the dev environment's binding in cloudflare.config.ts.
+				// Hand-copied from the dev environment's bindings in cloudflare.config.ts.
 				// `scripts/rate-limit-policy.test.ts` guards cloudflare.config.ts, not this copy.
 				ratelimits: {
 					RATE_LIMITER_SERVER_FN: { namespace_id: "2001", simple: { limit: 100, period: 60 } },
+					RATE_LIMITER_AUTH: { namespace_id: "2011", simple: { limit: 10, period: 60 } },
 				},
 			},
 		}),

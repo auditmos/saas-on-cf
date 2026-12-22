@@ -16,7 +16,9 @@ interface EmailAuthProps {
 /** Better Auth's message; the code is the contract's for its status, not Better Auth's own. */
 function authError(error: { message?: string; status?: number }, fallback: string): AppError {
 	const status = error.status ?? 400;
-	return new AppError(error.message ?? fallback, codeForStatus(status), status);
+	// The rate limiter answers before Better Auth does, and its body has no `message`.
+	const missing = status === 429 ? "Too many attempts. Wait a minute, then try again." : fallback;
+	return new AppError(error.message ?? missing, codeForStatus(status), status);
 }
 
 export function EmailAuth({ mode }: EmailAuthProps) {
