@@ -1,4 +1,4 @@
-import type { ErrorComponentProps } from "@tanstack/react-router";
+import type { AnyRouter, ErrorComponentProps } from "@tanstack/react-router";
 import { Link, rootRouteId, useMatch, useRouter } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, Bug, ChevronDown, Home, Mail, RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -8,7 +8,30 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
-export function DefaultCatchBoundary({ error }: ErrorComponentProps) {
+/**
+ * The error screen of any failed route. Inside a layout it takes the page's
+ * place; a route directly under the root has no layout around it, so there the
+ * screen paints the whole page itself. The root's own `errorComponent` does its
+ * own painting, with the document.
+ */
+export function DefaultCatchBoundary(props: ErrorComponentProps) {
+	// Any route can fail, so the lookup is by a plain id, not by this app's route types.
+	const { routesById }: AnyRouter = useRouter();
+	const hasNoLayout = useMatch({
+		strict: false,
+		select: ({ routeId }) =>
+			routeId !== undefined && routesById[routeId]?.parentRoute?.id === rootRouteId,
+	});
+
+	if (!hasNoLayout) return <ErrorScreen {...props} />;
+	return (
+		<div className="min-h-screen bg-background">
+			<ErrorScreen {...props} />
+		</div>
+	);
+}
+
+function ErrorScreen({ error }: ErrorComponentProps) {
 	const router = useRouter();
 	const isRoot = useMatch({
 		strict: false,

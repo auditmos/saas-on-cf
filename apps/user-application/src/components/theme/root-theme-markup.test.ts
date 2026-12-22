@@ -40,8 +40,8 @@ vi.mock("@/components/theme", async (importOriginal) => {
 
 const WORKING = "/dashboard/binding/create";
 
-/** `root` with one page under it, rendered by a server router at that page. */
-async function render(root: AnyRootRoute) {
+/** `root` with one page under it, rendered by a server router at that page, or at `url`. */
+async function render(root: AnyRootRoute, url = WORKING) {
 	const page = createRoute({
 		getParentRoute: () => root,
 		path: WORKING,
@@ -50,7 +50,7 @@ async function render(root: AnyRootRoute) {
 	const queryClient = new QueryClient();
 	const router = createRouter({
 		routeTree: root.addChildren([page]),
-		history: createMemoryHistory({ initialEntries: [WORKING] }),
+		history: createMemoryHistory({ initialEntries: [url] }),
 		context: { queryClient },
 		isServer: true,
 	});
@@ -130,5 +130,15 @@ describe("the root errorComponent's tree, rendered to static markup", () => {
 		const page = provider?.holds.match(/^<div class="([^"]*)">/)?.[1]?.split(" ") ?? [];
 		expect(page).toEqual(expect.arrayContaining(["min-h-screen", "bg-background"]));
 		expect(provider?.holds).toContain("Something went wrong");
+	});
+});
+
+describe("the root notFoundComponent, rendered to static markup", () => {
+	it("paints the whole screen in the theme's background, as the error screen does (#99)", async () => {
+		const [provider] = providers(await render(rootRoute as AnyRootRoute, "/no-such-page"));
+
+		const page = provider?.holds.match(/^<div class="([^"]*)">/)?.[1]?.split(" ") ?? [];
+		expect(page).toEqual(expect.arrayContaining(["min-h-screen", "bg-background"]));
+		expect(provider?.holds).toContain("Page Not Found");
 	});
 });

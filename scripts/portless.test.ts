@@ -66,6 +66,16 @@ describe("pnpm dev:portless", () => {
 		});
 	});
 
+	// `PORTLESS=0 pnpm dev:portless` runs the root's `dev` script (#99).
+	it("has a bypass at the root: `dev` runs both apps' own `dev` scripts, in parallel", () => {
+		const { dev } = read("package.json").scripts as { dev?: string };
+		const [command, ...filters] = (dev ?? "").split(" --filter ");
+		expect(command).toBe("pnpm run --parallel");
+		const started = filters.map((filter) => filter.replace(/ dev$/, "")).sort();
+		expect(started).toEqual(WORKERS.map(({ dir }) => read(`${dir}/package.json`).name).sort());
+		expect(dev).toMatch(/ dev$/);
+	});
+
 	// CI, builds and deploys do not use it.
 	it("is the only script or workflow that runs portless", () => {
 		const manifests = ["package.json", ...WORKERS.map(({ dir }) => `${dir}/package.json`)];

@@ -181,6 +181,18 @@ describe.each(Object.entries(PAGES))("%s pages at a phone's width", (pattern, pa
 		expectScrollsInsideItsCard(await clientsTable());
 	});
 
+	it("delete: the paging row wraps inside the table's card", async () => {
+		await openPage(page.delete, `/dashboard/${pattern}/delete`);
+		const table = await clientsTable();
+
+		const row = screen.getByRole("button", { name: "Previous" }).closest(".justify-between");
+		// The buttons go under "Showing a - b of total" when the two do not fit side by side.
+		expect(row?.classList.contains("flex-wrap")).toBe(true);
+		expect(row?.textContent).toContain("Showing 1 - 1 of 1");
+		expect(table.closest('[data-slot="card"]')?.contains(row ?? null)).toBe(true);
+		expect(table.closest(".overflow-x-auto")?.contains(row ?? null)).toBe(false);
+	});
+
 	it("delete: the confirmation's box breaks the email inside it", async () => {
 		await openPage(page.delete, `/dashboard/${pattern}/delete`);
 		await clientsTable();

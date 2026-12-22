@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { type Dirent, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -41,7 +41,7 @@ const REFERENCE_SCAN_EXTS = new Set([
 const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
 
 function walk(dir: string, onFile: (fullPath: string, name: string) => void): void {
-	let entries: ReturnType<typeof readdirSync>;
+	let entries: Dirent[];
 	try {
 		entries = readdirSync(dir, { withFileTypes: true });
 	} catch {

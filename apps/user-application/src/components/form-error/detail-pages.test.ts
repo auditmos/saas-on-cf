@@ -156,7 +156,7 @@ async function openPage(
 			initialEntries: [`${path}?clientId=${encodeURIComponent(clientId)}${canonicalSearch}`],
 		}),
 		context: { queryClient },
-		// The error screen any route falls back to, as the root `errorComponent` is in the app.
+		// The error screen any route falls back to, as `DefaultCatchBoundary` is in the app.
 		defaultErrorComponent: ({ error }) => createElement("p", null, `${ERROR_SCREEN}: ${error}`),
 		// A full page load runs the loader on the server; a search navigates in the browser.
 		isServer: on === "server",

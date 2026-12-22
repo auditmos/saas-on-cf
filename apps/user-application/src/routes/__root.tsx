@@ -50,7 +50,11 @@ export const Route = createRootRouteWithContext<{
 			</RootDocument>
 		);
 	},
-	notFoundComponent: () => <NotFound />,
+	notFoundComponent: () => (
+		<div className="min-h-screen bg-background">
+			<NotFound />
+		</div>
+	),
 	component: RootComponent,
 });
 

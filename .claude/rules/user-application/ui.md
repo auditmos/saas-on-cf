@@ -18,6 +18,7 @@ Use theme-aware CSS variable classes for every color, not hardcoded ones, so eac
 - Borders: `border-border`, `border-input`
 - Never use `text-gray-*`, `text-white`, `text-black`, `bg-white`, `bg-gray-*` directly
 - Every `<pre>`, `<code>`, `<span>`, `<p>`, `<h1>`-`<h6>` must have explicit `text-foreground` or `text-muted-foreground` if not inside a themed parent
+- A component in `components/ui/` that renders into a portal sets its own theme text colour (`DialogContent` and `SheetContent`: `text-foreground`), never each page: the portal lands in `body`, which sets none, so its text would be black in dark mode (`components/ui/portal-text-color.test.ts`)
 
 ```tsx
 // Good - theme-aware
