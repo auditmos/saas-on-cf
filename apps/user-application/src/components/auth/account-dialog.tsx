@@ -37,7 +37,7 @@ export function AccountDialog({ children }: AccountDialogProps) {
 	return (
 		<Dialog>
 			<DialogTrigger asChild>{children}</DialogTrigger>
-			<DialogContent className="sm:max-w-md text-foreground">
+			<DialogContent className="sm:max-w-md">
 				<DialogHeader className="text-center pb-4">
 					<DialogTitle>Account</DialogTitle>
 				</DialogHeader>
