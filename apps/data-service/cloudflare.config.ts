@@ -1,5 +1,8 @@
 import { bindings, defineConfig } from "cf/config";
 
+/** The name every Worker name is built from. `pnpm run init-project` sets it. */
+const projectName = "saas-on-cf";
+
 /**
  * `--mode` selects the environment this Worker is built for. `development` is
  * what `cf dev` passes when no mode is given and `test` what Vitest passes;
@@ -86,7 +89,7 @@ export default defineConfig(({ mode }) => {
 
 	return {
 		worker: {
-			name: `saas-on-cf-ds-${environment}`,
+			name: `${projectName}-ds-${environment}`,
 			entrypoint: "./src/index.ts",
 			compatibilityDate: "2026-11-19",
 			compatibilityFlags: ["nodejs_compat"],
@@ -99,6 +102,8 @@ export default defineConfig(({ mode }) => {
 			},
 			env: {
 				CLOUDFLARE_ENV: bindings.text(environment),
+				// What `GET /health/ready` reports as `service`.
+				SERVICE_NAME: bindings.text<string>(projectName),
 				// Thresholds mirror RATE_LIMIT_POLICY in @repo/data-ops/rate-limit, which is
 				// where they are decided. `scripts/rate-limit-policy.test.ts` fails if the two
 				// disagree.

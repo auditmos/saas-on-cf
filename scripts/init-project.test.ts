@@ -145,6 +145,11 @@ describe("init-project CLI", () => {
 		expect(domainsOf(ua, "production")).toEqual(["example.com"]);
 	});
 
+	/** The project name a config's source holds: the constant its Worker names are built from. */
+	function projectNameOf(content: string): string | undefined {
+		return /^const projectName = "(.*)";$/m.exec(content)?.[1];
+	}
+
 	it("--name: renames both Workers, and the backend user-application binds", () => {
 		const tmp = setupTempRoot();
 
@@ -156,9 +161,8 @@ describe("init-project CLI", () => {
 		const ds = readConfig(DATA_SERVICE_CONFIG, tmp);
 		const ua = readConfig(USER_APP_CONFIG, tmp);
 
-		expect(ds).toMatch(/name: `my-app-ds-/);
-		expect(ua).toMatch(/name: `my-app-ua-/);
-		expect(ua).toMatch(/worker: `my-app-ds-/);
+		expect(projectNameOf(ds)).toBe("my-app");
+		expect(projectNameOf(ua)).toBe("my-app");
 		expect(ds + ua).not.toContain("saas-on-cf");
 		expect(JSON.parse(readFileSync(join(tmp, "package.json"), "utf-8"))).toEqual({
 			name: "my-app",
@@ -176,6 +180,62 @@ describe("init-project CLI", () => {
 		const afterSecond = readConfig(DATA_SERVICE_CONFIG, tmp);
 
 		expect(afterSecond).toBe(afterFirst);
+	});
+
+	it("a name that contains the template's own survives a second run", () => {
+		const tmp = setupTempRoot();
+		const args = [scriptPath, "--name", "saas-on-cf-demo", "--non-interactive"];
+		const env = { ...process.env, INIT_PROJECT_ROOT: tmp };
+
+		execFileSync(tsxBin, args, { env, stdio: "pipe" });
+		execFileSync(tsxBin, args, { env, stdio: "pipe" });
+
+		expect(projectNameOf(readConfig(DATA_SERVICE_CONFIG, tmp))).toBe("saas-on-cf-demo");
+		expect(projectNameOf(readConfig(USER_APP_CONFIG, tmp))).toBe("saas-on-cf-demo");
+	});
+
+	it("renames a project that was renamed before", () => {
+		const tmp = setupTempRoot();
+		const env = { ...process.env, INIT_PROJECT_ROOT: tmp };
+		const rename = (name: string) =>
+			execFileSync(tsxBin, [scriptPath, "--name", name, "--non-interactive"], {
+				env,
+				stdio: "pipe",
+			});
+
+		rename("my-app");
+		rename("other-app");
+
+		const ds = readConfig(DATA_SERVICE_CONFIG, tmp);
+		const ua = readConfig(USER_APP_CONFIG, tmp);
+		expect(projectNameOf(ds)).toBe("other-app");
+		expect(projectNameOf(ua)).toBe("other-app");
+		expect(ds + ua).not.toContain("my-app");
+		expect(JSON.parse(readFileSync(join(tmp, "package.json"), "utf-8"))).toEqual({
+			name: "other-app",
+		});
+	});
+
+	it.each(["--help", "-h"])("%s prints the usage, asks nothing and changes nothing", (flag) => {
+		const tmp = setupTempRoot();
+		const before = readConfig(DATA_SERVICE_CONFIG, tmp);
+
+		// No stdin: a prompt would never be answered, and the timeout would fail the test.
+		const stdout = execFileSync(tsxBin, [scriptPath, flag], {
+			env: { ...process.env, INIT_PROJECT_ROOT: tmp },
+			stdio: ["ignore", "pipe", "pipe"],
+			encoding: "utf-8",
+			timeout: 60_000,
+			killSignal: "SIGKILL",
+		});
+
+		expect(stdout).toContain("Usage: pnpm run init-project");
+		for (const option of ["--name", "--domain", "--staging-prefix", "--non-interactive"]) {
+			expect(stdout).toContain(option);
+		}
+		expect(stdout).not.toContain("Project name (kebab-case)");
+		expect(readConfig(DATA_SERVICE_CONFIG, tmp)).toBe(before);
+		expect(readdirSync(join(tmp, "apps/data-service"))).toEqual(["cloudflare.config.ts"]);
 	});
 });
 

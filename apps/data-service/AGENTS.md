@@ -32,7 +32,7 @@ See `hono.md` and `error-handling.md` rules for handler/service/query patterns a
 
 - `GET /health/live` - liveness (instant 200)
 - `GET /health/ready` - readiness (checks DB)
-- `GET|POST|PUT|DELETE /clients/*` - CRUD (all routes require a session cookie or the service Bearer token; the router guard is `use("*")`, so new routes are protected by default). Only an absent or invalid session is a 401; a session lookup that throws is never caught, so it is the logged 500 `INTERNAL`
+- `GET|POST|PUT|DELETE /clients/*` - CRUD (all routes require a session cookie or the service Bearer token; the router guard is `use("*")`, so new routes are protected by default). Only an absent or invalid session is a 401; a session whose account is not approved (`user.approved` is not `true`) is a 403 `NOT_APPROVED`, the frontend's own gate; a session lookup that throws is never caught, so it is the logged 500 `INTERNAL`
 
 <important if="you are adding or modifying middleware in data-service">
 ## Middleware Order (in app.ts)
@@ -69,7 +69,9 @@ One file per mode: `.dev.vars` (local), `.dev.vars.staging`, `.dev.vars.producti
 `CLOUDFLARE_ENV` (dev | staging | production) is not set here: `cloudflare.config.ts`
 declares it for every mode, and the Worker throws at startup without it. A build or
 deploy without `--mode` would run in mode `production`, so `requireMode` in `vite.config.mts`
-refuses a production build whose command line does not name the mode.
+refuses a production build whose command line does not name the mode. `SERVICE_NAME`, what
+`GET /health/ready` reports as `service`, is declared there too: the config's `projectName`,
+which `pnpm run init-project` sets.
 
 ## Don't
 

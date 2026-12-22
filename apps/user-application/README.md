@@ -302,6 +302,7 @@ Server functions are public HTTP endpoints, so authentication is the default rat
 export const startInstance = createStart(() => {
   return {
     defaultSsr: true,
+    requestMiddleware: [csrfMiddleware],
     functionMiddleware: [serverFnErrors, protectedFunctionMiddleware],
     serializationAdapters: [appErrorAdapter, apiErrorAdapter],
   };
@@ -309,6 +310,8 @@ export const startInstance = createStart(() => {
 ```
 
 A new server function is therefore protected without any auth code. Its handler receives `context.auth`, which is `{ status: "authorized", userId, email }` for an approved session. A missing session throws `UNAUTHORIZED` (401); an unapproved account throws `NOT_APPROVED` (403).
+
+`csrfMiddleware` is TanStack Start's `createCsrfMiddleware`, filtered to server-function requests: one the browser does not mark same-origin (`Sec-Fetch-Site`, else `Origin`, else `Referer`) is answered 403 before any function runs, so a page on another site cannot call a server function with the visitor's session cookie. Pages and API routes are not filtered; Better Auth checks the origin of `/api/auth/*` itself.
 
 To make a function reachable anonymously, add it to `PUBLIC_SERVER_FNS` in [`public-server-fns.ts`](./src/core/public-server-fns.ts) with the reason, and update the expected list in [`scripts/server-fn-enumeration.test.ts`](../../scripts/server-fn-enumeration.test.ts) — the test fails until you do, so opening an endpoint is always visible in review. Its handler then sees `context.auth.status === "public"`.
 
@@ -719,6 +722,7 @@ example carries a value, and when git or a coding agent could read one of the re
 
 Variables the code reads:
 - `CLOUDFLARE_ENV` - Current environment (dev/staging/production). Declared in `cloudflare.config.ts` for every mode, never in an env file
+- `SERVICE_NAME` - What `GET /api/health` reports as `service`: the config's `projectName` with `-ua`, never in an env file
 - `DATABASE_HOST` - PostgreSQL database host
 - `DATABASE_USERNAME` - Database username
 - `DATABASE_PASSWORD` - Database password

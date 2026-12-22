@@ -1,5 +1,8 @@
 import { bindings, defineConfig } from "cf/config";
 
+/** The name every Worker name is built from. `pnpm run init-project` sets it. */
+const projectName = "saas-on-cf";
+
 /**
  * `--mode` selects the environment this Worker is built for, and Vite loads
  * `.env.<mode>` beside it. `development` is what `cf dev` passes when no mode
@@ -71,7 +74,7 @@ export default defineConfig(({ mode }) => {
 
 	return {
 		worker: {
-			name: `saas-on-cf-ua-${environment}`,
+			name: `${projectName}-ua-${environment}`,
 			entrypoint: "./src/server.ts",
 			compatibilityDate: "2026-11-17",
 			compatibilityFlags: ["nodejs_compat"],
@@ -84,9 +87,11 @@ export default defineConfig(({ mode }) => {
 			},
 			env: {
 				CLOUDFLARE_ENV: bindings.text(environment),
+				// What `GET /api/health` reports as `service`.
+				SERVICE_NAME: bindings.text<string>(`${projectName}-ua`),
 				// Each environment binds its own backend, never another one's.
 				// `scripts/cloudflare-config.test.ts` checks it.
-				DATA_SERVICE: bindings.worker({ worker: `saas-on-cf-ds-${environment}` }),
+				DATA_SERVICE: bindings.worker({ worker: `${projectName}-ds-${environment}` }),
 				// The threshold mirrors RATE_LIMIT_POLICY in @repo/data-ops/rate-limit, which is
 				// where it is decided. `scripts/rate-limit-policy.test.ts` fails if the two
 				// disagree.

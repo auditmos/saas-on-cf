@@ -60,6 +60,7 @@ Secrets, one file per mode: `.dev.vars` (local), `.dev.vars.staging`, `.dev.vars
 - `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_BASE_URL` - must equal the data-service's, which checks the session cookie with its own Better Auth
 - `BETTER_AUTH_COOKIE_DOMAIN` - optional (empty means none); when set, must equal the data-service's
+- `SERVICE_NAME` - not an env-file var: `cloudflare.config.ts` sets it to `projectName` with `-ua`, and `GET /api/health` reports it as `service`
 - `CLOUDFLARE_ENV` - not an env-file var: `cloudflare.config.ts` declares it for every mode (`development` → `dev`, `staging`, `production`). A build without `--mode` would run in mode `production` too, so `requireMode` in `vite.config.ts` refuses a production build whose command line does not name the mode, and there is no bare `build` script
 - `VITE_DATA_SERVICE_URL` - public API URL. Not a secret and not on `env`: Vite builds it into the browser bundle from `.env` (local), `.env.staging` or `.env.production`. Empty means `http://localhost:8788`, so staging and production need it set: `pnpm run init-project` does it from the domain it is given
 - `DATA_SERVICE_API_TOKEN` - server-side bearer for the service binding; must equal the data-service's `API_TOKEN`

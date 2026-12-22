@@ -55,10 +55,10 @@ describe("sessionAuth middleware", () => {
 		});
 	});
 
-	it("allows requests carrying a valid Better Auth session cookie", async () => {
+	it("allows requests carrying the session cookie of an approved account", async () => {
 		const sessionFromCookie: GetSession = async (req) =>
 			req.headers.get("cookie")?.includes("better-auth.session_token=valid")
-				? { user: { id: "u1", email: "a@b.com" } }
+				? { user: { approved: true } }
 				: null;
 		const app = buildApp(sessionFromCookie);
 		const res = await app.fetch(
@@ -68,6 +68,44 @@ describe("sessionAuth middleware", () => {
 		);
 		expect(res.status).toBe(200);
 		expect(await res.text()).toBe("ok");
+	});
+
+	it("rejects a signed-in account that is not approved yet", async () => {
+		const pendingSession: GetSession = async () => ({
+			user: { approved: false },
+		});
+		const app = buildApp(pendingSession);
+		const res = await app.fetch(
+			new Request("http://localhost/protected", {
+				headers: { cookie: "better-auth.session_token=valid", "x-request-id": "req-403" },
+			}),
+		);
+		expect(res.status).toBe(403);
+		expect(await res.json()).toEqual({
+			error: "Account pending approval",
+			code: "NOT_APPROVED",
+			requestId: "req-403",
+		});
+	});
+
+	it("rejects a session that does not say the account is approved", async () => {
+		const app = buildApp(async () => ({ user: {} }));
+		const res = await app.fetch(
+			new Request("http://localhost/protected", {
+				headers: { cookie: "better-auth.session_token=valid" },
+			}),
+		);
+		expect(res.status).toBe(403);
+	});
+
+	it("rejects a token that differs from the configured one only in its last character", async () => {
+		const app = buildApp();
+		const res = await app.fetch(
+			new Request("http://localhost/protected", {
+				headers: { Authorization: `Bearer ${BEARER.slice(0, -1)}5` },
+			}),
+		);
+		expect(res.status).toBe(401);
 	});
 
 	it("rejects requests when getSession returns null", async () => {

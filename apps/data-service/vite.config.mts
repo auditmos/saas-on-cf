@@ -10,7 +10,9 @@ export default defineConfig({
 	resolve: { tsconfigPaths: true },
 	// user-application calls this Worker over its service binding as
 	// `https://data-service/...`, a host the dev server refuses unless listed.
-	server: { allowedHosts: ["data-service"] },
+	// `cors: false` leaves a preflight to the Worker: Vite would answer it itself,
+	// without the `Access-Control-Allow-Credentials` the browser's API client needs.
+	server: { allowedHosts: ["data-service"], cors: false },
 	// `cf deploy` uploads every source map in the build output, and can only
 	// upload one that exists: without it every stack trace in the dashboard
 	// points at bundled output. `ssr` is the Worker's environment.

@@ -23,6 +23,7 @@ const SECRET = [
 /** No credential, and what a reader of the log needs to place the failure. */
 const READABLE = [
 	"CLOUDFLARE_ENV",
+	"SERVICE_NAME",
 	"ALLOWED_ORIGINS",
 	"BETTER_AUTH_BASE_URL",
 	"BETTER_AUTH_COOKIE_DOMAIN",

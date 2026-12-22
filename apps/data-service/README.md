@@ -45,7 +45,8 @@ Registered in [`app.ts`](./src/hono/app.ts). There are two routers and no others
 
 🔒 = a Better Auth session cookie **or** `Authorization: Bearer <API_TOKEN>`.
 Without a valid bearer, a missing or invalid session answers 401 `UNAUTHORIZED`;
-a session lookup that fails (database down) answers the logged 500 `INTERNAL`.
+a session whose account is not approved yet answers 403 `NOT_APPROVED`, as the
+frontend does (the root README says how to approve one); a session lookup that fails (database down) answers the logged 500 `INTERNAL`.
 
 The guard is `clients.use("*", requireSession)`, so it covers reads as well as
 writes and applies to any route added to this router later — client names and
@@ -106,7 +107,8 @@ example carries a value, and when git or a coding agent could read one of the re
 Variables the code reads:
 - `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` - PostgreSQL connection
 - `API_TOKEN` - Bearer token for service-binding calls; must equal user-application's `DATA_SERVICE_API_TOKEN`
-- `ALLOWED_ORIGINS` - Comma-separated CORS origins (staging and production; dev allows localhost:3000 only)
+- `ALLOWED_ORIGINS` - Comma-separated CORS origins (staging and production; dev allows localhost:3000 only). The dev server leaves CORS to the Worker (`cors: false` in `vite.config.mts`): Vite's own preflight answer lacks `Access-Control-Allow-Credentials`
+- `SERVICE_NAME` - Not an env-file var: `cloudflare.config.ts` sets it to `projectName`, and `GET /health/ready` reports it as `service`
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_BASE_URL` - This Worker's own Better Auth checks a browser's session cookie with them, so both must equal user-application's. The Worker throws an `InvariantError` at startup when either is unset or `""`, and every request then answers 500
 - `BETTER_AUTH_COOKIE_DOMAIN` - Optional (empty means none); when set, must equal user-application's
 

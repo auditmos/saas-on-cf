@@ -3,14 +3,15 @@
  * One-shot project bootstrap. Idempotent — safe to re-run.
  *
  * 1. Prompt for kebab-case project name, production domain, staging subdomain prefix.
- * 2. Rename root package.json + every Worker cloudflare.config.ts (skip if already renamed).
+ * 2. Set the name in root package.json and in every Worker's cloudflare.config.ts, where the
+ *    `projectName` constant names the Workers and the health responses (skip if already set).
  * 3. Warn if a cloudflare.config.ts lacks the staging or production mode.
  * 4. Fan out *.example templates into per-environment files (skip if exists).
  * 5. Set the custom domains for staging + production from the supplied domain, and the
  *    data-service URL the staging + production frontends are built with.
  * 6. Print a next-steps checklist.
  *
- * Non-interactive flags: --name, --domain, --staging-prefix, --non-interactive.
+ * Flags: --name, --domain, --staging-prefix, --non-interactive, --help.
  * Override target root via INIT_PROJECT_ROOT env var (used by tests).
  *
  * Sub-package names (`@repo/data-ops`, etc.) are intentionally NOT renamed —
@@ -26,27 +27,16 @@ import { SECRET_MODES, secretsFile } from "./secret-files";
 const ROOT = process.env.INIT_PROJECT_ROOT
 	? path.resolve(process.env.INIT_PROJECT_ROOT)
 	: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ORIGINAL_PKG_NAME = "saas-on-cf";
 
-type RenameTarget =
-	| { file: string; mode: "package-name" }
-	| { file: string; mode: "all-occurrences"; needle: string };
+type RenameTarget = { file: string; mode: "package-name" | "project-name-constant" };
 type EnvTemplate = { template: string; targets: string[] };
 type RenameResult = "renamed" | "skipped" | "missing";
 type FanoutResult = "copied" | "skipped" | "no-template";
 
 const RENAME_TARGETS: RenameTarget[] = [
 	{ file: "package.json", mode: "package-name" },
-	{
-		file: "apps/data-service/cloudflare.config.ts",
-		mode: "all-occurrences",
-		needle: ORIGINAL_PKG_NAME,
-	},
-	{
-		file: "apps/user-application/cloudflare.config.ts",
-		mode: "all-occurrences",
-		needle: ORIGINAL_PKG_NAME,
-	},
+	{ file: "apps/data-service/cloudflare.config.ts", mode: "project-name-constant" },
+	{ file: "apps/user-application/cloudflare.config.ts", mode: "project-name-constant" },
 ];
 
 const ENV_TEMPLATES: EnvTemplate[] = [
@@ -156,13 +146,20 @@ const NEXT_STEPS = [
 	"Without a domain, set VITE_DATA_SERVICE_URL in apps/user-application/.env.staging",
 	"  and .env.production to that environment's data-service URL (its workers.dev",
 	"  address). Left empty, the deployed frontend calls http://localhost:8788.",
+	"The dashboard's API pages call data-service from the browser. Deployed, they also",
+	"  need ALLOWED_ORIGINS (data-service) set to the frontend's URL and",
+	"  BETTER_AUTH_COOKIE_DOMAIN (both apps) set to the domain both Workers share:",
+	"  example.com, or <account>.workers.dev without a custom domain.",
 	"A Worker's first deploy uploads its file:",
 	"  pnpm run deploy:staging:data-service --secrets-file .dev.vars.staging",
-	"(optional) Delete the example `client` domain when ready — see README Step 7.",
+	"(optional) Delete the example `client` domain when ready — see README Step 8.",
 	"Run setup + migrations: pnpm run setup && pnpm run db:generate:dev && pnpm run db:migrate:dev",
 	"Start dev (two terminals):",
 	"  pnpm run dev:data-service       # API on :8788",
 	"  pnpm run dev:user-application   # frontend on :3000",
+	"Sign up, then approve the account (every sign-up starts unapproved):",
+	"  update auth_user set approved = true where email = '<your email>';",
+	"  See README: Approving an account.",
 ];
 
 // ── helpers ──────────────────────────────────────────────────────────
@@ -197,9 +194,15 @@ function renamePackageJson(file: string, name: string): "renamed" | "skipped" {
 	return "renamed";
 }
 
-function renameAllOccurrences(file: string, name: string, needle: string): "renamed" | "skipped" {
+/**
+ * Sets the one constant every Worker name is built from. Replacing the old name wherever it
+ * occurs would also hit a new name or a domain that contains it, again on every run.
+ */
+function renameConstant(file: string, name: string): RenameResult {
 	const content = fs.readFileSync(file, "utf-8");
-	const replaced = content.replaceAll(needle, name);
+	const declaration = /^const projectName = ".*";$/m;
+	if (!declaration.test(content)) return "missing";
+	const replaced = content.replace(declaration, `const projectName = "${name}";`);
 	if (replaced === content) return "skipped";
 	fs.writeFileSync(file, replaced, "utf-8");
 	return "renamed";
@@ -208,8 +211,9 @@ function renameAllOccurrences(file: string, name: string, needle: string): "rena
 function applyRename(target: RenameTarget, name: string): RenameResult {
 	const file = abs(target.file);
 	if (!fs.existsSync(file)) return "missing";
-	if (target.mode === "package-name") return renamePackageJson(file, name);
-	return renameAllOccurrences(file, name, target.needle);
+	return target.mode === "package-name"
+		? renamePackageJson(file, name)
+		: renameConstant(file, name);
 }
 
 function checkConfigModes(file: string, required: string[]): string[] {
@@ -315,7 +319,21 @@ function stepNextSteps(name: string): void {
 
 // ── CLI args ─────────────────────────────────────────────────────────
 
+const USAGE = `Usage: pnpm run init-project [--name <name>] [--domain <domain>]
+                             [--staging-prefix <prefix>] [--non-interactive]
+
+Names the project, creates its env files from the examples and, given a domain,
+sets the custom domains. Safe to run again: it asks for what a flag does not give.
+
+  --name <name>              Project name, kebab-case (e.g. my-app)
+  --domain <domain>          Production domain (e.g. example.com); omit for workers.dev
+  --staging-prefix <prefix>  Staging subdomain prefix (default: staging)
+  --non-interactive          Never prompt: no domain and the default prefix unless given
+  -h, --help                 Print this help and change nothing
+`;
+
 interface CliArgs {
+	help: boolean;
 	name?: string;
 	domain?: string;
 	stagingPrefix?: string;
@@ -323,10 +341,14 @@ interface CliArgs {
 }
 
 export function parseCliArgs(argv: string[]): CliArgs {
-	const out: CliArgs = { nonInteractive: false };
+	const out: CliArgs = { help: false, nonInteractive: false };
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i];
 		switch (arg) {
+			case "--help":
+			case "-h":
+				out.help = true;
+				break;
 			case "--non-interactive":
 				out.nonInteractive = true;
 				break;
@@ -350,6 +372,10 @@ const KEBAB_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 async function main(): Promise<void> {
 	const args = parseCliArgs(process.argv.slice(2));
+	if (args.help) {
+		process.stdout.write(USAGE);
+		return;
+	}
 
 	const name = args.name ?? (await prompt("Project name (kebab-case): "));
 	if (!KEBAB_RE.test(name)) {

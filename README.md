@@ -8,11 +8,12 @@ Modular web application template
 
 1. Click **Use this template** on GitHub (or `gh repo create --template`).
 2. `pnpm install`. Node is pinned in [.node-version](./.node-version) — fnm, nvm, nodenv, asdf and Cloudflare's build images all read it, and `engines` in the root `package.json` states the same range for pnpm. Run `fnm use` (or your manager's equivalent) first if your shell is on another major.
-3. `pnpm run init-project` — prompts for a kebab-case project name, renames the Workers in every `cloudflare.config.ts` + root `package.json`, copies every `*.example` template to the file it stands for (`.dev.vars{,.staging,.production}` in both apps, `apps/user-application/.env{,.staging,.production}`, `packages/data-ops/.env.{dev,staging,production}`) and, when you give it a domain, sets the Workers' custom domains and the API URL the staging and production frontends are built with (`VITE_DATA_SERVICE_URL`). Idempotent — re-runnable, never overwrites filled-in files. The script's "Next steps" output lists every field that still needs a value.
+3. `pnpm run init-project` — prompts for a kebab-case project name, sets it in the root `package.json` and as the `projectName` constant of both `cloudflare.config.ts` (the Worker names and the health responses' `service` are built from it), copies every `*.example` template to the file it stands for (`.dev.vars{,.staging,.production}` in both apps, `apps/user-application/.env{,.staging,.production}`, `packages/data-ops/.env.{dev,staging,production}`) and, when you give it a domain, sets the Workers' custom domains and the API URL the staging and production frontends are built with (`VITE_DATA_SERVICE_URL`). Idempotent — re-runnable, never overwrites filled-in files. The script's "Next steps" output lists every field that still needs a value, and `pnpm run init-project --help` lists its flags.
 4. Provision a Neon database and fill `DATABASE_HOST/USERNAME/PASSWORD` in the env files created above. Set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `BETTER_AUTH_BASE_URL` to the same two values in both apps' `.dev.vars*` files: data-service checks a browser's session cookie with them and refuses to start without either. `BETTER_AUTH_COOKIE_DOMAIN` is optional; when set, it is the same in both apps too. Then set the matching `DATA_SERVICE_API_TOKEN` (user application) / `API_TOKEN` (data-service) pair per environment. `pnpm run dev:*` and every build name what a file is still missing.
 5. Run `pnpm run setup && pnpm run db:generate:dev && pnpm run db:migrate:dev`.
 6. Start dev in two terminals: `pnpm run dev:data-service` (port 8788) and `pnpm run dev:user-application` (port 3000).
-7. *(Optional, when you're done with the demo)* delete the example `client` domain: `packages/data-ops/src/client/`, `apps/data-service/src/hono/handlers/client-handlers.ts` + matching service/routes, and its uses in `apps/user-application`. Then start modelling your own domain.
+7. Sign up at `/signup`, then approve the account: see [Approving an account](#approving-an-account).
+8. *(Optional, when you're done with the demo)* delete the example `client` domain: `packages/data-ops/src/client/`, `apps/data-service/src/hono/handlers/client-handlers.ts` + matching service/routes, and its uses in `apps/user-application`. Then start modelling your own domain.
 
 See [Setup](#setup) and [Deployment](#deployment) below for the full dev/deploy loop.
 
@@ -53,7 +54,17 @@ pnpm run db:seed:dev       # Seed sample data
 pnpm run db:studio         # Open Drizzle Studio (dev only)
 ```
 
-Replace `dev` with `staging` or `production` (except `db:studio`, which is dev-only).
+Replace `dev` with `staging` or `production` (except `db:studio`, which is dev-only). Only the `dev` migrations are committed (`packages/data-ops/src/drizzle/migrations/dev`): before an environment's first deploy, generate and apply its own with `db:generate:<environment>` and `db:migrate:<environment>`.
+
+### Approving an account
+
+Anyone can sign up, so every account starts unapproved: the dashboard shows it a pending screen, the server functions answer `NOT_APPROVED`, and so does the API (403). An account is approved by setting `approved` on its row of `auth_user`, in Drizzle Studio (`pnpm run db:studio`, dev) or with SQL in the Neon console of that environment's database:
+
+```sql
+update auth_user set approved = true where email = 'you@example.com';
+```
+
+The account is let in on its next request; there is no admin screen for this in the template.
 
 ### Environment Variables
 
@@ -74,11 +85,13 @@ Uses [Vitest](https://vitest.dev) with workspace projects. Each package can also
 ## Deployment
 
 ```bash
-pnpm run deploy:staging:user-application
 pnpm run deploy:staging:data-service
-pnpm run deploy:production:user-application
+pnpm run deploy:staging:user-application
 pnpm run deploy:production:data-service
+pnpm run deploy:production:user-application
 ```
+
+Deploy data-service first: user-application binds it by name.
 
 Both Workers are configured in their `cloudflare.config.ts` and deployed with Cloudflare's [`cf` CLI](https://developers.cloudflare.com/cf/); there is no Wrangler configuration. A config returns one Worker per mode (`--mode staging`, `--mode production`). A build without `--mode` would run in mode `production` too, so each app's Vite config refuses a production build nobody asked for by name (`requireMode` in `scripts/require-mode.ts`): a forgotten flag fails instead of deploying to production.
 
@@ -90,6 +103,16 @@ pnpm run deploy:production:data-service --secrets-file .dev.vars.production
 ```
 
 Later deploys keep what is set. Each app's README says how to change one secret and what the build checks.
+
+The dashboard's API pages call data-service from the browser, with the session cookie. In a deployed environment that needs three values, with or without a custom domain:
+
+| Value | File | Set to |
+|---|---|---|
+| `VITE_DATA_SERVICE_URL` | `apps/user-application/.env.<mode>` | data-service's URL (`init-project` sets it from a domain) |
+| `ALLOWED_ORIGINS` | data-service's `.dev.vars.<mode>` | the frontend's URL |
+| `BETTER_AUTH_COOKIE_DOMAIN` | both apps' `.dev.vars.<mode>` | the domain both Workers share: `example.com`, or `<account>.workers.dev` without a custom domain |
+
+On `workers.dev` that cookie reaches every Worker of the account, so use a custom domain once the account runs anything you would not trust with a session. The server-function and service-binding pages need none of the three.
 
 ### Cloudflare Account Override
 

@@ -26,6 +26,8 @@ Only `parseInput` makes bad input `VALIDATION` 400: it throws `validationError`,
 
 Auth runs as global middleware; don't add it per function (see `auth.md`).
 
+Cross-site requests: `start.tsx` registers `requestMiddleware: [csrfMiddleware]`, TanStack Start's `createCsrfMiddleware` filtered to server functions. A server-function request the browser does not mark same-origin is answered 403 before any function runs; keep it registered (`core/server-fn-csrf.test.ts`).
+
 Errors: `start.tsx` registers `functionMiddleware: [serverFnErrors, protectedFunctionMiddleware]` and `serializationAdapters: [appErrorAdapter, apiErrorAdapter]`. Throw `AppError` from `@repo/data-ops/errors` for a failure the user can act on (`CONFLICT`, `NOT_FOUND`, …) and let anything else propagate: `serverFnErrors` lets an `AppError` whose status is an integer from 400 to 599 (a validator's `parseInput` failure among them) through with the request's id set as its `requestId`, and logs anything else, a `ZodError` and an `AppError` with any other status included, before answering `INTERNAL` 500 under the same id. Never wrap an unknown error in an `AppError` yourself, nor set its `requestId`. A failed data-service response is thrown as `await toApiError(response, fallback)` (an `ApiError`), which the boundary lets through unchanged. The adapters bring both to the browser with their `code`, `status`, `field` and `requestId` (the boundary's on an `AppError`, data-service's on an `ApiError`). Details: `error-handling.md`.
 
 ## Router — Search Params Callbacks (Critical)

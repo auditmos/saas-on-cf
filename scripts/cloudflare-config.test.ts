@@ -254,3 +254,45 @@ describe("local dev sessions share one dev registry", () => {
 		expect(new Set(registries).size, `dev registries differ: ${registries.join(", ")}`).toBe(1);
 	});
 });
+
+describe("data-service's dev server", () => {
+	// Vite answers a CORS preflight itself unless told not to, and without the
+	// Access-Control-Allow-Credentials header the browser's API client needs.
+	it("leaves CORS to the Worker", () => {
+		const source = readFileSync(resolve(repoRoot, "apps/data-service/vite.config.mts"), "utf8");
+
+		expect(source).toMatch(/server:\s*\{[^}]*\bcors:\s*false/);
+	});
+});
+
+/**
+ * `pnpm run init-project` gives the root package and both configs the same name,
+ * so these hold in a project made from the template as well.
+ */
+describe("the project's name", () => {
+	const { name: projectName } = JSON.parse(
+		readFileSync(resolve(repoRoot, "package.json"), "utf8"),
+	) as { name: string };
+	const SUFFIX = { "data-service": "ds", "user-application": "ua" } as const;
+	const SERVICE = {
+		"data-service": projectName,
+		"user-application": `${projectName}-ua`,
+	} as const;
+
+	for (const project of WORKERS) {
+		it(`${project.name}: names each Worker after the project and its environment`, () => {
+			for (const { environment, worker } of modesOf(project)) {
+				expect(worker.name).toBe(`${projectName}-${SUFFIX[project.name]}-${environment}`);
+			}
+		});
+
+		it(`${project.name}: its health response reports the project's name`, () => {
+			for (const { worker } of modesOf(project)) {
+				expect(worker.env?.SERVICE_NAME).toMatchObject({
+					type: "text",
+					value: SERVICE[project.name],
+				});
+			}
+		});
+	}
+});
