@@ -1,3 +1,10 @@
+## [1.18.5](https://github.com/auditmos/saas-on-cf/compare/v1.18.4...v1.18.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* **init-project:** fit the next steps to a run that was given a domain ([8a704da](https://github.com/auditmos/saas-on-cf/commit/8a704dac42b8f225041c57e8df936a2865f2449f))
+
 ## [1.18.4](https://github.com/auditmos/saas-on-cf/compare/v1.18.3...v1.18.4) (2026-12-22)
 
 
