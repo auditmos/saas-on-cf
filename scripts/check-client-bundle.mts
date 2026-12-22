@@ -52,7 +52,7 @@ function checkBundle() {
 	const manifest = JSON.parse(
 		readFileSync(join(clientDir, ".vite/manifest.json"), "utf8"),
 	) as Manifest;
-	const entries = Object.keys(manifest).filter((key) => manifest[key].isEntry);
+	const entries = Object.keys(manifest).filter((key) => manifest[key]?.isEntry);
 	assert.equal(entries.length, 1, "Expected a single client entry in the Vite manifest");
 	const shared = collectAssets(manifest, entries);
 	const bytes = new Map<string, number>();

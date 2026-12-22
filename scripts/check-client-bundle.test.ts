@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { collectAssets } from "./check-client-bundle";
+import { collectAssets } from "./check-client-bundle.mts";
 
 it("counts shared files once and follows static imports for matched route chunks", () => {
 	const manifest = {

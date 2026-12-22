@@ -1,0 +1,20 @@
+{
+	"compilerOptions": {
+		"target": "ES2024",
+		"module": "ESNext",
+		"lib": ["ES2024"],
+		"types": ["node"],
+		"moduleResolution": "bundler",
+		/* Resolve @repo/data-ops to its source, as the apps do: no build needed. */
+		"customConditions": ["@repo/source"],
+		/* Node runs `check-client-bundle.mts` itself, so its imports name the extension. */
+		"allowImportingTsExtensions": true,
+		"resolveJsonModule": true,
+		"isolatedModules": true,
+		"noEmit": true,
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"skipLibCheck": true
+	},
+	"include": ["**/*.ts", "**/*.mts"]
+}

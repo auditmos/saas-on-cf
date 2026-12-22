@@ -13,9 +13,14 @@ import userApplicationConfig, {
 
 export const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
 
+/** A binding's type, and the options of any type these guardrails read. */
 export interface Binding {
 	type: string;
-	[option: string]: unknown;
+	/** `worker`: the Worker it reaches. */
+	worker?: unknown;
+	/** `rate-limit`: its limit and period, and the counter it counts in. */
+	simple?: unknown;
+	namespace?: unknown;
 }
 
 /** The fields of a Worker's configuration these guardrails read. */
