@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write # to start ci.yml on the PR's branch
   contents: write
   pull-requests: write
 
@@ -49,6 +50,7 @@ jobs:
         run: pnpm tsx scripts/bump-stale-compat-dates.ts
 
       - name: Open PR
+        id: pr
         if: steps.bump.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v8
         with:
@@ -80,12 +82,19 @@ jobs:
             ## Review checklist
 
             - [ ] Skim the [compatibility date changelog](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) between the old and new dates — flag any behavior changes that affect this repo
-            - [ ] CI is green (push an empty commit if it didn't auto-run — see note below)
+            - [ ] CI is green (this job starts it on the PR's branch)
             - [ ] Local dev still works (`pnpm run dev:data-service` + `pnpm run dev:user-application`)
 
             ## Notes
 
-            - `secrets.GITHUB_TOKEN` does not trigger CI on PRs it creates. Click "Re-run all jobs" or push an empty commit to run CI.
             - To check locally without bumping: `pnpm tsx scripts/bump-stale-compat-dates.ts --check`
             - To bump locally: `pnpm tsx scripts/bump-stale-compat-dates.ts`
           labels: automated, workers-best-practices
+
+      # A PR opened with GITHUB_TOKEN starts no `pull_request` run; a dispatch does run.
+      - name: Run CI on the PR's branch
+        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        run: gh workflow run ci.yml --ref chore/bump-compat-date
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}

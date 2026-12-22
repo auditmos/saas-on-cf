@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write # to start ci.yml on the PR's branch
   contents: write
   pull-requests: write
 
@@ -63,13 +64,14 @@ jobs:
       - name: Check frontend bundle budgets
         run: pnpm run bundle:check
 
-      - name: Test
-        run: pnpm run test
+      - name: Test, with coverage thresholds
+        run: pnpm run test:coverage
 
       - name: Knip
         run: pnpm run knip
 
       - name: Open PR
+        id: pr
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -85,12 +87,18 @@ jobs:
             Validated by this job before opening the PR:
             - `pnpm lint:ci`
             - `pnpm types`
-            - `pnpm test`
+            - `pnpm test:coverage`
             - `pnpm knip`
 
-            Note: `secrets.GITHUB_TOKEN` does not trigger CI on PRs it
-            creates. To run CI on this PR, click "Re-run all jobs" or push
-            an empty commit.
+            This job then starts the CI workflow on the PR's branch.
 
             Close this PR if anything looks off and run the bumps manually.
           labels: dependencies, automated
+
+      # A PR opened with GITHUB_TOKEN starts no `pull_request` run; a dispatch does run.
+      - name: Run CI on the PR's branch
+        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        run: gh workflow run ci.yml --ref chore/deps-update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}

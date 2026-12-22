@@ -60,8 +60,8 @@ jobs:
       - name: Check frontend bundle budgets
         run: pnpm run bundle:check
 
-      - name: Test
-        run: pnpm run test
+      - name: Test, with coverage thresholds
+        run: pnpm run test:coverage
 
       - name: Knip
         run: pnpm run knip

@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
 const workflowsDir = resolve(repoRoot, ".github/workflows");
 
-const TEST_STEP = /^\s*run:\s*pnpm run test\s*$/m;
+const TEST_STEP = /^\s*run:\s*pnpm run test(?::coverage)?\s*$/m;
 const BUILD_STEP = /^\s*run:\s*pnpm run build:data-ops\s*$/m;
 
 const workflowsThatTest = readdirSync(workflowsDir)
