@@ -1,3 +1,19 @@
+# [1.21.0](https://github.com/auditmos/saas-on-cf/compare/v1.20.0...v1.21.0) (2026-12-22)
+
+### Bug Fixes
+
+* **user-application:** a failed loader shows the app's error screen in the page's place, on the server too ([#99](https://github.com/auditmos/saas-on-cf/issues/99)) ([4a30aae](https://github.com/auditmos/saas-on-cf/commit/4a30aae40b01f3bb09b254a98abad039fa290d20))
+* **user-application:** an error directly under the root paints the theme background ([#99](https://github.com/auditmos/saas-on-cf/issues/99)) ([5dd7495](https://github.com/auditmos/saas-on-cf/commit/5dd7495feadc2164b067ebf993032b15e8da0cd7))
+* **user-application:** dialog and sheet content sets the theme's text colour ([#98](https://github.com/auditmos/saas-on-cf/issues/98)) ([8861550](https://github.com/auditmos/saas-on-cf/commit/8861550e87013e213373393cfb940fda260d3937))
+* **user-application:** the delete pages' paging row wraps on a phone ([#98](https://github.com/auditmos/saas-on-cf/issues/98)) ([5d85495](https://github.com/auditmos/saas-on-cf/commit/5d8549515de80c224c5f7492b0161e1c862a958a))
+* **user-application:** the not-found page paints the theme background ([#99](https://github.com/auditmos/saas-on-cf/issues/99)) ([ea8a375](https://github.com/auditmos/saas-on-cf/commit/ea8a375ab3d6e2be12449af7a7af69ad07e6d5eb))
+
+### Features
+
+* pnpm dev runs both apps, also as the root bypass of dev:portless ([#99](https://github.com/auditmos/saas-on-cf/issues/99)) ([ba17844](https://github.com/auditmos/saas-on-cf/commit/ba17844bff5583c20cd3c8c65a4f3fe766dfb0ad))
+* **user-application:** an emptied or out-of-range delete page steps to the last page ([#98](https://github.com/auditmos/saas-on-cf/issues/98)) ([ef1b83c](https://github.com/auditmos/saas-on-cf/commit/ef1b83c2a23a8016293efcc3a57476b004e165c4))
+* **user-application:** page the delete pages, 10 clients a page, offset in the URL ([#98](https://github.com/auditmos/saas-on-cf/issues/98)) ([0c15bd5](https://github.com/auditmos/saas-on-cf/commit/0c15bd5bfff9a1372e56062ef24f99007d5eb90a))
+
 # [1.20.0](https://github.com/auditmos/saas-on-cf/compare/v1.19.1...v1.20.0) (2026-12-22)
 
 ### Features
