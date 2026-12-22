@@ -15,9 +15,11 @@ TanStack Start frontend with SSR on Cloudflare Workers.
 src/
 ├── server.ts                 # Worker entry, DB + auth init
 ├── router.tsx                # TanStack Router config
-├── start.tsx                 # Global server-fn middleware (serverFnErrors first) + serialization adapters
+├── start.tsx                 # CSRF request middleware, global server-fn middleware (serverFnErrors first), serialization adapters
 ├── core/
 │   ├── errors.ts             # ApiError, toApiError, appErrorAdapter, apiErrorAdapter
+│   ├── auth-view.ts          # A session as signed-out / pending / authorized
+│   ├── public-server-fns.ts  # The server functions reachable without a session
 │   ├── middleware/           # server-fn-errors.ts (serverFnErrors, parseInput, requestIdOf), auth.ts
 │   └── functions/            # Server functions: {domain}/direct.ts, binding.ts
 ├── routes/                   # File-based routing
@@ -30,7 +32,10 @@ src/
 ├── lib/
 │   ├── utils.ts              # Shared utilities
 │   ├── auth-client.ts        # Better Auth client
-│   └── data-service.ts       # Service binding client (DATA_SERVICE)
+│   ├── data-service.ts       # Service binding client (DATA_SERVICE)
+│   ├── api-client.ts         # Browser client for the public data-service API (session cookie)
+│   ├── rate-limit.ts         # withRateLimit: the shared policy around every request
+│   └── security-headers.ts   # Headers server.ts applies to every response
 └── components/               # React components
     ├── landing/              # Landing page sections
     ├── layout/               # Page shell
@@ -42,6 +47,8 @@ src/
 ```
 
 Errors (`AppError` / `ApiError`, the `serverFnErrors` boundary, `parseInput`, the request id): see the `error-handling.md` rule.
+
+Every server function requires an approved session (`protectedFunctionMiddleware`, global in `start.tsx`) and a same-origin request (`createCsrfMiddleware`, filtered to server functions): see the `tanstack.md` and `auth.md` rules. A new account is unapproved until `approved` is set on its `auth_user` row (root README, "Approving an account").
 
 ## Dev
 

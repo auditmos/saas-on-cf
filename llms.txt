@@ -2,23 +2,30 @@
 
 > Monorepo: TanStack Start frontend + Hono API backend on Cloudflare Workers.
 
+## Start here
+
+- [README](README.md): Using the template (`init-project`, env files, migrations, approving an account), deployment, custom domains
+- [AGENTS.md](AGENTS.md): Commands, verification before done, documentation rules
+
 ## Packages
 
 - [data-ops](packages/data-ops/AGENTS.md): Shared DB layer (Drizzle ORM, Zod v4, Better Auth) consumed by both apps
-- [data-service](apps/data-service/AGENTS.md): REST API on Cloudflare Workers using Hono with WorkerEntrypoint pattern
-- [user-application](apps/user-application/AGENTS.md): SSR frontend on Cloudflare Workers using TanStack Start
+- [data-service](apps/data-service/AGENTS.md): REST API on Cloudflare Workers using Hono with WorkerEntrypoint pattern, behind a session cookie or a service bearer token
+- [user-application](apps/user-application/AGENTS.md): SSR frontend on Cloudflare Workers using TanStack Start, calling data-service over a service binding
 
 ## Rules
 
 ### General
 - [General TypeScript & Cloudflare](.claude/rules/general.md): Type safety, error handling, naming, array access, bug fix workflow
-- [Cloudflare Deployment](.claude/rules/cloudflare-deployment.md): Hostname separation, custom domains, SSL/TLS, Vite plugin environments
+- [Cloudflare Deployment](.claude/rules/cloudflare-deployment.md): `cloudflare.config.ts` and the `cf` CLI, modes, hostname separation, custom domains, SSL/TLS, deploy scripts, secrets
 - [Error Handling](.claude/rules/error-handling.md): Error classes, the one renderer, the server-function boundary, logging and redaction, request ids across data-ops, data-service and user-application; the contract is `docs/decisions/error-handling.md`
+- [Deep Modules](.claude/rules/deep-modules.md): Module boundaries per layer, when to split a file, testing at the boundary
+- [Atomic Import Edits](.claude/rules/atomic-imports.md): Add an import in the same edit as its first use; the lint hook removes unused ones
 
 ### data-ops
 - [Drizzle ORM](.claude/rules/data-ops/drizzle.md): Schema definitions, migrations, query patterns
 - [Zod Validation](.claude/rules/data-ops/zod.md): Schema naming conventions, request/response patterns
-- [Better Auth](.claude/rules/data-ops/better-auth.md): Auth config, auto-generated schema
+- [Better Auth](.claude/rules/data-ops/better-auth.md): Auth config, auto-generated schema, the `approved` user field
 - [Neon Postgres](.claude/rules/data-ops/neon.md): Serverless DB connection patterns
 
 ### data-service
@@ -26,7 +33,7 @@
 - [Cloudflare Workers](.claude/rules/data-service/cloudflare-workers.md): Worker patterns and bindings
 
 ### user-application
-- [TanStack](.claude/rules/user-application/tanstack.md): Router, Query, Form patterns
+- [TanStack](.claude/rules/user-application/tanstack.md): Server functions (validators, CSRF), Router, Query, Form patterns
 - [Auth](.claude/rules/user-application/auth.md): Better Auth client, protected routes
 - [UI](.claude/rules/user-application/ui.md): Component library patterns
 - [shadcn/tweakcn](.claude/rules/user-application/shadcn-tweakcn.md): UI primitives

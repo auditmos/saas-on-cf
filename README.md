@@ -22,7 +22,7 @@ See [Setup](#setup) and [Deployment](#deployment) below for the full dev/deploy 
 Monorepo using [pnpm workspace](https://pnpm.io/workspaces):
 
 - [apps/user-application](./apps/user-application/) - TanStack Start consumer-facing app
-- [apps/data-service](./apps/data-service/) - Backend service for long-running tasks
+- [apps/data-service](./apps/data-service/) - Hono REST API, behind a session cookie or a service bearer token
 - [packages/data-ops](./packages/data-ops/) - Shared DB layer (schemas, queries, auth)
 
 Stack: [Better Auth](https://www.better-auth.com/docs/introduction), [Drizzle ORM](https://orm.drizzle.team/docs/overview), [Cloudflare Workers](https://developers.cloudflare.com/workers/), [Neon Postgres](https://neon.tech).
@@ -92,6 +92,8 @@ pnpm run deploy:production:user-application
 ```
 
 Deploy data-service first: user-application binds it by name.
+
+With a custom domain (`domains` in a Worker's `cloudflare.config.ts`, which `init-project` sets), the deploy creates the hostname's DNS record and certificate; a new hostname can take a couple of minutes to answer. The Worker then answers on that domain only: its `workers.dev` address returns 404.
 
 Both Workers are configured in their `cloudflare.config.ts` and deployed with Cloudflare's [`cf` CLI](https://developers.cloudflare.com/cf/); there is no Wrangler configuration. A config returns one Worker per mode (`--mode staging`, `--mode production`). A build without `--mode` would run in mode `production` too, so each app's Vite config refuses a production build nobody asked for by name (`requireMode` in `scripts/require-mode.ts`): a forgotten flag fails instead of deploying to production.
 

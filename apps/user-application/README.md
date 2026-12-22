@@ -273,7 +273,7 @@ export const ClientCreateRequestSchema = z.object({
     .string()
     .min(1, "Surname is required")
     .max(30, "Surname must be at most 30 characters"),
-  email: z.string().email("Invalid email format"),
+  email: z.email("Invalid email format"),
 });
 ```
 
@@ -620,26 +620,30 @@ The application connects to `data-service` via **Cloudflare service bindings** -
 
 ```ts
 // cloudflare.config.ts
-DATA_SERVICE: bindings.worker({ worker: `saas-on-cf-ds-${environment}` }),
+DATA_SERVICE: bindings.worker({ worker: `${projectName}-ds-${environment}` }),
 ```
 
-**The Worker it reaches, per environment:**
-- **dev**: `saas-on-cf-ds-dev`
-- **staging**: `saas-on-cf-ds-staging`
-- **production**: `saas-on-cf-ds-production`
+**The Worker it reaches, per environment** (`projectName` is the constant `pnpm run init-project` sets in both configs, `saas-on-cf` until then):
+- **dev**: `<projectName>-ds-dev`
+- **staging**: `<projectName>-ds-staging`
+- **production**: `<projectName>-ds-production`
 
 **Usage in code:**
 ```typescript
 import { env } from "cloudflare:workers";
 
 const response = await env.DATA_SERVICE.fetch(
-  new Request("https://internal/clients")  // hostname ignored
+  new Request("https://data-service/clients", { // hostname ignored
+    headers: { Authorization: `Bearer ${env.DATA_SERVICE_API_TOKEN}` },
+  }),
 );
 ```
 
+The binding skips the network, not the API's auth: `/clients` still wants the bearer token (or a session cookie).
+
 **Benefits:**
 - Faster (Cloudflare internal network, no public internet hop)
-- More secure (`data-service` not publicly exposed)
+- The call never leaves Cloudflare's network, and the browser never holds the bearer token
 - No CORS configuration needed
 - No URL management per environment
 
@@ -653,6 +657,9 @@ To use it outside local development:
 1. Set the environment's `domains` in `apps/data-service/cloudflare.config.ts` (`pnpm run init-project` does it from your domain)
 2. Set `VITE_DATA_SERVICE_URL` in the matching `.env.<mode>` file, as an `https:` URL: a built app's CSP allows no `http:` origin
 3. Add this app's origin to the data-service's `ALLOWED_ORIGINS` for that environment (dev allows `localhost:3000` without it)
+4. Set `BETTER_AUTH_COOKIE_DOMAIN` in both apps' `.dev.vars.<mode>` to the domain the two hostnames share (`example.com` for `example.com` and `api.example.com`), or the browser does not send the session cookie to the API and every call answers 401
+
+Without a custom domain, skip step 1, use the data-service Worker's `workers.dev` address in step 2 and `<account>.workers.dev` in step 4; that cookie then reaches every Worker of the account (root README, Deployment).
 
 #### Comparison
 
@@ -660,13 +667,13 @@ To use it outside local development:
 |--------|------------------------------|------------------|
 | **Network** | Cloudflare internal | Public internet |
 | **Speed** | Faster | Slower |
-| **Security** | Private (not exposed) | Public endpoint, session-cookie auth |
+| **Security** | Stays inside Cloudflare, bearer token held server-side | Public endpoint, session-cookie auth |
 | **Use case** | Server functions (Pattern 1) | Client direct calls (Pattern 3) |
-| **Setup** | Just binding config | Custom domain + CORS origins |
+| **Setup** | Just binding config | API URL + CORS origin + shared cookie domain |
 
 #### Recommendation
 
-**Use service bindings** (current setup) for all server-side operations. Expose the data-service publicly only when an external client needs it.
+**Use service bindings** (current setup) for all server-side operations. The data-service is reachable from the internet either way, behind its session or bearer check; call it from the browser only when a client outside this app's server needs it.
 
 ### Secrets
 
@@ -703,7 +710,9 @@ command asks for the value and leaves the others alone:
 pnpm --filter user-application exec cf workers secrets update DATABASE_PASSWORD --worker saas-on-cf-ua-staging --type secret_text
 ```
 
-Change it in that mode's file too, so the file still matches the Worker.
+The Worker's name is `<projectName>-ua-<environment>`, `projectName` being the constant
+at the top of `cloudflare.config.ts`. Change the secret in that mode's file too, so the
+file still matches the Worker.
 
 `VITE_DATA_SERVICE_URL` is not a secret: Vite builds it into the browser bundle. It has
 its own files, `.env` (local), `.env.staging` and `.env.production`, copied from

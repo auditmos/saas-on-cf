@@ -17,12 +17,13 @@ Hono Framework.
 Route definitions with validation.
 
 ##### [`src/hono/middleware/`](./src/hono/middleware)
-Auth (bearer token), rate limiting, and `onErrorHandler`, which writes every **thrown** error as `{ error, code, field?, requestId }` and logs each thrown `HTTPException` of 500 or more and each unexpected error once through `logUnhandledError`; an `AppError` whose status is an integer from 400 to 599 is never logged, a 5xx included; one with any other status is a logged generic 500. A thrown value that is not an `Error` reaches it through `catchNonError`, registered after the header middlewares (`requestId()`, secure headers, CORS), as a logged `NonError` and the generic 500 with their headers. A schema failure reaches it from `validate` (`src/hono/validation.ts`) as 400 `VALIDATION`, an unmatched route from `App.notFound` (`src/hono/app.ts`) as 404 `NOT_FOUND`. Not through it, deliberately: the `/health/ready` 503 readiness body, whose failed database check logs a `health_check_failed` line instead.
+Auth (session cookie or bearer token), CORS, secure headers, rate limiting, and `onErrorHandler`, which writes every **thrown** error as `{ error, code, field?, requestId }` and logs each thrown `HTTPException` of 500 or more and each unexpected error once through `logUnhandledError`; an `AppError` whose status is an integer from 400 to 599 is never logged, a 5xx included; one with any other status is a logged generic 500. A thrown value that is not an `Error` reaches it through `catchNonError`, registered after the header middlewares (`requestId()`, secure headers, CORS), as a logged `NonError` and the generic 500 with their headers. A schema failure reaches it from `validate` (`src/hono/validation.ts`) as 400 `VALIDATION`, an unmatched route from `App.notFound` (`src/hono/app.ts`) as 404 `NOT_FOUND`. Not through it, deliberately: the `/health/ready` 503 readiness body, whose failed database check logs a `health_check_failed` line instead.
 
 ##### [`src/hono/services/`](./src/hono/services)
 Business logic layer. Services return `Result<T>` from `@repo/data-ops/errors` for expected failures; handlers `unwrap` it, so a failure reaches `onErrorHandler` as an `AppError`.
 
-- **`app.ts`** - Main entrypoint
+- **`src/hono/app.ts`** - The Hono app: the middleware chain and the two routers
+- **`src/index.ts`** - The Worker entrypoint (`WorkerEntrypoint`): initializes the database and Better Auth, then hands each request to the app
 
 ##### Endpoints
 
@@ -94,7 +95,9 @@ command asks for the value and leaves the others alone:
 pnpm --filter data-service exec cf workers secrets update DATABASE_PASSWORD --worker saas-on-cf-ds-staging --type secret_text
 ```
 
-Change it in that mode's file too, so the file still matches the Worker.
+The Worker's name is `<projectName>-ds-<environment>`, `projectName` being the constant
+at the top of `cloudflare.config.ts`. Change the secret in that mode's file too, so the
+file still matches the Worker.
 
 To add a secret:
 1. Declare it in `SECRETS` in `cloudflare.config.ts` as `bindings.secret()`
