@@ -14,6 +14,8 @@
 		"module": "es2022",
 		/* Specify how TypeScript looks up a file from a given module specifier. */
 		"moduleResolution": "Bundler",
+		/* `cloudflare.config.ts` imports a script as `cf` and Vite load it: with its extension. */
+		"allowImportingTsExtensions": true,
 		/* Resolve @repo/data-ops to its source, so a schema edit is visible here
 		   without a rebuild. Only TypeScript applies this condition — the bundler
 		   and the deploy fall through to `default` and still take dist/. */
