@@ -131,6 +131,7 @@
 			"!**/.cloudflare",
 			"!**/.wrangler",
 			"!**/.cache",
+			"!**/coverage",
 			"!**/*.tsbuildinfo",
 			"!**/routeTree.gen.ts",
 			"!packages/data-ops/src/drizzle/migrations",
