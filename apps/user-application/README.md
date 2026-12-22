@@ -605,7 +605,7 @@ Shared utilities and client libraries.
 - **`auth-client.ts`** - Better Auth client configuration
 - **`api-client.ts`** - Browser client for the public data-service API (Pattern 3); authenticates with the session cookie only
 - **`data-service.ts`** - `fetchDataService()`, a thin wrapper over the `DATA_SERVICE` service binding
-- **`data-service-url.ts`** - `dataServiceUrl()`, the public data-service URL (`VITE_DATA_SERVICE_URL`, else `http://localhost:8788`) that `api-client.ts` calls; the dev server's CSP takes its extra `connect-src` origin from it (rule under "Public API URL (Pattern 3)" below)
+- **`data-service-url.ts`** - `dataServiceUrl()`, the public data-service URL (`VITE_DATA_SERVICE_URL`, else `http://localhost:8788`; under `pnpm dev:portless`, data-service's portless URL, which `vite.config.ts` puts in its place) that `api-client.ts` calls; the dev server's CSP takes its extra `connect-src` origin from it (rule under "Public API URL (Pattern 3)" below)
 - **`query-keys.ts`** - TanStack Query key factories and query options
 - **`rate-limit.ts`** - Applies the shared rate-limit policy from `@repo/data-ops/rate-limit` around every request in `src/server.ts`; a throttled request gets the policy's 429 with `requestId` (`requestIdOf`) in its body and as `X-Request-Id`, as data-service answers it
 - **`security-headers.ts`** - Security headers `src/server.ts` applies to every response it returns, the throttled 429 included; under the dev server `connect-src` can also allow the data-service's `http:` origin (rule under "Public API URL (Pattern 3)" below)
