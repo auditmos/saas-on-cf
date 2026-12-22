@@ -26,6 +26,12 @@ None of these is wired, not even partly. Each is yours to add:
 - **Webhooks**: no receiver, and so no signature check or idempotency
 - **Multi-tenancy**: no organisations, teams or roles. The one access control past signing in is the global `approved` flag (see [Approving an account](#approving-an-account)); an approved account sees every client
 
+Deployment is left open too. The `deploy:*` scripts run from your machine; the template does not choose any of these for you:
+
+- **Deploys from CI**: no workflow deploys, to staging or to production, and none asks for approval
+- **A migration check before a deploy**: nothing stops code from shipping ahead of its schema, so apply the environment's migrations first
+- **Smart Placement**: not set on either Worker. Measure latency from where your users are before you turn it on
+
 The Content-Security-Policy is a development-time default to tighten before production: see "Content-Security-Policy" in the [user-application README](./apps/user-application/README.md).
 
 ## Architecture
