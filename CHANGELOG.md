@@ -1,3 +1,9 @@
+## [1.19.1](https://github.com/auditmos/saas-on-cf/compare/v1.19.0...v1.19.1) (2026-12-22)
+
+### Bug Fixes
+
+* **init-project:** keep the frontend config formatted once a domain is set ([41fce3d](https://github.com/auditmos/saas-on-cf/commit/41fce3ddded1773e9ae96e4934496ff79d26a7ef))
+
 # [1.19.0](https://github.com/auditmos/saas-on-cf/compare/v1.18.6...v1.19.0) (2026-12-22)
 
 ### Features
