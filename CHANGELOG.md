@@ -1,3 +1,11 @@
+## [1.18.6](https://github.com/auditmos/saas-on-cf/compare/v1.18.5...v1.18.6) (2026-12-22)
+
+
+### Bug Fixes
+
+* **auth:** throttle sign-in and sign-up at the edge ([c7e1e22](https://github.com/auditmos/saas-on-cf/commit/c7e1e22017b1dc473c7351a11f1b9ec01bc2abfb)), closes [#52](https://github.com/auditmos/saas-on-cf/issues/52)
+* **rate-limit:** count an IPv6 caller by its /64 ([2418583](https://github.com/auditmos/saas-on-cf/commit/2418583b9bcdfb05b47ca22942eec8e08188fe18)), closes [#52](https://github.com/auditmos/saas-on-cf/issues/52)
+
 ## [1.18.5](https://github.com/auditmos/saas-on-cf/compare/v1.18.4...v1.18.5) (2026-12-22)
 
 
