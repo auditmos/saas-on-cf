@@ -516,9 +516,10 @@ invalidation fetch it again. The page keeps its search field.
 
 Where the route's loader awaits its query instead (`ensureQueryData`, or
 `queryClient.query` on Binding → List: Direct and Binding list and delete), the
-error is thrown before the page renders, and the root `errorComponent`,
+error is thrown before the page renders, and the router's
+`defaultErrorComponent`,
 [`DefaultCatchBoundary`](./src/components/default-catch-boundary.tsx), shows it
-instead. Its text is `errorAlert(error)`, the function behind every whole-form
+in the page's place, inside the dashboard layout. Its text is `errorAlert(error)`, the function behind every whole-form
 alert, so a Binding page's `ApiError` shows its request id there too, and so
 does a Direct page's `AppError`, with the id the boundary set.
 

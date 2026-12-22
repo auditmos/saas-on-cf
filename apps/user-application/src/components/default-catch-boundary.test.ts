@@ -14,7 +14,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 
 /**
- * What the root `errorComponent` shows for an error a route's loader throws:
+ * What the router's `defaultErrorComponent` shows for an error a route's loader throws:
  * a List or Delete page's `ensureQueryData` rethrows the server function's
  * error before the page renders, so this, not the page's own alert, is what
  * the user sees (opened directly or reached by navigation). Read and Update
