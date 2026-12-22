@@ -17,6 +17,17 @@ Modular web application template
 
 See [Setup](#setup) and [Deployment](#deployment) below for the full dev/deploy loop.
 
+## What the template leaves out
+
+None of these is wired, not even partly. Each is yours to add:
+
+- **Payments**: no provider, no plans, no billing pages
+- **Transactional email**: nothing is sent, so there is no email verification and no password reset
+- **Webhooks**: no receiver, and so no signature check or idempotency
+- **Multi-tenancy**: no organisations, teams or roles. The one access control past signing in is the global `approved` flag (see [Approving an account](#approving-an-account)); an approved account sees every client
+
+The Content-Security-Policy is a development-time default to tighten before production: see "Content-Security-Policy" in the [user-application README](./apps/user-application/README.md).
+
 ## Architecture
 
 Monorepo using [pnpm workspace](https://pnpm.io/workspaces):
@@ -77,7 +88,7 @@ The account is let in on its next request; there is no admin screen for this in 
 ```bash
 pnpm run test              # run all tests
 pnpm run test:watch        # watch mode
-pnpm run test:coverage     # with coverage report
+pnpm run test:coverage     # with coverage report, fails under the thresholds
 ```
 
 Uses [Vitest](https://vitest.dev) with workspace projects. Each package can also run tests independently via `pnpm --filter <package> test`.

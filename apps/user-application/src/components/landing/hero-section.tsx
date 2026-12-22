@@ -28,9 +28,8 @@ export function HeroSection() {
 				</h1>
 
 				<p className="mt-6 text-lg leading-8 text-muted-foreground max-w-2xl mx-auto">
-					Ship your SaaS faster with pre-configured authentication, database, and payments. Built on
-					TanStack Start with React 19, TypeScript, and edge-ready infrastructure. Everything you
-					need to launch your next project.
+					Ship your SaaS faster with pre-configured authentication, database, and API. Built on
+					TanStack Start with React 19, TypeScript, and edge-ready infrastructure.
 				</p>
 
 				<div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">

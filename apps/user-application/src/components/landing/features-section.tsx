@@ -98,7 +98,7 @@ export function FeaturesSection() {
 						Production-Ready SaaS Template
 					</h2>
 					<p className="mt-4 text-lg text-muted-foreground">
-						Pre-configured with authentication, database, and payments - ready to deploy
+						Pre-configured with authentication, database, and API - ready to deploy
 					</p>
 				</div>
 

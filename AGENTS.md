@@ -29,11 +29,13 @@ pnpm run lint:fix                 # auto-fix all
 pnpm run bundle:check             # build frontend and check Brotli budgets (after build:data-ops)
 pnpm run test                     # run all tests
 pnpm run test:watch               # watch mode
-pnpm run test:coverage            # with coverage report
+pnpm run test:coverage            # with coverage report; fails under the thresholds in vitest.config.ts
 pnpm run knip                     # unused files, exports and dependencies
 ```
 
 ## Commits and releases
+
+A pull request runs `.github/workflows/ci.yml`: data-ops build, lint, types, the bundle budgets, tests with the coverage thresholds, and knip. The two bots that open pull requests start the same workflow on their branch.
 
 Commits follow Conventional Commits. A push to `main` runs `.github/workflows/release.yml`: lint, types, the bundle budgets, tests and knip, then semantic-release (`.releaserc.json`), which cuts a release for a `feat:`, `fix:`, `perf:`, `revert:` or `refactor:` commit and none for `docs:`, `chore:`, `build:` or `test:`. The git hooks run `lint:ci` before a commit and `types` and `knip` before a push.
 
@@ -47,6 +49,10 @@ Run manually before declaring done:
 1. `pnpm run types` — type-check all packages (no build needed; consumers read data-ops source)
 2. `pnpm run test` — run all tests
 </important>
+
+## Cloudflare documentation
+
+Read Cloudflare's current documentation before changing Worker configuration, instead of recalling it: the `cloudflare-docs` MCP server is configured in `.mcp.json` at the repository root, for sessions started anywhere in the workspace. `apps/user-application/.mcp.json` adds shadcn's.
 
 ## Documentation
 

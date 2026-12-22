@@ -598,7 +598,6 @@ Third-party integrations.
 TanStack Query setup.
 
 - **`root-provider.tsx`** - Query client for the router context (`setupRouterSsrQueryIntegration` in `router.tsx` provides it to the app)
-- **`devtools.tsx`** - Development tools
 
 #### [`src/lib/`](./src/lib/)
 Shared utilities and client libraries.
@@ -646,6 +645,12 @@ The binding skips the network, not the API's auth: `/clients` still wants the be
 - The call never leaves Cloudflare's network, and the browser never holds the bearer token
 - No CORS configuration needed
 - No URL management per environment
+
+#### Content-Security-Policy
+
+`script-src` allows `'unsafe-inline'` and `'unsafe-eval'` on purpose: TanStack Start hydrates the page from inline scripts, and the dev server needs both. It is a default for development, not a recommendation: with it, the policy does not stop an injected inline script. [`lib/security-headers.ts`](./src/lib/security-headers.ts) sends the same directives in every environment.
+
+For production, move to a nonce: draw a random one per request, put it on every inline script the server renders and in the header as `script-src 'self' 'nonce-<value>'`, and drop both `unsafe-` sources. The template does not implement this. Check hydration on a production build, because the dev server's scripts differ.
 
 #### Public API URL (Pattern 3)
 
