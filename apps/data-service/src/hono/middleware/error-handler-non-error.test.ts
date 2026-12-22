@@ -1,8 +1,8 @@
 /**
- * A thrown value that is not an `Error` (contract point 6, 2026-12-17). Hono
- * hands `onError` only an `Error`, so without help such a value passes it by
- * and the runtime answers its own 500, unlogged. Through the real `App`: it
- * answers the JSON 500 with the request's id, and logs one `NonError` record.
+ * A thrown value that is not an `Error` (contract point 6, 2026-12-17). Hono 5
+ * hands it to `onError` wrapped in an `Error` of its own; the record must name
+ * what was thrown, not the wrapper. Through the real `App`: it answers the JSON
+ * 500 with the request's id, and logs one `NonError` record.
  */
 
 import { env } from "cloudflare:test";
@@ -21,6 +21,15 @@ App.use("/probe/middleware-throws/*", () => {
 App.get("/probe/middleware-throws/:id", (c) => c.json({ id: c.req.param("id") }));
 App.get("/probe/secret-throws", () => {
 	throw `connect failed with ${SECRET}`;
+});
+App.get("/probe/object-throws", () => {
+	throw { reason: "not an Error" };
+});
+App.get("/probe/undefined-throws", () => {
+	throw undefined;
+});
+App.get("/probe/error-with-cause", () => {
+	throw new Error("lookup failed", { cause: "timeout" });
 });
 App.get("/probe/throws", (c) => {
 	if (c.req.query("as") === "error") throw new Error("the route threw an Error");
@@ -97,6 +106,28 @@ describe("a thrown value that is not an Error", () => {
 		expect(fromError.headers.get("content-security-policy")).not.toBeNull();
 		expect(fromError.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
 		expect(headerSet(fromString)).toEqual(headerSet(fromError));
+	});
+
+	it.each([
+		["an object", "/probe/object-throws", "[object Object]"],
+		["undefined", "/probe/undefined-throws", "undefined"],
+	])("logs %s as a NonError too", async (_what, path, message) => {
+		const res = await App.fetch(new Request(`http://localhost${path}`), env);
+
+		expect(res.status).toBe(500);
+		expect(logged).toHaveLength(1);
+		expect(JSON.parse(logged[0]?.[0] as string).error).toEqual({ name: "NonError", message });
+	});
+
+	it("keeps an Error the code threw with a cause that is not an Error", async () => {
+		await App.fetch(new Request("http://localhost/probe/error-with-cause"), env);
+
+		expect(logged).toHaveLength(1);
+		expect(JSON.parse(logged[0]?.[0] as string).error).toMatchObject({
+			name: "Error",
+			message: "lookup failed",
+			cause: { name: "NonError", message: "timeout" },
+		});
 	});
 
 	it("redacts a secret the thrown value carries", async () => {

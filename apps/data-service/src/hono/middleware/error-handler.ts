@@ -5,7 +5,7 @@ import {
 	isAnswerableAppError,
 	logUnhandledError,
 } from "@repo/data-ops/errors";
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -191,13 +191,28 @@ function logServerError(c: Context, err: unknown, status: number, requestId: str
 }
 
 /**
+ * What was thrown. Hono 5 wraps a value that is not an `Error` in a plain one
+ * before `onError`: the value is its `cause`, and its message is the value when
+ * that is a string, else empty. Unwrapped, the log says `NonError` and not an
+ * `Error` whose stack points into Hono. Any other `Error` is returned as it is.
+ */
+function thrownValue(error: Error): unknown {
+	if (Object.getPrototypeOf(error) !== Error.prototype || !Object.hasOwn(error, "cause")) {
+		return error;
+	}
+	const { cause } = error;
+	if (cause instanceof Error) return error;
+	return error.message === (typeof cause === "string" ? cause : "") ? cause : error;
+}
+
+/**
  * Writes the body of every thrown error. A service's expected failure arrives
  * as the `AppError` that `unwrap` threw; middleware throws an `AppError` or an
  * `HTTPException`; anything else is unexpected, an `AppError` whose status is
- * not an integer from 400 to 599 included (a wiring mistake). Hono hands
- * `onError` only an `Error`; `catchNonError` hands it anything else thrown.
+ * not an integer from 400 to 599 included (a wiring mistake).
  */
-export async function onErrorHandler(err: unknown, c: Context) {
+export async function onErrorHandler(error: Error, c: Context) {
+	const err = thrownValue(error);
 	// `requestId()` runs first in app.ts and has already set the X-Request-Id header.
 	const requestId = c.get("requestId") || "unknown";
 
@@ -221,23 +236,3 @@ export async function onErrorHandler(err: unknown, c: Context) {
 		500,
 	);
 }
-
-/**
- * Hono hands `onError` only an `Error`: a thrown string or any other value
- * passes it by, and the runtime answers its own 500, unlogged. Registered in
- * app.ts after the middlewares that only add headers (`requestId()`, secure
- * headers, CORS) and ahead of every other middleware and route, this hands such
- * a value to `onErrorHandler`, which logs it as `NonError` and answers the
- * generic 500, so that 500 carries the headers any other error response
- * carries. A value those header middlewares threw would escape it; they throw
- * none. An `Error` never gets here: Hono's own `onError` has already answered
- * it where it was thrown.
- */
-export const catchNonError: MiddlewareHandler = async (c, next) => {
-	try {
-		await next();
-	} catch (thrown) {
-		if (thrown instanceof Error) throw thrown;
-		c.res = await onErrorHandler(thrown, c);
-	}
-};

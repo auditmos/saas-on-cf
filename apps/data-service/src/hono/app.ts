@@ -4,7 +4,7 @@ import { requestId } from "hono/request-id";
 import clients from "./handlers/client-handlers";
 import health from "./handlers/health-handlers";
 import { createCorsMiddleware } from "./middleware/cors";
-import { catchNonError, onErrorHandler } from "./middleware/error-handler";
+import { onErrorHandler } from "./middleware/error-handler";
 import { rateLimiter } from "./middleware/rate-limiter";
 import { createSecureHeadersMiddleware } from "./middleware/secure-headers";
 
@@ -21,9 +21,6 @@ App.notFound(() => {
 	throw new HTTPException(404);
 });
 App.use("*", createCorsMiddleware());
-// Hono hands `onError` only an `Error`; this hands it anything else thrown after this point.
-// After the middlewares that only add headers, so its 500 carries them; ahead of everything else.
-App.use("*", catchNonError);
 // Ahead of every route, and ahead of the session check inside them: metering an
 // unauthenticated flood should not cost a session lookup per request. Which
 // routes this actually touches is the policy module's decision, not this file's.

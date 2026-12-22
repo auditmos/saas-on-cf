@@ -13,7 +13,7 @@ paths:
 
 ## Middleware Chain
 
-The order is fixed in `src/hono/app.ts` and listed in this app's `AGENTS.md`: requestId → secure headers → onError → cors → catchNonError → rateLimiter, then route-level session check and `validate`. `catchNonError` (`middleware/error-handler.ts`) sits after the middlewares that only add headers and ahead of every other middleware and route: Hono hands `onError` only an `Error`, it hands anything else thrown after it to `onErrorHandler`, and its 500 carries the headers any other error response carries. The rate limiter runs before the session check so an unauthenticated flood does not cost a session lookup per request.
+The order is fixed in `src/hono/app.ts` and listed in this app's `AGENTS.md`: requestId → secure headers → onError → cors → rateLimiter, then route-level session check and `validate`. A thrown value that is not an `Error` needs no middleware: Hono 5 hands it to `onError` wrapped in an `Error`, and `onErrorHandler` unwraps it. The rate limiter runs before the session check so an unauthenticated flood does not cost a session lookup per request.
 
 `requestId` is Hono's built-in `requestId()` from `hono/request-id`, with `generator: (c) => c.req.header("cf-ray") ?? crypto.randomUUID()`; don't write a request-id middleware of your own. Its rules are Hono's, unchanged: a caller's `X-Request-Id` is kept when it is 1–255 characters of `[A-Za-z0-9_=-]`, else `cf-ray`, else a random UUID. It sets the `X-Request-Id` header before the handler runs and declares `requestId` on `ContextVariableMap`, so `c.get("requestId")` is typed. CORS exposes the header (`exposeHeaders` in `middleware/cors.ts`).
 
