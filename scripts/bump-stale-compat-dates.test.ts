@@ -20,7 +20,7 @@ import {
 const TODAY = "2026-11-24";
 const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
 
-function runtime(compatibilityDate: string, tool = "wrangler"): Runtime {
+function runtime(compatibilityDate: string, tool = "@cloudflare/vite-plugin"): Runtime {
 	return { tool, workerd: `1.${compatibilityDate.replaceAll("-", "")}.1`, compatibilityDate };
 }
 
@@ -121,27 +121,31 @@ describe("installedRuntimes", () => {
 
 	it("refuses a declared tool that is not installed", () => {
 		const worker = fixture({
-			"package.json": manifest("worker", { devDependencies: { wrangler: "4" } }),
+			"package.json": manifest("worker", { devDependencies: { "@cloudflare/vite-plugin": "2" } }),
 		});
 
 		expect(() => installedRuntimes(worker)).toThrow(RuntimeLookupError);
-		expect(() => installedRuntimes(worker)).toThrow("wrangler is declared but not installed");
+		expect(() => installedRuntimes(worker)).toThrow(
+			"@cloudflare/vite-plugin is declared but not installed",
+		);
 	});
 
 	it("refuses a tool with no workerd behind it, rather than leaving the date uncapped", () => {
 		const worker = fixture({
-			"package.json": manifest("worker", { devDependencies: { wrangler: "4" } }),
-			"node_modules/wrangler/package.json": manifest("wrangler", {
+			"package.json": manifest("worker", { devDependencies: { "@cloudflare/vite-plugin": "2" } }),
+			"node_modules/@cloudflare/vite-plugin/package.json": manifest("@cloudflare/vite-plugin", {
 				dependencies: { workerd: "1" },
 			}),
 		});
 
-		expect(() => installedRuntimes(worker)).toThrow("no workerd found behind wrangler");
+		expect(() => installedRuntimes(worker)).toThrow(
+			"no workerd found behind @cloudflare/vite-plugin",
+		);
 	});
 
-	const RUNTIME_TOOLS = ["wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-plugin"];
+	const RUNTIME_TOOLS = ["@cloudflare/vite-plugin", "@cloudflare/vitest-plugin"];
 	const workers = readdirSync(join(repoRoot, "apps")).filter((app) =>
-		existsSync(join(repoRoot, "apps", app, "wrangler.jsonc")),
+		existsSync(join(repoRoot, "apps", app, "cloudflare.config.ts")),
 	);
 
 	for (const app of workers) {

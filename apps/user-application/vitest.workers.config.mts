@@ -8,10 +8,10 @@
  *
  * Files named `*.workers.test.ts` run here instead, inside workerd.
  *
- * Bindings are declared inline rather than read from `wrangler.jsonc`: the
- * deployed config points `main` at the TanStack Start server entry, which only
- * builds through the Vite plugin, and points DATA_SERVICE at a Worker that is
- * not deployed during a test run.
+ * Bindings are declared inline rather than read from `cloudflare.config.ts`:
+ * the deployed config points `entrypoint` at the TanStack Start server entry,
+ * which only builds through the Vite plugin, and points DATA_SERVICE at a
+ * Worker that is not deployed during a test run.
  */
 
 import { resolve } from "node:path";
@@ -44,10 +44,10 @@ export default defineConfig({
 				compatibilityFlags: ["nodejs_compat"],
 				bindings: { CLOUDFLARE_ENV: "dev" },
 				serviceBindings: { DATA_SERVICE: echoUpstream },
-				// Hand-copied from the top-level (dev) `ratelimits` block in wrangler.jsonc.
-				// `scripts/rate-limit-policy.test.ts` guards wrangler.jsonc, not this copy.
+				// Hand-copied from the dev environment's binding in cloudflare.config.ts.
+				// `scripts/rate-limit-policy.test.ts` guards cloudflare.config.ts, not this copy.
 				ratelimits: {
-					RATE_LIMITER_SERVER_FN: { namespace_id: "2000", simple: { limit: 100, period: 60 } },
+					RATE_LIMITER_SERVER_FN: { namespace_id: "2001", simple: { limit: 100, period: 60 } },
 				},
 			},
 		}),

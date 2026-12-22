@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const SKIP_DIRS = new Set([
 	"node_modules",
+	".cloudflare",
 	".wrangler",
 	".git",
 	"dist",

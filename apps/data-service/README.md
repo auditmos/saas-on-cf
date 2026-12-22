@@ -6,7 +6,7 @@ Modular web application template - data service (backend package)
 
 Hono HTTP API Worker: the `clients` REST endpoints behind session or bearer auth, called by the user application over a service binding or from the browser. Cloudflare primitives such as queues or Durable Objects are added here when a project needs them; none ship.
 
-- **`wrangler.jsonc`** - Definitions for Cloudflare primitives.
+- **`cloudflare.config.ts`** - The Worker and its bindings, one complete configuration per mode (`development`, `test`, `staging`, `production`). Read by the `cf` CLI; there is no Wrangler configuration file.
 
 ### Directory Structure
 
@@ -55,20 +55,53 @@ route states a threshold of its own.
 
 The Worker serves HTTP and nothing else — there is no cron, queue, Durable
 Object, or Workflow. Adding one means adding its binding or trigger to
-`wrangler.jsonc` in the same change; `scripts/worker-surface.test.ts` fails on a
+`cloudflare.config.ts` in the same change; `scripts/worker-surface.test.ts` fails on a
 handler that nothing can fire, because such a handler is silently dead.
 
-### Environment Variables
+### Secrets
 
-Config files in `apps/data-service/`:
-- `.dev.vars` - Local development
-- `.staging.vars` - Staging
-- `.production.vars` - Production
+One file per mode, never committed, each with a committed and empty `.example` beside it:
 
-Sample file with the minimum set of values - [.dev.vars.example](./.dev.vars.example). It is
-the only example format this app carries, and `scripts/env-example-drift.test.ts`
-keeps it exact in both directions: every var the Worker reads has a placeholder,
-and every placeholder is a var something reads.
+| File | Used by |
+| ---- | ------- |
+| `.dev.vars` | `pnpm run dev` |
+| `.dev.vars.staging` | staging's first deploy |
+| `.dev.vars.production` | production's first deploy |
+
+Each file lists every secret `cloudflare.config.ts` declares in `SECRETS`, because the
+files are never merged. A secret in `OPTIONAL_SECRETS` keeps its line and may be empty.
+`pnpm run dev` and every build name the secrets that are missing or empty and the keys
+the config does not declare, never a value.
+
+A Worker's first deploy uploads its file. From the repo root:
+
+```bash
+pnpm run deploy:staging:data-service --secrets-file .dev.vars.staging
+pnpm run deploy:production:data-service --secrets-file .dev.vars.production
+```
+
+`cf` uploads an empty value as an empty string and any other key as one more secret, so
+fix whatever the build names before that deploy. Running it again later replaces the
+Worker's secrets with the file's.
+
+After that, `pnpm run deploy:staging:data-service` keeps what is set, and stops when a secret
+declared since was never set on the Worker. Set a new secret on every deployed Worker
+before deploying the code that declares it. One secret is set or changed by name; the
+command asks for the value and leaves the others alone:
+
+```bash
+pnpm --filter data-service exec cf workers secrets update DATABASE_PASSWORD --worker saas-on-cf-ds-staging --type secret_text
+```
+
+Change it in that mode's file too, so the file still matches the Worker.
+
+To add a secret:
+1. Declare it in `SECRETS` in `cloudflare.config.ts` as `bindings.secret()`
+2. Add its name, without a value, to the three `.dev.vars*.example` files, and its value to your own files
+3. Classify it in `scripts/log-redaction.test.ts` as secret or readable
+
+`scripts/secret-files.test.ts` fails when an example and the config disagree, when an
+example carries a value, and when git or a coding agent could read one of the real files.
 
 Variables the code reads:
 - `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` - PostgreSQL connection
@@ -77,57 +110,12 @@ Variables the code reads:
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_BASE_URL` - This Worker's own Better Auth checks a browser's session cookie with them, so both must equal user-application's. The Worker throws an `InvariantError` at startup when either is unset or `""`, and every request then answers 500
 - `BETTER_AUTH_COOKIE_DOMAIN` - Optional (empty means none); when set, must equal user-application's
 
-### Type Definition Files
+### Types
 
-This project uses two type definition files for different purposes:
+`Env` is inferred from `cloudflare.config.ts`: every binding the config declares
+is a typed property, and nothing else is on it. `pnpm run cf-typegen`
+(`cf workers types`) writes the declaration to `.cloudflare/types`, which is
+gitignored, and `pnpm run types` runs it before `tsc`. Never edit that folder.
 
-| File | Purpose | Edited By |
-|------|---------|-----------|
-| `worker-configuration.d.ts` | Auto-generated types from Wrangler | `pnpm run cf-typegen` |
-| `service-bindings.d.ts` | The `Env` interface plus any hand-written service types | Developer (manual) |
+`src/env-types.test.ts` fails when a binding on `Env` turns into `any`.
 
-#### `worker-configuration.d.ts` (Auto-generated)
-
-**Never edit this file manually.** It is regenerated by Wrangler and contains:
-- `Cloudflare.Env` interface with all environment variables from `.dev.vars` and bindings from `wrangler.jsonc`
-- Cloudflare Workers runtime types
-
-To add a new environment variable:
-1. Add it to `.dev.vars.example` (template) and `.dev.vars` (actual value)
-2. Run `pnpm run cf-typegen` to regenerate types
-3. The variable will appear in `Cloudflare.Env`
-
-```bash
-# Regenerate types after adding new env vars
-pnpm run cf-typegen
-```
-
-#### `service-bindings.d.ts` (Manual)
-
-Use this file **only** for custom TypeScript interfaces that aren't environment
-variables — types shared across the service that Wrangler does not generate.
-
-Its one required job is declaring `Env`, which extends the generated `BaseEnv`:
-```typescript
-interface Env extends BaseEnv {}
-```
-
-Lose that extends clause and every binding on `Env` silently becomes `any`,
-which is what `src/service-bindings.test.ts` guards against.
-
-**Do not** add environment variables here. Add them to `.dev.vars` instead and run `cf-typegen`.
-
-#### Why This Separation?
-
-- **Auto-generation safety**: `worker-configuration.d.ts` gets overwritten on each `cf-typegen` run
-- **Single source of truth**: Environment variables defined in `.dev.vars` are the source
-- **Type safety**: Wrangler ensures types match actual runtime bindings
-
-### Helpers script
-
-Sync script - synchronize secrets with remote environment
-
-```bash
-chmod +x sync-secrets.sh
-./sync-secrets.sh {env}
-```

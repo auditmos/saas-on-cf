@@ -15,6 +15,6 @@ it("refuses to serve without CLOUDFLARE_ENV: an InvariantError", async () => {
 	expect(error).toBeInstanceOf(InvariantError);
 	expect(error).toMatchObject({
 		name: "InvariantError",
-		message: "CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block",
+		message: "CLOUDFLARE_ENV is required — cloudflare.config.ts declares it for every mode",
 	});
 });

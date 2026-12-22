@@ -6,7 +6,7 @@
 
 - **Project setup**: See `README.md`
 - **Contributing**: See `CONTRIBUTING.md`
-- **Package docs**: Check `CLAUDE.md` in each package
+- **Package docs**: Check `AGENTS.md` in each package
 
 ### Questions
 
@@ -16,7 +16,7 @@
 ## Before Asking
 
 1. Check existing issues for similar questions
-2. Read the relevant `CLAUDE.md` files
+2. Read the relevant `AGENTS.md` files
 3. Review `.claude/rules/` for coding patterns
 
 ## Reporting Bugs

@@ -5,13 +5,10 @@
  * so a credential added to either app cannot reach the log unnoticed.
  */
 
-import { dirname, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Source, not the built package: this guardrail must run before anything is built.
 import { logUnhandledError } from "../packages/data-ops/src/errors";
-import { declaredEnvVars } from "./worker-env";
-
-const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
+import { declaredEnvVars, WORKERS } from "./worker-config";
 
 /** Credentials, and the database's address: never in the log. */
 const SECRET = [
@@ -29,14 +26,9 @@ const READABLE = [
 	"ALLOWED_ORIGINS",
 	"BETTER_AUTH_BASE_URL",
 	"BETTER_AUTH_COOKIE_DOMAIN",
-	"VITE_DATA_SERVICE_URL",
 ];
 
-const declared = new Set(
-	["data-service", "user-application"].flatMap((app) => [
-		...declaredEnvVars(resolve(repoRoot, `apps/${app}/worker-configuration.d.ts`)),
-	]),
-);
+const declared = new Set(WORKERS.flatMap((project) => [...declaredEnvVars(project)]));
 
 /** An error carrying `value` in exactly one position. */
 const POSITIONS = {

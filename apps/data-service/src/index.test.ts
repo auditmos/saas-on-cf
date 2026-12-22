@@ -10,7 +10,7 @@ import { InvariantError } from "@repo/data-ops/errors";
 import DataService from "./index";
 
 const CLOUDFLARE_ENV_REQUIRED =
-	"CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block";
+	"CLOUDFLARE_ENV is required — cloudflare.config.ts declares it for every mode";
 const SECRET_REQUIRED =
 	"BETTER_AUTH_SECRET is required — set it in .dev.vars, or as a Worker secret, equal to user-application's";
 const BASE_URL_REQUIRED =
@@ -38,7 +38,10 @@ describe("DataService entry", () => {
 	});
 
 	it("refuses to start without CLOUDFLARE_ENV: an InvariantError", () => {
-		expectRefusal(start({ ...baseEnv, CLOUDFLARE_ENV: "" }), CLOUDFLARE_ENV_REQUIRED);
+		expectRefusal(
+			start(Object.assign({}, baseEnv, { CLOUDFLARE_ENV: "" })),
+			CLOUDFLARE_ENV_REQUIRED,
+		);
 	});
 
 	it("refuses to start with an empty BETTER_AUTH_SECRET", () => {

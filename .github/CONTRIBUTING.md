@@ -13,7 +13,7 @@ This guide will help you get started.
 | Primitive | Role |
 |-----------|------|
 | `.claude/rules/*` | Auto-load per file path, enforce patterns |
-| `*/CLAUDE.md` | Package-specific context |
+| `*/AGENTS.md` | Package-specific context |
 
 ## Pull Requests
 

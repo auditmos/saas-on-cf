@@ -16,10 +16,10 @@ Neon's HTTP driver (`drizzle-orm/neon-http`) is serverless-friendly — no conne
 To fork:
 
 1. Swap `drizzle-orm/neon-http` in `src/database/setup.ts` for `drizzle-orm/postgres-js` or `drizzle-orm/node-postgres`.
-2. Add a `hyperdrive` binding to **both** `apps/data-service/wrangler.jsonc` and `apps/user-application/wrangler.jsonc` (see https://developers.cloudflare.com/hyperdrive/).
+2. Add a `bindings.hyperdrive()` binding to **both** `apps/data-service/cloudflare.config.ts` and `apps/user-application/cloudflare.config.ts` (see https://developers.cloudflare.com/hyperdrive/).
 3. Initialize the driver with the Hyperdrive connection string from the binding (`env.HYPERDRIVE.connectionString`), not the raw `DATABASE_HOST`.
 
-`scripts/hyperdrive-drift.test.ts` enforces step 2 — it fails CI if `setup.ts` imports a non-Neon adapter without matching `hyperdrive[]` entries in both wrangler files.
+`scripts/hyperdrive-drift.test.ts` enforces step 2 — it fails CI if `setup.ts` imports a non-Neon adapter without a Hyperdrive binding in both configs.
 </important>
 
 ## Structure
@@ -68,8 +68,8 @@ tsconfig — so:
 | Who | Resolves to | Why |
 |-----|-------------|-----|
 | `tsc`, editor | `src/*.ts` | a schema edit is visible immediately, no rebuild |
-| vitest, `wrangler dev`, `vite dev` | `dist/*.js` | runs the same output a deploy ships |
-| `vite build`, `wrangler deploy` | `dist/*.js` | never ships raw TypeScript |
+| vitest, `cf dev`, `vite dev` | `dist/*.js` | runs the same output a deploy ships |
+| `vite build`, `cf deploy` | `dist/*.js` | never ships raw TypeScript |
 
 Two consequences worth holding onto:
 
@@ -91,11 +91,11 @@ read from it; neither states a limit of its own.
 To change a limit:
 
 1. Edit the rule in `RATE_LIMIT_POLICY`.
-2. Update the matching `ratelimits` entry in **every** env block of that Worker's
-   `wrangler.jsonc` — the field is not inherited from the top level.
-3. `pnpm --filter <worker> cf-typegen` so the generated `Env` reflects the binding.
+2. Update the matching `bindings.rateLimit()` entry in that Worker's
+   `cloudflare.config.ts`. Every mode shares it; only the namespace differs per
+   environment. `Env` is inferred from the config, so there is nothing to regenerate.
 
-`scripts/rate-limit-policy.test.ts` fails if any of those three drift apart, if a
+`scripts/rate-limit-policy.test.ts` fails if the two drift apart in any mode, if a
 threshold appears at a call site, or if the legacy `unsafe` escape hatch returns.
 The platform accepts only `10` or `60` for `period`.
 

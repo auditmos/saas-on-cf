@@ -166,9 +166,10 @@ dist
 .yarn/install-state.gz
 .pnp.\*
 
-# wrangler project
+# cf project
 
 .dev.vars
 .staging.vars
 .production.vars
+.cloudflare/
 .wrangler/

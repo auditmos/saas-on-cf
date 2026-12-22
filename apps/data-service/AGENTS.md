@@ -21,7 +21,7 @@ src/
 ```
 
 This Worker serves HTTP and nothing else. Adding a cron, queue, Durable Object,
-or Workflow means adding the binding or trigger to `wrangler.jsonc` in the same
+or Workflow means adding the binding or trigger to `cloudflare.config.ts` in the same
 change — `scripts/worker-surface.test.ts` fails on a handler nothing can fire.
 
 ## Patterns
@@ -52,24 +52,28 @@ Middleware rejects a request by throwing an `AppError` or an `HTTPException`, ne
 
 ```bash
 pnpm run dev                # local dev server (port 8788)
-pnpm run deploy:staging     # wrangler deploy --env staging
-pnpm run deploy:production  # wrangler deploy --env production
+pnpm run deploy:staging     # cf deploy --mode staging
+pnpm run deploy:production  # cf deploy --mode production
+pnpm run cf-typegen         # cf workers types: Env from cloudflare.config.ts
 ```
 
 ## Env vars
 
-Required in `.dev.vars` (local) or Cloudflare dashboard (remote):
+One file per mode: `.dev.vars` (local), `.dev.vars.staging`, `.dev.vars.production`, each with an empty `.example`. `cloudflare.config.ts` declares every name in `SECRETS`; `pnpm run dev` and every build name what a file is missing, and a Worker's first deploy uploads its file with `--secrets-file` (`cloudflare-deployment.md`):
 - `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`
 - `API_TOKEN` - Bearer token for protected endpoints
-- `ALLOWED_ORIGINS` - comma-separated origins (prod/staging only)
+- `ALLOWED_ORIGINS` - comma-separated origins (prod/staging only); optional, so it may be empty
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_BASE_URL` - this Worker's own Better Auth checks a browser's session cookie with them, so both must equal user-application's. The Worker throws an `InvariantError` at startup when either is unset or `""`
 - `BETTER_AUTH_COOKIE_DOMAIN` - optional (empty means none); when set, must equal user-application's
 
-`CLOUDFLARE_ENV` (dev | staging | production) is not set here: each env block in
-`wrangler.jsonc` declares it in `vars`, and the Worker throws at startup without it.
+`CLOUDFLARE_ENV` (dev | staging | production) is not set here: `cloudflare.config.ts`
+declares it for every mode, and the Worker throws at startup without it. A build or
+deploy without `--mode` would run in mode `production`, so `requireMode` in `vite.config.mts`
+refuses a production build whose command line does not name the mode.
 
 ## Don't
 
 - Put DB queries here - add to `@repo/data-ops/{domain}`
-- Forget to rebuild data-ops before *running* against a schema change (`pnpm --filter @repo/data-ops build`) — type-checking already reads its source, tests and `wrangler dev` do not
-- Modify `worker-configuration.d.ts`, use `pnpm run cf-typegen`
+- Forget to rebuild data-ops before *running* against a schema change (`pnpm --filter @repo/data-ops build`) — type-checking already reads its source, tests and `cf dev` do not
+- Edit `.cloudflare/` (generated types and build output) — change `cloudflare.config.ts`, then `pnpm run cf-typegen`
+- Add a Wrangler configuration file or the `wrangler` package — `cf` reads only `cloudflare.config.ts` (`cloudflare-deployment.md`)

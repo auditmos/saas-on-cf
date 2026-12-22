@@ -3,15 +3,14 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "CLOUDFLARE_DEV_REGISTRY_PATH=../../.wrangler/dev-registry vite dev --port 3000",
-		"build": "vite build",
+		"dev": "cf dev --port 3000",
 		"build:staging": "vite build --mode staging",
 		"build:production": "vite build --mode production",
-		"deploy:staging": "pnpm run build:staging && wrangler deploy --env=''",
-		"deploy:production": "pnpm run build:production && wrangler deploy --env=''",
+		"deploy:staging": "pnpm run build:staging && cf deploy --prebuilt --mode staging",
+		"deploy:production": "pnpm run build:production && cf deploy --prebuilt --mode production",
 		"serve": "vite preview",
-		"cf-typegen": "wrangler types --env-interface BaseEnv --env dev",
-		"types": "tsc --noEmit",
+		"cf-typegen": "cf workers types --mode development",
+		"types": "pnpm run cf-typegen && tsc --noEmit",
 		"test": "vitest run && vitest run --config vitest.workers.config.mts",
 		"test:watch": "vitest",
 		"test:watch:workers": "vitest --config vitest.workers.config.mts"
@@ -47,7 +46,7 @@
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "^1.72.2",
+		"@cloudflare/vite-plugin": "^2.2.0",
 		"@cloudflare/vitest-plugin": "^1.11.3",
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/react": "^16.3.3",
@@ -55,12 +54,12 @@
 		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
 		"@vitejs/plugin-react": "^6.3.1",
+		"cf": "^1.2.0",
 		"happy-dom": "^21.0.4",
 		"seroval": "^1.6.12",
 		"typescript": "^6.0.3",
 		"vite": "^8.4.2",
 		"vitest": "^5.1.2",
-		"web-vitals": "^6.2.3",
-		"wrangler": "^4.173.1"
+		"web-vitals": "^6.2.3"
 	}
 }

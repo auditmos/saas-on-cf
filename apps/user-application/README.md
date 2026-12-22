@@ -6,7 +6,7 @@ Modular web application template - user application (frontend package)
 
 Frontend application built with TanStack Start, featuring server-side rendering, authentication, and seamless integration with Cloudflare Workers and the data service.
 
-- **`wrangler.jsonc`** - Definitions for Cloudflare primitives and service bindings.
+- **`cloudflare.config.ts`** - The Worker, its service binding and its other bindings, one complete configuration per mode (`development`, `staging`, `production`). Read by the `cf` CLI and the Cloudflare Vite plugin; there is no Wrangler configuration file.
 
 ### Directory Structure
 
@@ -615,17 +615,12 @@ Shared utilities and client libraries.
 
 The application connects to `data-service` via **Cloudflare service bindings** - internal worker-to-worker communication.
 
-```jsonc
-// wrangler.jsonc
-"services": [
-  {
-    "binding": "DATA_SERVICE",
-    "service": "saas-on-cf-ds-dev"
-  }
-]
+```ts
+// cloudflare.config.ts
+DATA_SERVICE: bindings.worker({ worker: `saas-on-cf-ds-${environment}` }),
 ```
 
-**Configuration per environment:**
+**The Worker it reaches, per environment:**
 - **dev**: `saas-on-cf-ds-dev`
 - **staging**: `saas-on-cf-ds-staging`
 - **production**: `saas-on-cf-ds-production`
@@ -652,13 +647,13 @@ The browser demo (`dashboard/api/*`, via [`lib/api-client.ts`](./src/lib/api-cli
 The CSP's `connect-src` is `'self' https:`. Under the dev server (`vite dev`) it also allows the origin of that URL when the URL is an absolute `http:` URL whose host CSP can name, so the local data-service is reachable. Anything else adds nothing: an `https:` URL (`https:` already allows it), a value that is not an absolute URL, another scheme (`ws:`, `ftp:`), or a host CSP cannot name (an IPv6 literal such as `[::1]`, or a host with `_` or `;`). A built app (`vite build`, `vite preview` included) never adds an origin.
 
 To use it outside local development:
-1. Uncomment and set the custom-domain `routes` in `apps/data-service/wrangler.jsonc`
+1. Set the environment's `domains` in `apps/data-service/cloudflare.config.ts` (`pnpm run init-project` does it from your domain)
 2. Set `VITE_DATA_SERVICE_URL` in the matching `.env.<mode>` file, as an `https:` URL: a built app's CSP allows no `http:` origin
 3. Add this app's origin to the data-service's `ALLOWED_ORIGINS` for that environment (dev allows `localhost:3000` without it)
 
 #### Comparison
 
-| Aspect | Service Binding (`services`) | Public URL (`VITE_DATA_SERVICE_URL`) |
+| Aspect | Service Binding (`bindings.worker()`) | Public URL (`VITE_DATA_SERVICE_URL`) |
 |--------|------------------------------|------------------|
 | **Network** | Cloudflare internal | Public internet |
 | **Speed** | Faster | Slower |
@@ -670,17 +665,60 @@ To use it outside local development:
 
 **Use service bindings** (current setup) for all server-side operations. Expose the data-service publicly only when an external client needs it.
 
-### Environment Variables
+### Secrets
 
-Config files in `apps/user-application/`:
-- `.env` - Local development (not committed)
-- `.env.staging` - Staging environment
-- `.env.production` - Production environment
+One file per mode, never committed, each with a committed and empty `.example` beside it:
 
-Sample `.env.example` file with minimum number of values available - [.env.example](./.env.example)
+| File | Used by |
+| ---- | ------- |
+| `.dev.vars` | `pnpm run dev` |
+| `.dev.vars.staging` | staging's first deploy |
+| `.dev.vars.production` | production's first deploy |
+
+Each file lists every secret `cloudflare.config.ts` declares in `SECRETS`, because the
+files are never merged. A secret in `OPTIONAL_SECRETS` keeps its line and may be empty.
+`pnpm run dev` and every build name the secrets that are missing or empty and the keys
+the config does not declare, never a value.
+
+A Worker's first deploy uploads its file. From the repo root:
+
+```bash
+pnpm run deploy:staging:user-application --secrets-file .dev.vars.staging
+pnpm run deploy:production:user-application --secrets-file .dev.vars.production
+```
+
+`cf` uploads an empty value as an empty string and any other key as one more secret, so
+fix whatever the build names before that deploy. Running it again later replaces the
+Worker's secrets with the file's.
+
+After that, `pnpm run deploy:staging:user-application` keeps what is set, and stops when a secret
+declared since was never set on the Worker. Set a new secret on every deployed Worker
+before deploying the code that declares it. One secret is set or changed by name; the
+command asks for the value and leaves the others alone:
+
+```bash
+pnpm --filter user-application exec cf workers secrets update DATABASE_PASSWORD --worker saas-on-cf-ua-staging --type secret_text
+```
+
+Change it in that mode's file too, so the file still matches the Worker.
+
+`VITE_DATA_SERVICE_URL` is not a secret: Vite builds it into the browser bundle. It has
+its own files, `.env` (local), `.env.staging` and `.env.production`, copied from
+[.env.example](./.env.example), and never goes in a `.dev.vars*` file. Left empty it means
+`http://localhost:8788`, which is right for local dev only: `pnpm run init-project` sets it in
+`.env.staging` and `.env.production` from the domain you give it, and without a domain you set
+it to the data-service Worker's `workers.dev` address yourself.
+
+To add a secret:
+1. Declare it in `SECRETS` in `cloudflare.config.ts` as `bindings.secret()`
+2. Add its name, without a value, to the three `.dev.vars*.example` files, and its value to your own files
+3. Classify it in `scripts/log-redaction.test.ts` as secret or readable
+
+`scripts/secret-files.test.ts` fails when an example and the config disagree, when an
+example carries a value, and when git or a coding agent could read one of the real files.
 
 Variables the code reads:
-- `CLOUDFLARE_ENV` - Current environment (dev/staging/production)
+- `CLOUDFLARE_ENV` - Current environment (dev/staging/production). Declared in `cloudflare.config.ts` for every mode, never in an env file
 - `DATABASE_HOST` - PostgreSQL database host
 - `DATABASE_USERNAME` - Database username
 - `DATABASE_PASSWORD` - Database password
@@ -690,17 +728,3 @@ Variables the code reads:
 - `DATA_SERVICE_API_TOKEN` - Bearer token for service-binding calls; must equal the data-service's `API_TOKEN`
 - `VITE_DATA_SERVICE_URL` - Public data-service URL for the browser API client (defaults to `http://localhost:8788`)
 
-### Helper Scripts
-
-Sync script - synchronize secrets with remote environment
-
-```bash
-chmod +x sync-secrets.sh
-./sync-secrets.sh {env}
-```
-
-Example:
-```bash
-./sync-secrets.sh staging
-./sync-secrets.sh production
-```

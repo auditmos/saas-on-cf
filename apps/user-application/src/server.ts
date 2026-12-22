@@ -13,7 +13,7 @@ export default {
 	async fetch(request: Request) {
 		if (!env.CLOUDFLARE_ENV) {
 			throw new InvariantError(
-				"CLOUDFLARE_ENV is required — declare it in wrangler.jsonc vars per env block",
+				"CLOUDFLARE_ENV is required — cloudflare.config.ts declares it for every mode",
 			);
 		}
 		initDatabase({

@@ -1,1 +1,0 @@
-interface Env extends BaseEnv {}

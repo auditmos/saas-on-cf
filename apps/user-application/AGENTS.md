@@ -47,21 +47,21 @@ Errors (`AppError` / `ApiError`, the `serverFnErrors` boundary, `parseInput`, th
 
 ```bash
 pnpm run dev                # local dev (port 3000)
-pnpm run build              # build for production (default)
-pnpm run build:staging      # build with staging config
-pnpm run build:production   # build with production config
-pnpm run deploy:staging     # build:staging + wrangler deploy
-pnpm run deploy:production  # build:production + wrangler deploy
+pnpm run build:staging      # vite build --mode staging
+pnpm run build:production   # vite build --mode production
+pnpm run deploy:staging     # build:staging + cf deploy --prebuilt --mode staging
+pnpm run deploy:production  # build:production + cf deploy --prebuilt --mode production
+pnpm run cf-typegen         # cf workers types: Env from cloudflare.config.ts
 ```
 
 ## Env vars
 
-`.env` (local) or Cloudflare dashboard:
+Secrets, one file per mode: `.dev.vars` (local), `.dev.vars.staging`, `.dev.vars.production`, each with an empty `.example`. `cloudflare.config.ts` declares every name in `SECRETS`; `pnpm run dev` and every build name what a file is missing, and a Worker's first deploy uploads its file with `--secrets-file` (`cloudflare-deployment.md`):
 - `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_BASE_URL` - must equal the data-service's, which checks the session cookie with its own Better Auth
 - `BETTER_AUTH_COOKIE_DOMAIN` - optional (empty means none); when set, must equal the data-service's
-- `CLOUDFLARE_ENV` - set in `.env.<mode>` (`.env.staging`, `.env.production`) so `vite build --mode <mode>` selects that `wrangler.jsonc` env block. The Worker's runtime value comes from that block's `vars`
-- `VITE_DATA_SERVICE_URL` - public API URL
+- `CLOUDFLARE_ENV` - not an env-file var: `cloudflare.config.ts` declares it for every mode (`development` → `dev`, `staging`, `production`). A build without `--mode` would run in mode `production` too, so `requireMode` in `vite.config.ts` refuses a production build whose command line does not name the mode, and there is no bare `build` script
+- `VITE_DATA_SERVICE_URL` - public API URL. Not a secret and not on `env`: Vite builds it into the browser bundle from `.env` (local), `.env.staging` or `.env.production`. Empty means `http://localhost:8788`, so staging and production need it set: `pnpm run init-project` does it from the domain it is given
 - `DATA_SERVICE_API_TOKEN` - server-side bearer for the service binding; must equal the data-service's `API_TOKEN`
 
 The browser carries no API token: `lib/api-client.ts` authenticates with the session cookie, and `api-token-not-in-bundle.test.ts` fails if a token reaches the bundle.
@@ -82,7 +82,7 @@ const data = await response.json();
 - Server-only — uses `env` from `cloudflare:workers`
 - No HTTP/DNS overhead — internal Worker-to-Worker RPC
 - Health check: `GET /api/health` verifies binding, DB, and env
-- Local dev: the binding reaches a running `pnpm run dev:data-service` through a dev registry. wrangler and the Vite plugin default to different registry folders, so both `dev` scripts set the same `CLOUDFLARE_DEV_REGISTRY_PATH`; start either app without it and the binding answers `Worker "…" not found`
+- Local dev: the binding reaches a running `pnpm run dev:data-service` through the dev registry both `cf dev` servers share by default. Without data-service running, the binding answers `Worker "…" not found`
 </important>
 
 <important if="you are writing or moving tests in user-application">
@@ -94,8 +94,8 @@ const data = await response.json();
 | `*.workers.test.ts` | `vitest.workers.config.mts` | workerd | Anything whose behaviour **is** the runtime's: service bindings, isolate-local module state, platform globals. Nothing is stubbed. |
 
 Both run under root `pnpm run test`. Bindings for the workerd project are declared
-inline in `vitest.workers.config.mts`, not read from `wrangler.jsonc` — the deployed
-config points `main` at the Start server entry, which only builds through the Vite plugin.
+inline in `vitest.workers.config.mts`, not read from `cloudflare.config.ts` — its
+`entrypoint` is the Start server entry, which only builds through the Vite plugin.
 
 If a behaviour can be stated correctly in Node, keep it in the Node project; it is
 an order of magnitude faster to run.

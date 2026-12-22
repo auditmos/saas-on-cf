@@ -73,7 +73,7 @@ for (let i = 0; i < items.length; i++) {
 
 # Universal Cloudflare Rules
 
-- Use `wrangler.jsonc` instead of `wrangler.toml` for configuration
+- Configure a Worker in `cloudflare.config.ts` and run it with the `cf` CLI; never add a Wrangler configuration file (`cloudflare-deployment.md`)
 
 # Universal Programming Rules
 

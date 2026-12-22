@@ -2,22 +2,25 @@
 	"name": "data-service",
 	"version": "0.0.0",
 	"private": true,
+	"type": "module",
 	"scripts": {
-		"deploy:staging": "wrangler deploy --env staging",
-		"deploy:production": "wrangler deploy --env production",
-		"dev": "CLOUDFLARE_DEV_REGISTRY_PATH=../../.wrangler/dev-registry wrangler dev --env dev --port 8788",
-		"cf-typegen": "wrangler types --env-interface BaseEnv --env dev",
-		"types": "tsc --noEmit",
+		"deploy:staging": "cf deploy --mode staging",
+		"deploy:production": "cf deploy --mode production",
+		"dev": "cf dev --port 8788",
+		"cf-typegen": "cf workers types --mode development",
+		"types": "pnpm run cf-typegen && tsc --noEmit",
 		"test": "vitest run",
 		"test:watch": "vitest"
 	},
 	"packageManager": "pnpm@12.29.0",
 	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.2.0",
 		"@cloudflare/vitest-plugin": "^1.11.3",
 		"@types/node": "^24.19.5",
+		"cf": "^1.2.0",
 		"typescript": "^6.0.3",
-		"vitest": "^5.1.2",
-		"wrangler": "^4.173.1"
+		"vite": "^8.4.2",
+		"vitest": "^5.1.2"
 	},
 	"dependencies": {
 		"@hono/zod-validator": "^0.9.1",

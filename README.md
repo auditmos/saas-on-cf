@@ -8,8 +8,8 @@ Modular web application template
 
 1. Click **Use this template** on GitHub (or `gh repo create --template`).
 2. `pnpm install`. Node is pinned in [.node-version](./.node-version) — fnm, nvm, nodenv, asdf and Cloudflare's build images all read it, and `engines` in the root `package.json` states the same range for pnpm. Run `fnm use` (or your manager's equivalent) first if your shell is on another major.
-3. `pnpm run init-project` — prompts for a kebab-case project name, renames every `wrangler.jsonc` + root `package.json`, and fans out the `*.example` templates into per-env files (`apps/data-service/.{dev,staging,production}.vars`, `apps/user-application/.env{,.staging,.production}`, `packages/data-ops/.env.{dev,staging,production}`). Idempotent — re-runnable, never overwrites filled-in files. The script's "Next steps" output lists every field that still needs a value.
-4. Provision a Neon database and fill `DATABASE_HOST/USERNAME/PASSWORD` in the env files created above. Set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `BETTER_AUTH_BASE_URL` in `apps/user-application/.env*`, and the same two values in `apps/data-service/.{dev,staging,production}.vars`: data-service checks a browser's session cookie with them and refuses to start without either. `BETTER_AUTH_COOKIE_DOMAIN` is optional; when set, it is the same in both apps too. Then set the matching `DATA_SERVICE_API_TOKEN` (user application) / `API_TOKEN` (data-service) pair per environment.
+3. `pnpm run init-project` — prompts for a kebab-case project name, renames the Workers in every `cloudflare.config.ts` + root `package.json`, copies every `*.example` template to the file it stands for (`.dev.vars{,.staging,.production}` in both apps, `apps/user-application/.env{,.staging,.production}`, `packages/data-ops/.env.{dev,staging,production}`) and, when you give it a domain, sets the Workers' custom domains and the API URL the staging and production frontends are built with (`VITE_DATA_SERVICE_URL`). Idempotent — re-runnable, never overwrites filled-in files. The script's "Next steps" output lists every field that still needs a value.
+4. Provision a Neon database and fill `DATABASE_HOST/USERNAME/PASSWORD` in the env files created above. Set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `BETTER_AUTH_BASE_URL` to the same two values in both apps' `.dev.vars*` files: data-service checks a browser's session cookie with them and refuses to start without either. `BETTER_AUTH_COOKIE_DOMAIN` is optional; when set, it is the same in both apps too. Then set the matching `DATA_SERVICE_API_TOKEN` (user application) / `API_TOKEN` (data-service) pair per environment. `pnpm run dev:*` and every build name what a file is still missing.
 5. Run `pnpm run setup && pnpm run db:generate:dev && pnpm run db:migrate:dev`.
 6. Start dev in two terminals: `pnpm run dev:data-service` (port 8788) and `pnpm run dev:user-application` (port 3000).
 7. *(Optional, when you're done with the demo)* delete the example `client` domain: `packages/data-ops/src/client/`, `apps/data-service/src/hono/handlers/client-handlers.ts` + matching service/routes, and its uses in `apps/user-application`. Then start modelling your own domain.
@@ -58,8 +58,8 @@ Replace `dev` with `staging` or `production` (except `db:studio`, which is dev-o
 ### Environment Variables
 
 - `packages/data-ops/` — `.env.dev`, `.env.staging`, `.env.production` (see [.env.example](./packages/data-ops/.env.example))
-- `apps/user-application/` — `.env` files per Vite mode
-- `apps/data-service/` — `.dev.vars` (local), Cloudflare dashboard (remote)
+- `apps/user-application/` and `apps/data-service/` — the Worker's secrets, one file per mode: `.dev.vars` (local), `.dev.vars.staging`, `.dev.vars.production`, each with an empty `.example` beside it
+- `apps/user-application/` — also `.env`, `.env.staging`, `.env.production`: what Vite builds into the browser bundle, never a secret. `VITE_DATA_SERVICE_URL` is the data-service URL the browser calls; `init-project` sets it for staging and production from your domain, and without a domain you set it to the Worker's `workers.dev` address yourself
 
 ## Testing
 
@@ -80,15 +80,24 @@ pnpm run deploy:production:user-application
 pnpm run deploy:production:data-service
 ```
 
-Secrets sync: `bash apps/{app}/sync-secrets.sh {env}`
+Both Workers are configured in their `cloudflare.config.ts` and deployed with Cloudflare's [`cf` CLI](https://developers.cloudflare.com/cf/); there is no Wrangler configuration. A config returns one Worker per mode (`--mode staging`, `--mode production`). A build without `--mode` would run in mode `production` too, so each app's Vite config refuses a production build nobody asked for by name (`requireMode` in `scripts/require-mode.ts`): a forgotten flag fails instead of deploying to production.
+
+A Worker's first deploy brings its secrets with it, from that mode's file in the app's folder:
+
+```bash
+pnpm run deploy:staging:data-service --secrets-file .dev.vars.staging
+pnpm run deploy:production:data-service --secrets-file .dev.vars.production
+```
+
+Later deploys keep what is set. Each app's README says how to change one secret and what the build checks.
 
 ### Cloudflare Account Override
 
-To deploy to a different CF account, copy `.env.example` to `.env` and fill in `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`.
+`cf` uses the account you signed in to with `cf auth login`. To use another, export `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` in the shell (or the CI job) that deploys.
 
 ## Package Docs
 
-Each package has its own `AGENTS.md` with detailed structure, patterns, and workflows (`CLAUDE.md` symlinks to `AGENTS.md`).
+Each package has its own `AGENTS.md` with detailed structure, patterns, and workflows. Every coding agent reads the same files. Claude Code does so from version 2.1.277 on, as long as no `CLAUDE.md` or `CLAUDE.local.md` sits beside or above them.
 
 ## Brainstormer
 

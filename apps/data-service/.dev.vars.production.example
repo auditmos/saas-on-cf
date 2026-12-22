@@ -1,0 +1,27 @@
+# Secrets for production, copied to .dev.vars.production. The Worker's first deploy uploads
+# every key in it: `pnpm run deploy:production:data-service --secrets-file .dev.vars.production`.
+# After that, change a secret on the Worker by name (see this app's README).
+#
+# Left empty on purpose: every build names an empty value, and would accept a placeholder.
+# Keep the quotes: without them a value ends at the first #. Write a $ inside a value as
+# \$, or $NAME is expanded.
+
+DATABASE_HOST=""
+DATABASE_USERNAME=""
+DATABASE_PASSWORD=""
+
+# Service-to-service bearer. Must equal DATA_SERVICE_API_TOKEN in user-application,
+# which sends it over the service binding. Browsers authenticate with the session cookie.
+API_TOKEN=""
+
+# Optional; may stay empty. Comma-separated list of allowed origins for CORS. Ignored
+# in dev, which allows http://localhost:3000 and http://127.0.0.1:3000 only.
+ALLOWED_ORIGINS=""
+
+# This Worker's own Better Auth checks a browser's session cookie with these, so
+# both must equal user-application's. The Worker refuses to start without either.
+BETTER_AUTH_SECRET=""
+BETTER_AUTH_BASE_URL=""
+
+# Optional; may stay empty, which means none. When set, must equal user-application's.
+BETTER_AUTH_COOKIE_DOMAIN=""

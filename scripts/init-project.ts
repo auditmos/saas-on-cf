@@ -3,10 +3,11 @@
  * One-shot project bootstrap. Idempotent — safe to re-run.
  *
  * 1. Prompt for kebab-case project name, production domain, staging subdomain prefix.
- * 2. Rename root package.json + every Worker wrangler.jsonc (skip if already renamed).
- * 3. Warn if wrangler.jsonc lacks env.staging / env.production blocks.
+ * 2. Rename root package.json + every Worker cloudflare.config.ts (skip if already renamed).
+ * 3. Warn if a cloudflare.config.ts lacks the staging or production mode.
  * 4. Fan out *.example templates into per-environment files (skip if exists).
- * 5. Wire wrangler routes for staging + production from the supplied domain.
+ * 5. Set the custom domains for staging + production from the supplied domain, and the
+ *    data-service URL the staging + production frontends are built with.
  * 6. Print a next-steps checklist.
  *
  * Non-interactive flags: --name, --domain, --staging-prefix, --non-interactive.
@@ -20,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+import { SECRET_MODES, secretsFile } from "./secret-files";
 
 const ROOT = process.env.INIT_PROJECT_ROOT
 	? path.resolve(process.env.INIT_PROJECT_ROOT)
@@ -35,9 +37,13 @@ type FanoutResult = "copied" | "skipped" | "no-template";
 
 const RENAME_TARGETS: RenameTarget[] = [
 	{ file: "package.json", mode: "package-name" },
-	{ file: "apps/data-service/wrangler.jsonc", mode: "all-occurrences", needle: ORIGINAL_PKG_NAME },
 	{
-		file: "apps/user-application/wrangler.jsonc",
+		file: "apps/data-service/cloudflare.config.ts",
+		mode: "all-occurrences",
+		needle: ORIGINAL_PKG_NAME,
+	},
+	{
+		file: "apps/user-application/cloudflare.config.ts",
 		mode: "all-occurrences",
 		needle: ORIGINAL_PKG_NAME,
 	},
@@ -52,14 +58,13 @@ const ENV_TEMPLATES: EnvTemplate[] = [
 			"apps/user-application/.env.production",
 		],
 	},
-	{
-		template: "apps/data-service/.dev.vars.example",
-		targets: [
-			"apps/data-service/.dev.vars",
-			"apps/data-service/.staging.vars",
-			"apps/data-service/.production.vars",
-		],
-	},
+	// One secrets file per mode and Worker, each from its own example: they are never merged.
+	...["apps/data-service", "apps/user-application"].flatMap((app) =>
+		SECRET_MODES.map((mode) => ({
+			template: `${app}/${secretsFile(mode)}.example`,
+			targets: [`${app}/${secretsFile(mode)}`],
+		})),
+	),
 	{
 		template: "packages/data-ops/.env.example",
 		targets: [
@@ -70,25 +75,29 @@ const ENV_TEMPLATES: EnvTemplate[] = [
 	},
 ];
 
-const WRANGLER_FILES = ["apps/data-service/wrangler.jsonc", "apps/user-application/wrangler.jsonc"];
-const REQUIRED_WRANGLER_ENVS = ["staging", "production"];
+const CONFIG_FILES = [
+	"apps/data-service/cloudflare.config.ts",
+	"apps/user-application/cloudflare.config.ts",
+];
+/** The entries of `ENVIRONMENT_BY_MODE` a deploy needs: `--mode staging` and `--mode production`. */
+const REQUIRED_MODES = ['staging: "staging"', 'production: "production"'];
 
-type WranglerKind = "data-service" | "user-application";
+type WorkerKind = "data-service" | "user-application";
 
 export interface RouteConfig {
 	domain: string;
 	stagingPrefix: string;
 }
 
-const ROUTE_WRANGLERS: { file: string; kind: WranglerKind }[] = [
-	{ file: "apps/data-service/wrangler.jsonc", kind: "data-service" },
-	{ file: "apps/user-application/wrangler.jsonc", kind: "user-application" },
+const DOMAIN_CONFIGS: { file: string; kind: WorkerKind }[] = [
+	{ file: "apps/data-service/cloudflare.config.ts", kind: "data-service" },
+	{ file: "apps/user-application/cloudflare.config.ts", kind: "user-application" },
 ];
 
-function canonicalRoutePattern(
+function canonicalDomain(
 	env: "staging" | "production",
 	config: RouteConfig,
-	kind: WranglerKind,
+	kind: WorkerKind,
 ): string {
 	const { domain, stagingPrefix } = config;
 	if (kind === "data-service") {
@@ -97,129 +106,58 @@ function canonicalRoutePattern(
 	return env === "staging" ? `${stagingPrefix}.${domain}` : domain;
 }
 
-function renderRoutesBlock(indent: string, pattern: string): string {
-	return (
-		`${indent}"routes": [\n` +
-		`${indent}\t{\n` +
-		`${indent}\t\t"pattern": "${pattern}",\n` +
-		`${indent}\t\t"custom_domain": true\n` +
-		`${indent}\t}\n` +
-		`${indent}],\n`
-	);
+// Each entry of `ENVIRONMENTS` in a cloudflare.config.ts opens with its `domains`
+// array, so the array is found without parsing TypeScript.
+function rewriteEnvDomains(content: string, env: "staging" | "production", domain: string): string {
+	const domainsRe = new RegExp(`(\\b${env}: \\{\\s*domains: )\\[[^\\]]*\\]`);
+	return content.replace(domainsRe, `$1["${domain}"]`);
 }
 
-interface ScanState {
-	inString: boolean;
-	inLineComment: boolean;
+/** Vite's env file for each deployed environment: what `vite build --mode <env>` reads. */
+const FRONTEND_ENV_FILES = {
+	staging: "apps/user-application/.env.staging",
+	production: "apps/user-application/.env.production",
+} as const;
+
+/**
+ * Sets `VITE_DATA_SERVICE_URL`, the URL the browser's API client calls, in the
+ * content of an env file. Like the configs' domains it follows the domain given,
+ * so a second run with another domain replaces it.
+ */
+function applyDataServiceUrl(content: string, url: string): string {
+	const line = `VITE_DATA_SERVICE_URL=${url}`;
+	if (/^VITE_DATA_SERVICE_URL=.*$/m.test(content)) {
+		return content.replace(/^VITE_DATA_SERVICE_URL=.*$/m, line);
+	}
+	return `${content}${content === "" || content.endsWith("\n") ? "" : "\n"}${line}\n`;
 }
 
-function stepScanner(
-	content: string,
-	i: number,
-	state: ScanState,
-): { i: number; braceDelta: number } {
-	const ch = content[i];
-	if (state.inLineComment) {
-		if (ch === "\n") state.inLineComment = false;
-		return { i: i + 1, braceDelta: 0 };
-	}
-	if (state.inString) {
-		if (ch === '"' && content[i - 1] !== "\\") state.inString = false;
-		return { i: i + 1, braceDelta: 0 };
-	}
-	if (ch === "/" && content[i + 1] === "/") {
-		state.inLineComment = true;
-		return { i: i + 2, braceDelta: 0 };
-	}
-	if (ch === '"') state.inString = true;
-	const braceDelta = ch === "{" ? 1 : ch === "}" ? -1 : 0;
-	return { i: i + 1, braceDelta };
-}
-
-// Scan forward from an opening `{` and return the index AFTER its matching `}`.
-// Honors JSON strings and `// ...` line comments so that braces inside them don't disturb depth.
-function findMatchingBraceEnd(content: string, openBraceIdx: number): number {
-	let depth = 1;
-	let i = openBraceIdx + 1;
-	const state: ScanState = { inString: false, inLineComment: false };
-	while (i < content.length && depth > 0) {
-		const step = stepScanner(content, i, state);
-		i = step.i;
-		depth += step.braceDelta;
-	}
-	return i;
-}
-
-// Locate the end of an existing routes block (commented or uncommented) by tracking [/] depth.
-// Returns the index AFTER the closing `],` (and trailing newline), so a slice up to here removes
-// the whole routes block including its terminator.
-function findRoutesBlockEnd(content: string, startIdx: number, limit: number): number {
-	let depth = 0;
-	let foundOpener = false;
-	for (let i = startIdx; i < limit; i++) {
-		const ch = content[i];
-		if (ch === "[") {
-			depth++;
-			foundOpener = true;
-			continue;
-		}
-		if (ch !== "]") continue;
-		depth--;
-		if (!foundOpener || depth !== 0) continue;
-		let cursor = i + 1;
-		if (content[cursor] === ",") cursor++;
-		if (content[cursor] === "\n") cursor++;
-		return cursor;
-	}
-	return limit;
-}
-
-function rewriteEnvRoutes(content: string, env: "staging" | "production", pattern: string): string {
-	const openRe = new RegExp(`"${env}":\\s*\\{`);
-	const openMatch = openRe.exec(content);
-	if (!openMatch) return content;
-	const openBraceIdx = openMatch.index + openMatch[0].length - 1;
-	const blockEnd = findMatchingBraceEnd(content, openBraceIdx);
-	const afterOpen = openBraceIdx + 1;
-
-	const blockBody = content.slice(afterOpen, blockEnd - 1);
-	const routesRe = /([ \t]+)(?:\/\/ )?"routes":\s*\[/;
-	const routesMatch = routesRe.exec(blockBody);
-
-	if (!routesMatch) {
-		const indentForInsert =
-			blockBody.match(/\n([ \t]+)\S/)?.[1] ?? openMatch[0].match(/^([ \t]*)/)?.[1] ?? "\t\t\t";
-		const newBlock = `\n${renderRoutesBlock(indentForInsert, pattern)}`;
-		return content.slice(0, afterOpen) + newBlock + content.slice(afterOpen).replace(/^\n?/, "");
-	}
-
-	const routesStart = afterOpen + routesMatch.index;
-	const indent = routesMatch[1];
-	const cursor = findRoutesBlockEnd(content, routesStart, blockEnd);
-
-	return content.slice(0, routesStart) + renderRoutesBlock(indent, pattern) + content.slice(cursor);
-}
-
-export function applyRouteConfig(content: string, config: RouteConfig, kind: WranglerKind): string {
+export function applyRouteConfig(content: string, config: RouteConfig, kind: WorkerKind): string {
 	let result = content;
 	for (const env of ["staging", "production"] as const) {
-		result = rewriteEnvRoutes(result, env, canonicalRoutePattern(env, config, kind));
+		result = rewriteEnvDomains(result, env, canonicalDomain(env, config, kind));
 	}
 	return result;
 }
 
 const NEXT_STEPS = [
 	"Fill DB credentials (DATABASE_HOST/USERNAME/PASSWORD) in:",
-	"  - apps/data-service/.{dev,staging,production}.vars",
+	"  - apps/data-service/.dev.vars{,.staging,.production}",
+	"  - apps/user-application/.dev.vars{,.staging,.production}",
 	"  - packages/data-ops/.env.{dev,staging,production}",
 	"  Get from https://console.neon.tech",
-	"Set BETTER_AUTH_SECRET and BETTER_AUTH_BASE_URL in apps/user-application/.env*",
-	"  and the same values in apps/data-service/.{dev,staging,production}.vars —",
-	"  data-service refuses to start without either.",
+	"Set BETTER_AUTH_SECRET and BETTER_AUTH_BASE_URL to the same values in both apps'",
+	"  .dev.vars* files — data-service refuses to start without either.",
 	"  Generate the secret with: openssl rand -base64 32",
 	"  BETTER_AUTH_COOKIE_DOMAIN is optional; when set, the same in both apps.",
 	"Set DATA_SERVICE_API_TOKEN (user-application) and API_TOKEN (data-service)",
 	"  to the same value per env — the bearer for the service binding.",
+	"`pnpm run dev:*` and every build name what a .dev.vars* file is missing.",
+	"Without a domain, set VITE_DATA_SERVICE_URL in apps/user-application/.env.staging",
+	"  and .env.production to that environment's data-service URL (its workers.dev",
+	"  address). Left empty, the deployed frontend calls http://localhost:8788.",
+	"A Worker's first deploy uploads its file:",
+	"  pnpm run deploy:staging:data-service --secrets-file .dev.vars.staging",
 	"(optional) Delete the example `client` domain when ready — see README Step 7.",
 	"Run setup + migrations: pnpm run setup && pnpm run db:generate:dev && pnpm run db:migrate:dev",
 	"Start dev (two terminals):",
@@ -274,22 +212,12 @@ function applyRename(target: RenameTarget, name: string): RenameResult {
 	return renameAllOccurrences(file, name, target.needle);
 }
 
-function stripJsonc(content: string): string {
-	return content.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-}
-
-function checkWranglerEnvs(file: string, required: string[]): string[] {
+function checkConfigModes(file: string, required: string[]): string[] {
 	if (!fs.existsSync(file)) return [`${file}: file not found`];
-	let parsed: { env?: Record<string, unknown> };
-	try {
-		parsed = JSON.parse(stripJsonc(fs.readFileSync(file, "utf-8"))) as {
-			env?: Record<string, unknown>;
-		};
-	} catch (e) {
-		return [`${file}: parse failed (${(e as Error).message.split("\n")[0]})`];
-	}
-	const envs = parsed.env ?? {};
-	return required.filter((e) => !envs[e]).map((e) => `${file}: missing env.${e}`);
+	const content = fs.readFileSync(file, "utf-8");
+	return required
+		.filter((entry) => !content.includes(entry))
+		.map((entry) => `${file}: ENVIRONMENT_BY_MODE lacks \`${entry}\``);
 }
 
 function fanoutEnv(template: string, target: string): FanoutResult {
@@ -318,15 +246,15 @@ function stepRename(name: string): void {
 	}
 }
 
-function stepVerifyWrangler(): void {
-	console.log("\n[2/5] Verify wrangler env blocks");
-	const warnings = WRANGLER_FILES.flatMap((w) => checkWranglerEnvs(abs(w), REQUIRED_WRANGLER_ENVS));
+function stepVerifyConfig(): void {
+	console.log("\n[2/5] Verify cloudflare.config.ts modes");
+	const warnings = CONFIG_FILES.flatMap((file) => checkConfigModes(abs(file), REQUIRED_MODES));
 	if (warnings.length === 0) {
-		console.log(`      ✓ all wrangler.jsonc declare ${REQUIRED_WRANGLER_ENVS.join(", ")}`);
+		console.log("      ✓ every cloudflare.config.ts declares the staging and production modes");
 		return;
 	}
 	for (const w of warnings) console.log(`      ⚠ ${w}`);
-	console.log("      (warn-only — script does not modify wrangler structure)");
+	console.log("      (warn-only — script does not modify the config's structure)");
 }
 
 function stepFanoutEnv(): void {
@@ -341,8 +269,8 @@ function stepFanoutEnv(): void {
 }
 
 function stepWireRoutes(config: RouteConfig): void {
-	console.log("\n[4/5] Wire wrangler routes");
-	for (const { file, kind } of ROUTE_WRANGLERS) {
+	console.log("\n[4/5] Set custom domains");
+	for (const { file, kind } of DOMAIN_CONFIGS) {
 		const targetPath = abs(file);
 		if (!fs.existsSync(targetPath)) {
 			console.log(`      ✗ ${file} (missing)`);
@@ -355,7 +283,25 @@ function stepWireRoutes(config: RouteConfig): void {
 			continue;
 		}
 		fs.writeFileSync(targetPath, updated, "utf-8");
-		console.log(`      ✓ ${file} (wired ${kind} routes)`);
+		console.log(`      ✓ ${file} (set ${kind} domains)`);
+	}
+	// The frontend's browser client calls data-service at its custom domain.
+	for (const env of ["staging", "production"] as const) {
+		const file = FRONTEND_ENV_FILES[env];
+		const targetPath = abs(file);
+		if (!fs.existsSync(targetPath)) {
+			console.log(`      ✗ ${file} (missing)`);
+			continue;
+		}
+		const content = fs.readFileSync(targetPath, "utf-8");
+		const url = `https://${canonicalDomain(env, config, "data-service")}`;
+		const updated = applyDataServiceUrl(content, url);
+		if (updated === content) {
+			console.log(`      · ${file} (skipped)`);
+			continue;
+		}
+		fs.writeFileSync(targetPath, updated, "utf-8");
+		console.log(`      ✓ ${file} (set VITE_DATA_SERVICE_URL)`);
 	}
 }
 
@@ -425,12 +371,12 @@ async function main(): Promise<void> {
 
 	console.log(`\n→ Initializing project: ${name}\n`);
 	stepRename(name);
-	stepVerifyWrangler();
+	stepVerifyConfig();
 	stepFanoutEnv();
 	if (domain) {
 		stepWireRoutes({ domain, stagingPrefix });
 	} else {
-		console.log("\n[4/5] Wire wrangler routes — skipped (no domain provided)");
+		console.log("\n[4/5] Set custom domains — skipped (no domain provided)");
 	}
 	stepNextSteps(name);
 }

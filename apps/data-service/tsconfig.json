@@ -41,17 +41,11 @@
 
 		/* Skip type checking all .d.ts files. */
 		"skipLibCheck": true,
-		"types": [
-			"./worker-configuration.d.ts",
-			"./service-bindings.d.ts",
-			"vitest/globals",
-			"@cloudflare/vitest-plugin/types"
-		],
+		"types": ["vitest/globals", "@cloudflare/vitest-plugin/types"],
 		"paths": {
-			"@/*": ["./src/*"],
-			"@/bindings": ["./service-bindings.d.ts"]
+			"@/*": ["./src/*"]
 		}
 	},
 	"exclude": ["test"],
-	"include": ["worker-configuration.d.ts", "service-bindings.d.ts", "src/**/*.ts"]
+	"include": [".cloudflare/types", "cloudflare.config.ts", "src/**/*.ts"]
 }

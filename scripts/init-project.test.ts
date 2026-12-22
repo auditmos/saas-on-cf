@@ -1,102 +1,90 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyRouteConfig } from "./init-project";
 
 const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
-const DATA_SERVICE_WRANGLER = resolve(repoRoot, "apps/data-service/wrangler.jsonc");
-const USER_APP_WRANGLER = resolve(repoRoot, "apps/user-application/wrangler.jsonc");
+const DATA_SERVICE_CONFIG = "apps/data-service/cloudflare.config.ts";
+const USER_APP_CONFIG = "apps/user-application/cloudflare.config.ts";
 
-function stripJsoncComments(text: string): string {
-	return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+function readConfig(path: string, root = repoRoot): string {
+	return readFileSync(join(root, path), "utf-8");
 }
 
-function stripTrailingCommas(text: string): string {
-	return text.replace(/,(\s*[}\]])/g, "$1");
-}
-
-function parseJsonc<T = unknown>(text: string): T {
-	return JSON.parse(stripTrailingCommas(stripJsoncComments(text))) as T;
-}
-
-interface WranglerShape {
-	env: {
-		staging: { routes?: Array<{ pattern: string; custom_domain: boolean }> };
-		production: { routes?: Array<{ pattern: string; custom_domain: boolean }> };
-	};
+/** The `domains` array an environment's entry of `ENVIRONMENTS` holds in a config's source. */
+function domainsOf(content: string, env: "dev" | "staging" | "production"): string[] {
+	const match = new RegExp(`\\b${env}: \\{\\s*domains: (\\[[^\\]]*\\])`).exec(content);
+	if (!match?.[1]) throw new Error(`no domains array for ${env}`);
+	return JSON.parse(match[1]) as string[];
 }
 
 describe("applyRouteConfig", () => {
 	describe("data-service kind", () => {
-		it("uncomments and wires staging + production routes from the template", () => {
-			const original = readFileSync(DATA_SERVICE_WRANGLER, "utf-8");
+		it("sets the staging + production custom domains in the template", () => {
+			const result = applyRouteConfig(
+				readConfig(DATA_SERVICE_CONFIG),
+				{ domain: "example.com", stagingPrefix: "staging" },
+				"data-service",
+			);
 
+			expect(domainsOf(result, "staging")).toEqual(["api-staging.example.com"]);
+			expect(domainsOf(result, "production")).toEqual(["api.example.com"]);
+		});
+
+		it("leaves the dev environment without a domain", () => {
+			const original = readConfig(DATA_SERVICE_CONFIG);
 			const result = applyRouteConfig(
 				original,
 				{ domain: "example.com", stagingPrefix: "staging" },
 				"data-service",
 			);
-			const parsed = parseJsonc<WranglerShape>(result);
 
-			expect(parsed.env.staging.routes).toEqual([
-				{ pattern: "api-staging.example.com", custom_domain: true },
-			]);
-			expect(parsed.env.production.routes).toEqual([
-				{ pattern: "api.example.com", custom_domain: true },
-			]);
+			expect(domainsOf(result, "dev")).toEqual(domainsOf(original, "dev"));
 		});
 	});
 
 	describe("user-application kind", () => {
-		it("uncomments and wires staging + production routes from the template", () => {
-			const original = readFileSync(USER_APP_WRANGLER, "utf-8");
-
+		it("sets the staging + production custom domains in the template", () => {
 			const result = applyRouteConfig(
-				original,
+				readConfig(USER_APP_CONFIG),
 				{ domain: "example.com", stagingPrefix: "staging" },
 				"user-application",
 			);
-			const parsed = parseJsonc<WranglerShape>(result);
 
-			expect(parsed.env.staging.routes).toEqual([
-				{ pattern: "staging.example.com", custom_domain: true },
-			]);
-			expect(parsed.env.production.routes).toEqual([
-				{ pattern: "example.com", custom_domain: true },
-			]);
+			expect(domainsOf(result, "staging")).toEqual(["staging.example.com"]);
+			expect(domainsOf(result, "production")).toEqual(["example.com"]);
 		});
 	});
 
 	describe("idempotency", () => {
-		it("data-service: second run with same config produces identical output", () => {
-			const original = readFileSync(DATA_SERVICE_WRANGLER, "utf-8");
-			const config = { domain: "example.com", stagingPrefix: "staging" };
+		for (const [kind, path] of [
+			["data-service", DATA_SERVICE_CONFIG],
+			["user-application", USER_APP_CONFIG],
+		] as const) {
+			it(`${kind}: second run with same config produces identical output`, () => {
+				const config = { domain: "example.com", stagingPrefix: "staging" };
 
-			const firstRun = applyRouteConfig(original, config, "data-service");
-			const secondRun = applyRouteConfig(firstRun, config, "data-service");
+				const firstRun = applyRouteConfig(readConfig(path), config, kind);
+				const secondRun = applyRouteConfig(firstRun, config, kind);
 
-			expect(secondRun).toBe(firstRun);
-		});
-
-		it("user-application: second run with same config produces identical output", () => {
-			const original = readFileSync(USER_APP_WRANGLER, "utf-8");
-			const config = { domain: "example.com", stagingPrefix: "staging" };
-
-			const firstRun = applyRouteConfig(original, config, "user-application");
-			const secondRun = applyRouteConfig(firstRun, config, "user-application");
-
-			expect(secondRun).toBe(firstRun);
-		});
+				expect(secondRun).toBe(firstRun);
+			});
+		}
 	});
 
 	describe("update", () => {
-		it("re-running with a different domain overwrites previous routes", () => {
-			const original = readFileSync(DATA_SERVICE_WRANGLER, "utf-8");
-
+		it("re-running with a different domain overwrites the previous domains", () => {
 			const first = applyRouteConfig(
-				original,
+				readConfig(DATA_SERVICE_CONFIG),
 				{ domain: "first.com", stagingPrefix: "staging" },
 				"data-service",
 			);
@@ -105,14 +93,9 @@ describe("applyRouteConfig", () => {
 				{ domain: "second.com", stagingPrefix: "dev" },
 				"data-service",
 			);
-			const parsed = parseJsonc<WranglerShape>(second);
 
-			expect(parsed.env.staging.routes).toEqual([
-				{ pattern: "api-dev.second.com", custom_domain: true },
-			]);
-			expect(parsed.env.production.routes).toEqual([
-				{ pattern: "api.second.com", custom_domain: true },
-			]);
+			expect(domainsOf(second, "staging")).toEqual(["api-dev.second.com"]);
+			expect(domainsOf(second, "production")).toEqual(["api.second.com"]);
 			expect(second).not.toContain("first.com");
 		});
 	});
@@ -121,13 +104,23 @@ describe("applyRouteConfig", () => {
 describe("init-project CLI", () => {
 	const tsxBin = resolve(repoRoot, "node_modules/.bin/tsx");
 	const scriptPath = resolve(repoRoot, "scripts/init-project.ts");
+	const cliArgs = [
+		scriptPath,
+		"--name",
+		"my-app",
+		"--domain",
+		"example.com",
+		"--staging-prefix",
+		"staging",
+		"--non-interactive",
+	];
 
 	function setupTempRoot(): string {
 		const tmp = mkdtempSync(join(tmpdir(), "init-project-test-"));
-		mkdirSync(join(tmp, "apps/data-service"), { recursive: true });
-		mkdirSync(join(tmp, "apps/user-application"), { recursive: true });
-		copyFileSync(DATA_SERVICE_WRANGLER, join(tmp, "apps/data-service/wrangler.jsonc"));
-		copyFileSync(USER_APP_WRANGLER, join(tmp, "apps/user-application/wrangler.jsonc"));
+		for (const config of [DATA_SERVICE_CONFIG, USER_APP_CONFIG]) {
+			mkdirSync(dirname(join(tmp, config)), { recursive: true });
+			copyFileSync(join(repoRoot, config), join(tmp, config));
+		}
 		writeFileSync(
 			join(tmp, "package.json"),
 			`${JSON.stringify({ name: "saas-on-cf" }, null, "\t")}\n`,
@@ -135,64 +128,175 @@ describe("init-project CLI", () => {
 		return tmp;
 	}
 
-	it("--non-interactive: wires routes in both wrangler files", () => {
+	it("--non-interactive: sets the custom domains in both configs", () => {
 		const tmp = setupTempRoot();
 
-		execFileSync(
-			tsxBin,
-			[
-				scriptPath,
-				"--name",
-				"my-app",
-				"--domain",
-				"example.com",
-				"--staging-prefix",
-				"staging",
-				"--non-interactive",
-			],
-			{
-				env: { ...process.env, INIT_PROJECT_ROOT: tmp },
-				stdio: "pipe",
-			},
-		);
+		execFileSync(tsxBin, cliArgs, {
+			env: { ...process.env, INIT_PROJECT_ROOT: tmp },
+			stdio: "pipe",
+		});
 
-		const ds = parseJsonc<WranglerShape>(
-			readFileSync(join(tmp, "apps/data-service/wrangler.jsonc"), "utf-8"),
-		);
-		const ua = parseJsonc<WranglerShape>(
-			readFileSync(join(tmp, "apps/user-application/wrangler.jsonc"), "utf-8"),
-		);
+		const ds = readConfig(DATA_SERVICE_CONFIG, tmp);
+		const ua = readConfig(USER_APP_CONFIG, tmp);
 
-		expect(ds.env.staging.routes).toEqual([
-			{ pattern: "api-staging.example.com", custom_domain: true },
-		]);
-		expect(ds.env.production.routes).toEqual([{ pattern: "api.example.com", custom_domain: true }]);
-		expect(ua.env.staging.routes).toEqual([
-			{ pattern: "staging.example.com", custom_domain: true },
-		]);
-		expect(ua.env.production.routes).toEqual([{ pattern: "example.com", custom_domain: true }]);
+		expect(domainsOf(ds, "staging")).toEqual(["api-staging.example.com"]);
+		expect(domainsOf(ds, "production")).toEqual(["api.example.com"]);
+		expect(domainsOf(ua, "staging")).toEqual(["staging.example.com"]);
+		expect(domainsOf(ua, "production")).toEqual(["example.com"]);
+	});
+
+	it("--name: renames both Workers, and the backend user-application binds", () => {
+		const tmp = setupTempRoot();
+
+		execFileSync(tsxBin, cliArgs, {
+			env: { ...process.env, INIT_PROJECT_ROOT: tmp },
+			stdio: "pipe",
+		});
+
+		const ds = readConfig(DATA_SERVICE_CONFIG, tmp);
+		const ua = readConfig(USER_APP_CONFIG, tmp);
+
+		expect(ds).toMatch(/name: `my-app-ds-/);
+		expect(ua).toMatch(/name: `my-app-ua-/);
+		expect(ua).toMatch(/worker: `my-app-ds-/);
+		expect(ds + ua).not.toContain("saas-on-cf");
+		expect(JSON.parse(readFileSync(join(tmp, "package.json"), "utf-8"))).toEqual({
+			name: "my-app",
+		});
 	});
 
 	it("re-running on an already-initialized project leaves files unchanged", () => {
 		const tmp = setupTempRoot();
-		const cliArgs = [
-			scriptPath,
-			"--name",
-			"my-app",
-			"--domain",
-			"example.com",
-			"--staging-prefix",
-			"staging",
-			"--non-interactive",
-		];
 		const env = { ...process.env, INIT_PROJECT_ROOT: tmp };
 
 		execFileSync(tsxBin, cliArgs, { env, stdio: "pipe" });
-		const afterFirst = readFileSync(join(tmp, "apps/data-service/wrangler.jsonc"), "utf-8");
+		const afterFirst = readConfig(DATA_SERVICE_CONFIG, tmp);
 
 		execFileSync(tsxBin, cliArgs, { env, stdio: "pipe" });
-		const afterSecond = readFileSync(join(tmp, "apps/data-service/wrangler.jsonc"), "utf-8");
+		const afterSecond = readConfig(DATA_SERVICE_CONFIG, tmp);
 
 		expect(afterSecond).toBe(afterFirst);
+	});
+});
+
+/**
+ * A fork starts with examples only. Each one is copied to every file it stands
+ * for, under the name the tool that reads it looks for.
+ */
+describe("init-project env files", () => {
+	const tsxBin = resolve(repoRoot, "node_modules/.bin/tsx");
+	const scriptPath = resolve(repoRoot, "scripts/init-project.ts");
+	const APPS = ["apps/data-service", "apps/user-application"];
+	const FRONTEND = "apps/user-application";
+
+	/** Every example, and the files `init-project` makes of it. */
+	const FILES_BY_EXAMPLE: Record<string, string[]> = {
+		...Object.fromEntries(
+			APPS.flatMap((app) =>
+				[".dev.vars", ".dev.vars.staging", ".dev.vars.production"].map((name) => [
+					`${app}/${name}.example`,
+					[`${app}/${name}`],
+				]),
+			),
+		),
+		[`${FRONTEND}/.env.example`]: [".env", ".env.staging", ".env.production"].map(
+			(name) => `${FRONTEND}/${name}`,
+		),
+		"packages/data-ops/.env.example": [".env.dev", ".env.staging", ".env.production"].map(
+			(name) => `packages/data-ops/${name}`,
+		),
+	};
+	const EXAMPLES = Object.keys(FILES_BY_EXAMPLE);
+
+	const read = (root: string, file: string): string => readFileSync(join(root, file), "utf-8");
+
+	/** A fresh checkout: the configs and the examples, and no env file yet. */
+	function freshCheckout(): string {
+		const tmp = mkdtempSync(join(tmpdir(), "init-project-env-"));
+		for (const file of [DATA_SERVICE_CONFIG, USER_APP_CONFIG, ...EXAMPLES]) {
+			mkdirSync(dirname(join(tmp, file)), { recursive: true });
+			copyFileSync(join(repoRoot, file), join(tmp, file));
+		}
+		writeFileSync(join(tmp, "package.json"), `${JSON.stringify({ name: "saas-on-cf" })}\n`);
+		return tmp;
+	}
+
+	function init(root: string, ...args: string[]): void {
+		execFileSync(tsxBin, [scriptPath, "--name", "my-app", "--non-interactive", ...args], {
+			env: { ...process.env, INIT_PROJECT_ROOT: root },
+			stdio: "pipe",
+			timeout: 60_000,
+			killSignal: "SIGKILL",
+		});
+	}
+
+	it("knows every example the repo commits", () => {
+		const committed = [...APPS, "packages/data-ops", "."].flatMap((dir) =>
+			readdirSync(join(repoRoot, dir))
+				.filter((name) => name.endsWith(".example"))
+				.map((name) => join(dir, name)),
+		);
+		expect(committed.sort()).toEqual([...EXAMPLES].sort());
+	});
+
+	it("copies each example to every file it stands for", () => {
+		const tmp = freshCheckout();
+		init(tmp);
+
+		for (const [example, files] of Object.entries(FILES_BY_EXAMPLE)) {
+			for (const file of files) {
+				expect(read(tmp, file), `${file} is a copy of ${example}`).toBe(read(tmp, example));
+			}
+		}
+	});
+
+	it("with a domain, builds the staging and production frontends against that domain's API", () => {
+		const tmp = freshCheckout();
+		init(tmp, "--domain", "example.com", "--staging-prefix", "preview");
+
+		const example = read(tmp, `${FRONTEND}/.env.example`);
+		const withUrl = (url: string): string =>
+			example.replace("VITE_DATA_SERVICE_URL=", `VITE_DATA_SERVICE_URL=${url}`);
+		expect(read(tmp, `${FRONTEND}/.env.staging`)).toBe(withUrl("https://api-preview.example.com"));
+		expect(read(tmp, `${FRONTEND}/.env.production`)).toBe(withUrl("https://api.example.com"));
+		// Local dev keeps the fallback, the local data-service.
+		expect(read(tmp, `${FRONTEND}/.env`)).toBe(example);
+		// The URL is the custom domain the same run gave the data-service Worker.
+		expect(domainsOf(readConfig(DATA_SERVICE_CONFIG, tmp), "staging")).toEqual([
+			"api-preview.example.com",
+		]);
+	});
+
+	it("a second run with another domain moves the API URL with it", () => {
+		const tmp = freshCheckout();
+		init(tmp, "--domain", "first.com");
+		init(tmp, "--domain", "second.com");
+
+		expect(read(tmp, `${FRONTEND}/.env.production`)).toContain(
+			"\nVITE_DATA_SERVICE_URL=https://api.second.com\n",
+		);
+		expect(read(tmp, `${FRONTEND}/.env.production`)).not.toContain("first.com");
+	});
+
+	it("never replaces a file someone filled in", () => {
+		const tmp = freshCheckout();
+		const filled = 'DATABASE_HOST="db.example"\n';
+		const files = EXAMPLES.flatMap((example) => FILES_BY_EXAMPLE[example] ?? []);
+		for (const file of files) writeFileSync(join(tmp, file), filled);
+
+		init(tmp);
+
+		for (const file of files) expect(read(tmp, file), file).toBe(filled);
+	});
+
+	it("adds the API URL to a frontend env file that lacks the line, keeping the rest", () => {
+		const tmp = freshCheckout();
+		writeFileSync(join(tmp, `${FRONTEND}/.env.staging`), "VITE_OTHER=kept");
+
+		init(tmp, "--domain", "example.com");
+
+		expect(read(tmp, `${FRONTEND}/.env.staging`)).toBe(
+			"VITE_OTHER=kept\nVITE_DATA_SERVICE_URL=https://api-staging.example.com\n",
+		);
 	});
 });

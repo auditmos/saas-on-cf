@@ -10,7 +10,7 @@ Monorepo: TanStack Start frontend + Hono API backend on Cloudflare Workers.
 | `apps/data-service` | REST API (Hono on CF Workers) |
 | `apps/user-application` | SSR Frontend (TanStack Start on CF Workers) |
 
-Each has its own `AGENTS.md` with package-specific patterns (`CLAUDE.md` symlinks to `AGENTS.md`).
+Each has its own `AGENTS.md` with package-specific patterns. Every coding agent reads these files; never add a `CLAUDE.md`, because Claude Code then reads that instead.
 
 ## Commands
 

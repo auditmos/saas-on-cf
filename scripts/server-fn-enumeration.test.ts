@@ -26,6 +26,7 @@ const appSrc = join(appRoot, "src");
 
 const SKIP_DIRS = new Set([
 	"node_modules",
+	".cloudflare",
 	".wrangler",
 	"dist",
 	"coverage",

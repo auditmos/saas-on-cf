@@ -7,9 +7,9 @@
  * them run. The failure is silent: no deploy errors, the handler is simply
  * never called, and a fork learns a pattern that does not work.
  *
- * The rule is therefore symmetrical with `wrangler.jsonc`. If the code declares
- * an event handler, some env must declare the trigger that fires it; if the
- * code defines a platform class, some env must bind it. Deleting the example
+ * The rule is therefore symmetrical with `cloudflare.config.ts`. If the code
+ * declares an event handler, some mode must declare the trigger that fires it;
+ * if the code defines a platform class, some mode must declare or bind it. Deleting the example
  * satisfies the rule and so does wiring it — keeping one side without the other
  * does not.
  *
@@ -20,28 +20,19 @@
  */
 
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { modesOf, repoRoot, WORKERS, type WorkerSettings } from "./worker-config";
 
-const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
-
-function stripJsoncComments(text: string): string {
-	return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-}
-
-interface ConfigBlock {
-	triggers?: { crons?: string[] };
-	queues?: { consumers?: unknown[] };
-	durable_objects?: { bindings?: unknown[] };
-	workflows?: unknown[];
-}
-
-interface WranglerConfig extends ConfigBlock {
-	main?: string;
-	env?: Record<string, ConfigBlock>;
-}
-
-const SKIP_DIRS = new Set(["node_modules", "dist", "coverage", ".wrangler", ".turbo", ".cache"]);
+const SKIP_DIRS = new Set([
+	"node_modules",
+	"dist",
+	"coverage",
+	".cloudflare",
+	".wrangler",
+	".turbo",
+	".cache",
+]);
 
 function walkFiles(absoluteDir: string): string[] {
 	const found: string[] = [];
@@ -63,68 +54,63 @@ function workerSources(absoluteDir: string): { path: string; text: string }[] {
 		.map((path) => ({ path: relative(repoRoot, path), text: readFileSync(path, "utf8") }));
 }
 
-function readConfig(relativePath: string): WranglerConfig {
-	return JSON.parse(stripJsoncComments(readFileSync(resolve(repoRoot, relativePath), "utf8")));
-}
-
-/** Bindings are declared per env as often as at the top level; either counts. */
-function declaredAnywhere(config: WranglerConfig, has: (block: ConfigBlock) => boolean): boolean {
-	return has(config) || Object.values(config.env ?? {}).some(has);
-}
-
 function definedIn(sources: { path: string; text: string }[], pattern: RegExp): string[] {
 	return sources.filter((source) => pattern.test(source.text)).map((source) => source.path);
 }
 
-const WORKERS = [
-	{ name: "data-service", dir: "apps/data-service" },
-	{ name: "user-application", dir: "apps/user-application" },
-];
-
 describe("Worker surface is wired to something that can trigger it", () => {
-	for (const worker of WORKERS) {
-		const config = readConfig(`${worker.dir}/wrangler.jsonc`);
-		const entryPath = join(worker.dir, config.main ?? "src/index.ts");
+	for (const project of WORKERS) {
+		const modes = modesOf(project).map(({ worker }) => worker);
+		/** A trigger or a binding in any one mode counts. */
+		const declaredAnywhere = (has: (worker: WorkerSettings) => boolean) => modes.some(has);
+		const hasTrigger = (type: string) =>
+			declaredAnywhere((worker) =>
+				(worker.triggers ?? []).some((trigger) => trigger.type === type),
+			);
+		/** A class is reachable through its `exports` declaration or through a binding to it. */
+		const declares = (type: string) =>
+			declaredAnywhere((worker) =>
+				[...Object.values(worker.exports ?? {}), ...Object.values(worker.env ?? {})].some(
+					(declared) => declared.type === type,
+				),
+			);
+		const entryPath = join(project.dir, modes[0]?.entrypoint ?? "src/index.ts");
 		const entry = readFileSync(resolve(repoRoot, entryPath), "utf8");
-		const sources = workerSources(resolve(repoRoot, worker.dir, "src"));
+		const sources = workerSources(resolve(repoRoot, project.dir, "src"));
 
-		it(`${worker.name}: exports a scheduled handler only with a cron trigger declared`, () => {
+		it(`${project.name}: exports a scheduled handler only with a cron trigger declared`, () => {
 			const exportsHandler = /^\s*(?:async\s+)?scheduled\s*\(/m.test(entry);
-			const triggered = declaredAnywhere(config, (b) => (b.triggers?.crons?.length ?? 0) > 0);
 
 			expect(
-				exportsHandler && !triggered,
-				`${entryPath} exports scheduled() but no env declares triggers.crons — the handler can never fire`,
+				exportsHandler && !hasTrigger("scheduled"),
+				`${entryPath} exports scheduled() but no mode declares triggers.scheduled() — the handler can never fire`,
 			).toBe(false);
 		});
 
-		it(`${worker.name}: exports a queue handler only with a queue consumer declared`, () => {
+		it(`${project.name}: exports a queue handler only with a queue consumer declared`, () => {
 			const exportsHandler = /^\s*(?:async\s+)?queue\s*\(/m.test(entry);
-			const consumed = declaredAnywhere(config, (b) => (b.queues?.consumers?.length ?? 0) > 0);
 
 			expect(
-				exportsHandler && !consumed,
-				`${entryPath} exports queue() but no env declares queues.consumers — the handler can never fire`,
+				exportsHandler && !hasTrigger("queue"),
+				`${entryPath} exports queue() but no mode declares triggers.queue() — the handler can never fire`,
 			).toBe(false);
 		});
 
-		it(`${worker.name}: defines a Durable Object only with a binding declared`, () => {
+		it(`${project.name}: defines a Durable Object only with one declared`, () => {
 			const defining = definedIn(sources, /class\s+\w+\s+extends\s+DurableObject\b/);
-			const bound = declaredAnywhere(config, (b) => (b.durable_objects?.bindings?.length ?? 0) > 0);
 
 			expect(
-				bound ? [] : defining,
-				`${worker.dir}/wrangler.jsonc declares no durable_objects.bindings, so these classes are unreachable`,
+				declares("durable-object") ? [] : defining,
+				`${project.configPath} declares no Durable Object export or binding, so these classes are unreachable`,
 			).toEqual([]);
 		});
 
-		it(`${worker.name}: defines a Workflow only with a workflow registration declared`, () => {
+		it(`${project.name}: defines a Workflow only with one declared`, () => {
 			const defining = definedIn(sources, /class\s+\w+\s+extends\s+WorkflowEntrypoint\b/);
-			const registered = declaredAnywhere(config, (b) => (b.workflows?.length ?? 0) > 0);
 
 			expect(
-				registered ? [] : defining,
-				`${worker.dir}/wrangler.jsonc declares no workflows, so these classes are unreachable`,
+				declares("workflow") ? [] : defining,
+				`${project.configPath} declares no Workflow export or binding, so these classes are unreachable`,
 			).toEqual([]);
 		});
 	}
