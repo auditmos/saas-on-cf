@@ -1,0 +1,6 @@
+{
+	"apps": {
+		"apps/user-application": { "name": "saas-on-cf" },
+		"apps/data-service": { "name": "api.saas-on-cf" }
+	}
+}

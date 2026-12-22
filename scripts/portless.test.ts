@@ -3,7 +3,7 @@
  * variables. These tests hold what the apps make of them, and that without them
  * nothing changes. The project's name is read, so they hold after `init-project`.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -48,6 +48,54 @@ function localNames(): { dataService: string; userApplication: string; binding: 
 	};
 }
 
+describe("pnpm dev:portless", () => {
+	const read = (file: string) => JSON.parse(readFileSync(resolve(repoRoot, file), "utf8"));
+
+	it("runs portless, pinned to an exact version", () => {
+		const { scripts, devDependencies } = read("package.json");
+		expect(scripts["dev:portless"]).toBe("portless");
+		expect(devDependencies.portless).toMatch(/^\d+\.\d+\.\d+$/);
+	});
+
+	it("starts both apps under the project's name", () => {
+		expect(read("portless.json")).toEqual({
+			apps: {
+				"apps/user-application": { name: NAME },
+				"apps/data-service": { name: `api.${NAME}` },
+			},
+		});
+	});
+
+	// CI, builds and deploys do not use it.
+	it("is the only script or workflow that runs portless", () => {
+		const manifests = ["package.json", ...WORKERS.map(({ dir }) => `${dir}/package.json`)];
+		const running = manifests.flatMap((file) =>
+			Object.entries(read(file).scripts as Record<string, string>).flatMap(([name, script]) =>
+				script.includes("portless") ? `${file} ${name}` : [],
+			),
+		);
+		expect(running).toEqual(["package.json dev:portless"]);
+
+		const workflows = resolve(repoRoot, ".github/workflows");
+		const using = readdirSync(workflows).filter((file) =>
+			readFileSync(join(workflows, file), "utf8").includes("portless"),
+		);
+		expect(using).toEqual([]);
+	});
+});
+
+/** What these tests call of Vite, a dependency of the apps and not of the root package. */
+interface ViteApi {
+	loadConfigFromFile: (
+		env: { command: "serve"; mode: string },
+		file: string,
+	) => Promise<{ config: { server?: { port?: number } } } | null>;
+	createServer: (config: object) => Promise<{
+		listen: () => Promise<unknown>;
+		close: () => Promise<void>;
+	}>;
+}
+
 /**
  * portless hands each app its port in `PORT`, and proxies that one only: a dev
  * server that moved to the next free port would answer nobody.
@@ -67,7 +115,7 @@ describe("the port of a dev server", () => {
 			vi.stubEnv("PORT", value);
 			const vite = (await import(
 				createRequire(join(cwd, "package.json")).resolve("vite")
-			)) as typeof import("vite");
+			)) as ViteApi;
 			const loaded = await vite.loadConfigFromFile(
 				{ command: "serve", mode: "development" },
 				join(cwd, config),
