@@ -21,6 +21,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { modesOf, repoRoot, WORKERS, type WorkerSettings } from "./worker-config";
 
@@ -128,13 +129,24 @@ function globToRegExp(glob: string): RegExp {
 	return new RegExp(`^${pattern}$`);
 }
 
-interface KnipConfig {
+interface KnipIgnores {
 	ignore?: string[];
-	workspaces?: Record<string, { ignore?: string[] }>;
+	ignoreIssues?: Record<string, string[]>;
+}
+
+interface KnipConfig extends KnipIgnores {
+	workspaces?: Record<string, KnipIgnores>;
+}
+
+/** knip.jsonc carries comments, which `JSON.parse` rejects. */
+function readKnipConfig(): KnipConfig {
+	const { config, error } = ts.readConfigFile(resolve(repoRoot, "knip.jsonc"), ts.sys.readFile);
+	expect(error, "knip.jsonc parses").toBeUndefined();
+	return config as KnipConfig;
 }
 
 describe("knip ignore entries name paths that exist", () => {
-	const knip = JSON.parse(readFileSync(resolve(repoRoot, "knip.json"), "utf8")) as KnipConfig;
+	const knip = readKnipConfig();
 	const workspaces = Object.entries(knip.workspaces ?? {});
 
 	it("declares at least one workspace to check", () => {
@@ -142,7 +154,7 @@ describe("knip ignore entries name paths that exist", () => {
 	});
 
 	for (const [workspace, settings] of workspaces) {
-		const ignores = settings.ignore ?? [];
+		const ignores = [...(settings.ignore ?? []), ...Object.keys(settings.ignoreIssues ?? {})];
 		if (ignores.length === 0) continue;
 
 		it(`${workspace}: every ignore entry matches a real file`, () => {
@@ -156,7 +168,7 @@ describe("knip ignore entries name paths that exist", () => {
 
 			expect(
 				stale,
-				`knip.json workspaces["${workspace}"].ignore exempts paths that no longer exist — a stale exemption widens what knip stops looking at`,
+				`knip.jsonc workspaces["${workspace}"] exempts paths that no longer exist — a stale exemption widens what knip stops looking at`,
 			).toEqual([]);
 		});
 	}

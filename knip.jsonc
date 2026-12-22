@@ -1,0 +1,30 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+	// An ignore entry once hid that the auth middleware protected nothing. Delete or
+	// wire what knip reports; an exemption that has to stay says why, beside it.
+	"workspaces": {
+		".": {
+			"entry": ["scripts/*.ts", "taze.config.ts"]
+		},
+		"apps/data-service": {
+			"entry": ["src/**/*.test.ts"],
+			"vitest": { "config": [] }
+		},
+		"apps/user-application": {
+			"entry": ["src/routes/**/*.{ts,tsx}"],
+			"vite": { "config": [] },
+			// shadcn/ui files are vendored whole: a component's unused parts stay, so
+			// that updating it is a clean overwrite. Exports only: a file nothing
+			// imports is still reported.
+			"ignoreIssues": {
+				"src/components/ui/**": ["exports"]
+			}
+		},
+		"packages/data-ops": {
+			"entry": ["src/*/index.ts", "src/auth/*.ts", "config/auth.ts", "drizzle-*.config.ts"],
+			// `pnpm run db:*` calls dotenvx, a CLI installed on the machine, not a
+			// dependency of this repository.
+			"ignoreBinaries": ["dotenvx"]
+		}
+	}
+}
