@@ -1,7 +1,10 @@
 import { bindings, defineConfig } from "cf/config";
+import { portlessWorker } from "../../scripts/portless.ts";
 
 /** The name every Worker name is built from. `pnpm run init-project` sets it. */
 const projectName = "saas-on-cf";
+
+export { projectName };
 
 /**
  * `--mode` selects the environment this Worker is built for, and Vite loads
@@ -80,10 +83,11 @@ export default defineConfig(({ mode }) => {
 	}
 	const environment = ENVIRONMENT_BY_MODE[mode];
 	const settings = ENVIRONMENTS[environment];
+	const portless = portlessWorker(projectName, mode);
 
 	return {
 		worker: {
-			name: `${projectName}-ua-${environment}`,
+			name: portless.workerName(`${projectName}-ua-${environment}`),
 			entrypoint: "./src/server.ts",
 			compatibilityDate: "2026-11-17",
 			compatibilityFlags: ["nodejs_compat"],
@@ -100,7 +104,9 @@ export default defineConfig(({ mode }) => {
 				SERVICE_NAME: bindings.text<string>(`${projectName}-ua`),
 				// Each environment binds its own backend, never another one's.
 				// `scripts/cloudflare-config.test.ts` checks it.
-				DATA_SERVICE: bindings.worker({ worker: `${projectName}-ds-${environment}` }),
+				DATA_SERVICE: bindings.worker({
+					worker: portless.workerName(`${projectName}-ds-${environment}`),
+				}),
 				// The thresholds mirror RATE_LIMIT_POLICY in @repo/data-ops/rate-limit, which is
 				// where it is decided. `scripts/rate-limit-policy.test.ts` fails if the two
 				// disagree.
@@ -113,6 +119,15 @@ export default defineConfig(({ mode }) => {
 					simple: { limit: 10, period: 60 },
 				}),
 				...SECRETS,
+				// Text, because `cf dev` reads a secret from `.dev.vars` alone when that file
+				// exists. The cast keeps `Env` the same with portless and without it.
+				...((portless.auth && {
+					BETTER_AUTH_BASE_URL: bindings.text(portless.auth.baseUrl),
+					BETTER_AUTH_COOKIE_DOMAIN: bindings.text(portless.auth.cookieDomain),
+				}) as unknown as Pick<
+					typeof SECRETS,
+					"BETTER_AUTH_BASE_URL" | "BETTER_AUTH_COOKIE_DOMAIN"
+				>),
 			},
 		},
 	};

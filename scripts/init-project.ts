@@ -4,7 +4,8 @@
  *
  * 1. Prompt for kebab-case project name, production domain, staging subdomain prefix.
  * 2. Set the name in root package.json and in every Worker's cloudflare.config.ts, where the
- *    `projectName` constant names the Workers and the health responses (skip if already set).
+ *    `projectName` constant names the Workers and the health responses, and in portless.json,
+ *    which names the local hosts (skip if already set).
  * 3. Warn if a cloudflare.config.ts lacks the staging or production mode.
  * 4. Fan out *.example templates into per-environment files (skip if exists).
  * 5. Set the custom domains for staging + production from the supplied domain, and the
@@ -28,7 +29,10 @@ const ROOT = process.env.INIT_PROJECT_ROOT
 	? path.resolve(process.env.INIT_PROJECT_ROOT)
 	: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-type RenameTarget = { file: string; mode: "package-name" | "project-name-constant" };
+type RenameTarget = {
+	file: string;
+	mode: "package-name" | "project-name-constant" | "portless-names";
+};
 type EnvTemplate = { template: string; targets: string[] };
 type RenameResult = "renamed" | "skipped" | "missing";
 type FanoutResult = "copied" | "skipped" | "no-template";
@@ -37,6 +41,7 @@ const RENAME_TARGETS: RenameTarget[] = [
 	{ file: "package.json", mode: "package-name" },
 	{ file: "apps/data-service/cloudflare.config.ts", mode: "project-name-constant" },
 	{ file: "apps/user-application/cloudflare.config.ts", mode: "project-name-constant" },
+	{ file: "portless.json", mode: "portless-names" },
 ];
 
 const ENV_TEMPLATES: EnvTemplate[] = [
@@ -233,9 +238,27 @@ function renameConstant(file: string, name: string): RenameResult {
 function applyRename(target: RenameTarget, name: string): RenameResult {
 	const file = abs(target.file);
 	if (!fs.existsSync(file)) return "missing";
-	return target.mode === "package-name"
-		? renamePackageJson(file, name)
-		: renameConstant(file, name);
+	switch (target.mode) {
+		case "package-name":
+			return renamePackageJson(file, name);
+		case "project-name-constant":
+			return renameConstant(file, name);
+		case "portless-names":
+			return renamePortlessApps(file, name);
+	}
+}
+
+/** Sets the hosts `pnpm dev:portless` serves the apps at: `<name>.localhost` and `api.<name>.localhost`. */
+function renamePortlessApps(file: string, name: string): RenameResult {
+	const config = readJson<{ apps?: Record<string, { name?: string }> }>(file);
+	const frontend = config.apps?.["apps/user-application"];
+	const api = config.apps?.["apps/data-service"];
+	if (!frontend || !api) return "missing";
+	if (frontend.name === name && api.name === `api.${name}`) return "skipped";
+	frontend.name = name;
+	api.name = `api.${name}`;
+	writeJson(file, config);
+	return "renamed";
 }
 
 function checkConfigModes(file: string, required: string[]): string[] {

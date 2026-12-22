@@ -18,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OPTIONAL_SECRETS as DATA_SERVICE_OPTIONAL } from "../apps/data-service/cloudflare.config";
 import { OPTIONAL_SECRETS as USER_APPLICATION_OPTIONAL } from "../apps/user-application/cloudflare.config";
 import {
@@ -75,6 +75,7 @@ function temporaryDir(): string {
 
 afterEach(() => {
 	for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
+	vi.unstubAllEnvs();
 });
 
 describe("one secrets file per mode", () => {
@@ -257,6 +258,31 @@ describe.each(APPS)("$name: the warnings of a dev server and a build", ({ contra
 		expect(warnings("serve", "development", { ".dev.vars": values })).toEqual([
 			`.dev.vars: not a secret in cloudflare.config.ts: ${name}`,
 		]);
+	});
+
+	// Under portless the config sets both, and nobody edits `.dev.vars` to switch.
+	describe("with the URLs portless gives", () => {
+		const { name: project } = JSON.parse(read("package.json")) as { name: string };
+		const front = `PORTLESS_URL_${project.toUpperCase().replace(/[-.]/g, "_")}`;
+
+		it("leave out the two values it replaces, and still name every other problem", () => {
+			const values = { ...complete("development"), DATABASE_HOST: "", EXTRA: "uniq-extra" };
+			vi.stubEnv(front, `https://${project}.localhost`);
+
+			expect(warnings("serve", "development", { ".dev.vars": values })).toEqual([
+				".dev.vars: empty: DATABASE_HOST",
+				".dev.vars: not a secret in cloudflare.config.ts: EXTRA",
+			]);
+		});
+
+		it.each(["", undefined])("are as before when the URL is %j", (url) => {
+			vi.stubEnv(front, url);
+			const { BETTER_AUTH_BASE_URL: _, ...rest } = complete("development");
+
+			expect(warnings("serve", "development", { ".dev.vars": rest })).toEqual([
+				".dev.vars: missing: BETTER_AUTH_BASE_URL",
+			]);
+		});
 	});
 
 	it("are about the one file the mode picks", () => {

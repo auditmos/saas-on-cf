@@ -206,6 +206,9 @@ importers:
       knip:
         specifier: ^6.57.0
         version: 6.57.0
+      portless:
+        specifier: 0.19.0
+        version: 0.19.0
       semantic-release:
         specifier: ^26.0.3
         version: 26.0.3(supports-color@10.2.2)
@@ -4628,6 +4631,12 @@ packages:
 
   pnpm-workspace-yaml@1.9.1:
     resolution: {integrity: sha512-Xj/T2X6DNAWbtk/9UQ0/TJRswltiHZevmcMjqoL7WrpJi67lu3qaslU4+I+zJ8wtwqmuvAE0KkB8rbv2ZdogBg==}
+
+  portless@0.19.0:
+    resolution: {integrity: sha512-jZA0QywbnspCb6oer17k1HGKUfzT35eWnSSWvBD7bpO9d4UQkJZ6rnjzHrmocFGC/pdi5rn4rdzPjXeDoT9Jig==}
+    engines: {node: '>=24'}
+    os: [darwin, linux, win32]
+    hasBin: true
 
   postcss@8.5.35:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
@@ -9161,6 +9170,8 @@ snapshots:
   pnpm-workspace-yaml@1.9.1:
     dependencies:
       yaml: 2.9.1
+
+  portless@0.19.0: {}
 
   postcss@8.5.35:
     dependencies:

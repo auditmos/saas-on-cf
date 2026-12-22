@@ -8,10 +8,10 @@ Modular web application template
 
 1. Click **Use this template** on GitHub (or `gh repo create --template`).
 2. `pnpm install`. Node is pinned in [.node-version](./.node-version) — fnm, nvm, nodenv, asdf and Cloudflare's build images all read it, and `engines` in the root `package.json` states the same range for pnpm. Run `fnm use` (or your manager's equivalent) first if your shell is on another major.
-3. `pnpm run init-project` — prompts for a kebab-case project name, sets it in the root `package.json` and as the `projectName` constant of both `cloudflare.config.ts` (the Worker names and the health responses' `service` are built from it), copies every `*.example` template to the file it stands for (`.dev.vars{,.staging,.production}` in both apps, `apps/user-application/.env{,.staging,.production}`, `packages/data-ops/.env.{dev,staging,production}`) and, when you give it a domain, sets the Workers' custom domains and the API URL the staging and production frontends are built with (`VITE_DATA_SERVICE_URL`). Idempotent — re-runnable, never overwrites filled-in files. The script's "Next steps" output lists every field that still needs a value, and `pnpm run init-project --help` lists its flags.
+3. `pnpm run init-project` — prompts for a kebab-case project name, sets it in the root `package.json` and as the `projectName` constant of both `cloudflare.config.ts` (the Worker names and the health responses' `service` are built from it), names the local hosts of `pnpm dev:portless` after it in `portless.json`, copies every `*.example` template to the file it stands for (`.dev.vars{,.staging,.production}` in both apps, `apps/user-application/.env{,.staging,.production}`, `packages/data-ops/.env.{dev,staging,production}`) and, when you give it a domain, sets the Workers' custom domains and the API URL the staging and production frontends are built with (`VITE_DATA_SERVICE_URL`). Idempotent — re-runnable, never overwrites filled-in files. The script's "Next steps" output lists every field that still needs a value, and `pnpm run init-project --help` lists its flags.
 4. Provision a Neon database and fill `DATABASE_HOST/USERNAME/PASSWORD` in the env files created above. Set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `BETTER_AUTH_BASE_URL` to the same two values in both apps' `.dev.vars*` files: data-service checks a browser's session cookie with them and refuses to start without either. `BETTER_AUTH_COOKIE_DOMAIN` is optional; when set, it is the same in both apps too. Then set the matching `DATA_SERVICE_API_TOKEN` (user application) / `API_TOKEN` (data-service) pair per environment. `pnpm run dev:*` and every build name what a file is still missing.
 5. Run `pnpm run setup && pnpm run db:generate:dev && pnpm run db:migrate:dev`.
-6. Start dev in two terminals: `pnpm run dev:data-service` (port 8788) and `pnpm run dev:user-application` (port 3000).
+6. Start dev in two terminals: `pnpm run dev:data-service` (port 8788) and `pnpm run dev:user-application` (port 3000). Or both in one, at named `https` URLs: see [Named local URLs](#named-local-urls-optional).
 7. Sign up at `/signup`, then approve the account: see [Approving an account](#approving-an-account).
 8. *(Optional, when you're done with the demo)* delete the example `client` domain: `packages/data-ops/src/client/`, `apps/data-service/src/hono/handlers/client-handlers.ts` + matching service/routes, and its uses in `apps/user-application`. Then start modelling your own domain.
 
@@ -59,6 +59,22 @@ Installs all dependencies and builds data-ops package.
 pnpm run dev:user-application  # TanStack Start app (port 3000)
 pnpm run dev:data-service      # Hono backend service (port 8788)
 ```
+
+### Named local URLs (optional)
+
+```bash
+pnpm dev:portless              # both apps, through https://portless.sh
+```
+
+One command starts both apps at `https://<name>.localhost` (user-application) and `https://api.<name>.localhost` (data-service). `<name>` is the project's name: `pnpm run init-project` sets it in [portless.json](./portless.json). Several projects can run at once without a port clash. The two scripts above keep working as they are, and neither way needs an edit in `.dev.vars` or `.env`: under portless the apps take their URLs and the cookie domain from the variables portless sets.
+
+- **First run:** portless asks for `sudo` (it listens on port 443) and adds a local certificate authority to the system's trust store.
+- **Undo:** `pnpm exec portless clean` removes what portless added, for every project on the machine.
+- **Bypass:** `PORTLESS=0 pnpm exec portless`, run in `apps/user-application` or `apps/data-service`, starts that app without the proxy, as its `dev:*` script does. At the root, use the `dev:*` scripts: `PORTLESS=0 pnpm dev:portless` stops with "No command provided".
+- **Git worktrees:** a linked worktree gets its own pair of URLs, prefixed with the last part of its branch name: `https://fix-ui.<name>.localhost` and `https://fix-ui.api.<name>.localhost` for `feature/fix-ui`. Its local Workers get their own names, so its frontend reaches its own data-service. A new worktree needs its own `.dev.vars` file in both apps and a `pnpm run setup`; git copies neither.
+- **Sign-in is shared** between the checkouts of one project: the session cookie belongs to `<name>.localhost` and every subdomain of it.
+
+CI, builds and deploys do not use portless.
 
 ### Database Migrations
 

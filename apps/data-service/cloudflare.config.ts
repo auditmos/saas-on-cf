@@ -1,4 +1,5 @@
 import { bindings, defineConfig } from "cf/config";
+import { portlessWorker } from "../../scripts/portless.ts";
 
 /** The name every Worker name is built from. `pnpm run init-project` sets it. */
 const projectName = "saas-on-cf";
@@ -86,10 +87,11 @@ export default defineConfig(({ mode }) => {
 	}
 	const environment = ENVIRONMENT_BY_MODE[mode];
 	const settings = ENVIRONMENTS[environment];
+	const portless = portlessWorker(projectName, mode);
 
 	return {
 		worker: {
-			name: `${projectName}-ds-${environment}`,
+			name: portless.workerName(`${projectName}-ds-${environment}`),
 			entrypoint: "./src/index.ts",
 			compatibilityDate: "2026-11-19",
 			compatibilityFlags: ["nodejs_compat"],
@@ -120,6 +122,15 @@ export default defineConfig(({ mode }) => {
 				// `vitest.config.mts` passes the two the entry needs. The cast keeps every
 				// secret a `string` on `Env`.
 				...(mode === "test" ? ({} as typeof SECRETS) : SECRETS),
+				// Text, because `cf dev` reads a secret from `.dev.vars` alone when that file
+				// exists. The cast keeps `Env` the same with portless and without it.
+				...((portless.auth && {
+					BETTER_AUTH_BASE_URL: bindings.text(portless.auth.baseUrl),
+					BETTER_AUTH_COOKIE_DOMAIN: bindings.text(portless.auth.cookieDomain),
+				}) as unknown as Pick<
+					typeof SECRETS,
+					"BETTER_AUTH_BASE_URL" | "BETTER_AUTH_COOKIE_DOMAIN"
+				>),
 			},
 		},
 	};

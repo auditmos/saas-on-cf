@@ -605,7 +605,7 @@ Shared utilities and client libraries.
 - **`auth-client.ts`** - Better Auth client configuration
 - **`api-client.ts`** - Browser client for the public data-service API (Pattern 3); authenticates with the session cookie only
 - **`data-service.ts`** - `fetchDataService()`, a thin wrapper over the `DATA_SERVICE` service binding
-- **`data-service-url.ts`** - `dataServiceUrl()`, the public data-service URL (`VITE_DATA_SERVICE_URL`, else `http://localhost:8788`) that `api-client.ts` calls; the dev server's CSP takes its extra `connect-src` origin from it (rule under "Public API URL (Pattern 3)" below)
+- **`data-service-url.ts`** - `dataServiceUrl()`, the public data-service URL (`VITE_DATA_SERVICE_URL`, else `http://localhost:8788`; under `pnpm dev:portless`, data-service's portless URL, which `vite.config.ts` puts in its place) that `api-client.ts` calls; the dev server's CSP takes its extra `connect-src` origin from it (rule under "Public API URL (Pattern 3)" below)
 - **`query-keys.ts`** - TanStack Query key factories and query options
 - **`rate-limit.ts`** - Applies the shared rate-limit policy from `@repo/data-ops/rate-limit` around every request in `src/server.ts`; a throttled request gets the policy's 429 with `requestId` (`requestIdOf`) in its body and as `X-Request-Id`, as data-service answers it
 - **`security-headers.ts`** - Security headers `src/server.ts` applies to every response it returns, the throttled 429 included; under the dev server `connect-src` can also allow the data-service's `http:` origin (rule under "Public API URL (Pattern 3)" below)
@@ -661,7 +661,7 @@ The CSP's `connect-src` is `'self' https:`. Under the dev server (`vite dev`) it
 To use it outside local development:
 1. Set the environment's `domains` in `apps/data-service/cloudflare.config.ts` (`pnpm run init-project` does it from your domain)
 2. Set `VITE_DATA_SERVICE_URL` in the matching `.env.<mode>` file, as an `https:` URL: a built app's CSP allows no `http:` origin
-3. Add this app's origin to the data-service's `ALLOWED_ORIGINS` for that environment (dev allows `localhost:3000` without it)
+3. Add this app's origin to the data-service's `ALLOWED_ORIGINS` for that environment (dev allows `localhost:3000` and any `https` origin under `.localhost` without it)
 4. Set `BETTER_AUTH_COOKIE_DOMAIN` in both apps' `.dev.vars.<mode>` to the domain the two hostnames share (`example.com` for `example.com` and `api.example.com`), or the browser does not send the session cookie to the API and every call answers 401
 
 Without a custom domain, skip step 1, use the data-service Worker's `workers.dev` address in step 2 and `<account>.workers.dev` in step 4; that cookie then reaches every Worker of the account (root README, Deployment).

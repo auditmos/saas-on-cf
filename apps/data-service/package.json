@@ -6,7 +6,7 @@
 	"scripts": {
 		"deploy:staging": "cf deploy --mode staging",
 		"deploy:production": "cf deploy --mode production",
-		"dev": "cf dev --port 8788",
+		"dev": "cf dev",
 		"cf-typegen": "cf workers types --mode development",
 		"types": "pnpm run cf-typegen && tsc --noEmit",
 		"test": "vitest run",

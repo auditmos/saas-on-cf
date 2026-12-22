@@ -36,10 +36,16 @@ export function declaredSecrets(contract: SecretsContract, mode: string): string
 	return Object.entries(env).flatMap(([name, { type }]) => (type === "secret" ? name : []));
 }
 
+/** The secrets `cloudflare.config.ts` declares as text while portless gives the app its URL. */
+const PORTLESS_VALUES = ["BETTER_AUTH_BASE_URL", "BETTER_AUTH_COOKIE_DOMAIN"];
+
 /** What is wrong with the secrets in the file at `path`, for the Worker `mode` selects. */
 export function secretProblems(path: string, mode: string, contract: SecretsContract): string[] {
 	const values = parseEnv(readFileSync(path, "utf8"));
 	const secrets = declaredSecrets(contract, mode);
+	const env = contract.config({ mode, isPreview: false }).worker?.env ?? {};
+	// Unused in this run, and there for the next one without portless.
+	const replaced = PORTLESS_VALUES.filter((name) => env[name]?.type === "text");
 	const problems = {
 		// `cf deploy --secrets-file` stops on one, and so does a deploy to a Worker that never had it.
 		missing: secrets.filter((name) => values[name] === undefined),
@@ -48,7 +54,7 @@ export function secretProblems(path: string, mode: string, contract: SecretsCont
 		),
 		// Uploaded with the rest, it would become one more secret, or override the value the config gives it.
 		"not a secret in cloudflare.config.ts": Object.keys(values).filter(
-			(name) => !secrets.includes(name),
+			(name) => !secrets.includes(name) && !replaced.includes(name),
 		),
 	};
 	return Object.entries(problems).flatMap(([problem, names]) =>

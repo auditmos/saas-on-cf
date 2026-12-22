@@ -239,6 +239,33 @@ describe("init-project CLI", () => {
 		});
 	});
 
+	it("names both portless hosts, replaces them on a second run and keeps the file formatted", () => {
+		const tmp = setupTempRoot();
+		const file = "portless.json";
+		copyFileSync(join(repoRoot, file), join(tmp, file));
+
+		for (const name of ["acme", "other-app"]) {
+			execFileSync(tsxBin, [scriptPath, "--name", name, "--non-interactive"], {
+				env: { ...process.env, INIT_PROJECT_ROOT: tmp },
+				stdio: "pipe",
+			});
+
+			const content = readConfig(file, tmp);
+			expect(JSON.parse(content)).toEqual({
+				apps: {
+					"apps/user-application": { name },
+					"apps/data-service": { name: `api.${name}` },
+				},
+			});
+			const formatted = execFileSync(
+				resolve(repoRoot, "node_modules/.bin/biome"),
+				["format", `--stdin-file-path=${file}`],
+				{ cwd: repoRoot, input: content, encoding: "utf8" },
+			);
+			expect(content).toBe(formatted);
+		}
+	});
+
 	it.each(["--help", "-h"])("%s prints the usage, asks nothing and changes nothing", (flag) => {
 		const tmp = setupTempRoot();
 		const before = readConfig(DATA_SERVICE_CONFIG, tmp);
