@@ -3,8 +3,8 @@
  * tracking issue should say about them. Pure: deps-report.ts talks to pnpm and
  * gh.
  *
- * The same file in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
- * astro-on-cf): change one, change the others.
+ * The same file in all five templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+ * astro-on-cf, effect-on-cf): change one, change the others.
  */
 
 import { createHash } from "node:crypto";

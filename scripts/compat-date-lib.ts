@@ -1,8 +1,8 @@
 /**
  * Decides the weekly `compatibilityDate` bump. compat-date.ts does the I/O.
  *
- * The same file in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
- * astro-on-cf): change one, change the others.
+ * The same file in all five templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+ * astro-on-cf, effect-on-cf): change one, change the others.
  *
  * workerd refuses to start on a date past its own, so the target is the earlier
  * of today and the newest date the oldest installed workerd supports. A

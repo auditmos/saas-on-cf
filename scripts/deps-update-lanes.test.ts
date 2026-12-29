@@ -37,7 +37,7 @@ describe("weekly minor-and-patch lane", () => {
 // The weekly job checks nothing itself. A check that failed there ended the job
 // before the pull request existed, so the bump reached nobody. The pull request
 // always opens, and CI runs on its branch, where a failure is a red check on a
-// diff. The same job runs in all four templates.
+// diff. The same job runs in all five templates.
 describe("weekly job", () => {
 	const workflow = read(".github/workflows/deps-update.yml");
 	const commands = workflow
@@ -53,6 +53,17 @@ describe("weekly job", () => {
 			"pnpm install --no-frozen-lockfile",
 			"pnpm run --if-present deps:sync",
 		]);
+	});
+
+	// The bump installs releases nobody has reviewed, and their install scripts run.
+	it("gives the job that installs packages no token that can write", () => {
+		const [bump = "", openPr = ""] = workflow.split(/^ {2}open-pr:$/m);
+		expect(bump).toMatch(/^permissions:\n {2}contents: read$/m);
+		expect(bump).toContain("persist-credentials: false");
+		expect(bump).not.toMatch(/^\s*[\w-]+:\s*write/m);
+		expect(bump).not.toContain("secrets.");
+		expect(openPr).toMatch(/^ {6}contents: write$/m);
+		expect(openPr).not.toMatch(/uses: (pnpm\/|actions\/setup-node)|run: (pnpm|npm|npx|node)\b/);
 	});
 
 	it("runs no check that could stop the pull request from opening", () => {
@@ -95,7 +106,7 @@ describe("weekly job", () => {
 });
 
 // Majors only: an update outside the caret range of the installed version, so
-// a pre-1.0 minor counts. The same job runs in all four templates.
+// a pre-1.0 minor counts. The same job runs in all five templates.
 describe("monthly major report lane", () => {
 	const workflow = read(".github/workflows/deps-report.yml");
 

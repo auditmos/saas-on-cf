@@ -1,6 +1,6 @@
 /**
- * The same file in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
- * astro-on-cf): change one, change the others.
+ * The same file in all five templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+ * astro-on-cf, effect-on-cf): change one, change the others.
  */
 
 import { describe, expect, it } from "vitest";

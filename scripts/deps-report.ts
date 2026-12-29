@@ -3,8 +3,8 @@
  * .github/workflows/deps-report.yml. deps-report-lib.ts decides what the issue
  * says and what happens to it; this file asks pnpm and gh.
  *
- * The same file in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
- * astro-on-cf): change one, change the others.
+ * The same file in all five templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+ * astro-on-cf, effect-on-cf): change one, change the others.
  *
  *   pnpm run deps:report             opens, rewrites or closes the issue (needs GH_TOKEN)
  *   pnpm run deps:report --dry-run   prints the report and touches no issue

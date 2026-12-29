@@ -3,8 +3,8 @@
  * for .github/workflows/compat-date.yml. compat-date-lib.ts makes the decision;
  * this file reads, writes and reports it.
  *
- * The same file in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
- * astro-on-cf): change one, change the others.
+ * The same file in all five templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+ * astro-on-cf, effect-on-cf): change one, change the others.
  *
  *   pnpm exec tsx scripts/compat-date.ts            edits nothing while the date is fresh
  *   pnpm exec tsx scripts/compat-date.ts --check    never edits; exits 1 when a bump is due

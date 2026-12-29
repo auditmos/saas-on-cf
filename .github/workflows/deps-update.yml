@@ -1,7 +1,7 @@
 name: Deps update
 
-# The same file in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
-# astro-on-cf): change one, change the others.
+# The same file in all five templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+# astro-on-cf, effect-on-cf): change one, change the others.
 
 on:
   schedule:
@@ -10,10 +10,9 @@ on:
     - cron: "17 5 * * 1" # Monday 05:17 UTC
   workflow_dispatch:
 
+# Read-only by default. Only `open-pr` may write, and it runs no package.
 permissions:
-  actions: write # start CI on the pull request's branch
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: deps-update
@@ -27,13 +26,17 @@ env:
   SKIP_SIMPLE_GIT_HOOKS: "1"
 
 jobs:
-  update:
-    name: Bump deps + open PR
+  # Installs releases nobody has reviewed, and their install scripts run here. So
+  # this job holds no token that can write, and leaves none in its checkout.
+  bump:
+    name: Bump deps
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -42,7 +45,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-          cache: pnpm
+          # No pnpm cache: the release job would restore what this job saved.
+          package-manager-cache: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -58,7 +62,44 @@ jobs:
       - name: Sync what follows the bumped packages
         run: pnpm run --if-present deps:sync
 
-      # No check runs in this job. One that failed would end it before the pull
+      # Empty when nothing was bumped. `open-pr` still runs then: it closes a pull
+      # request that main has caught up with.
+      - name: Save the changes as a patch
+        run: |
+          git add --all
+          git diff --cached --binary > "$RUNNER_TEMP/deps.patch"
+
+      - name: Hand the patch over
+        uses: actions/upload-artifact@v7
+        with:
+          name: deps-patch
+          path: ${{ runner.temp }}/deps.patch
+          retention-days: 1
+
+  # Holds the write token, so it only applies the patch: no install, no script.
+  open-pr:
+    name: Open PR
+    needs: bump
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write # start CI on the pull request's branch
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Take the patch
+        uses: actions/download-artifact@v8
+        with:
+          name: deps-patch
+          path: ${{ runner.temp }}
+
+      - name: Apply the patch
+        run: git apply --allow-empty "$RUNNER_TEMP/deps.patch"
+
+      # No check runs before this. One that failed would end the run before the pull
       # request exists, and the bump would reach nobody: tstack-on-cf went nine
       # weeks without a pull request that way. CI runs on the pull request
       # instead, where a failure is a red check on a diff to fix or close.
@@ -80,7 +121,7 @@ jobs:
             only), `pnpm install` and, where the repository has one,
             `pnpm deps:sync`.
 
-            Nothing was checked before this pull request opened. The job starts
+            Nothing was checked before this pull request opened. The run starts
             the CI workflow on this branch, so the checks a human pull request
             gets appear here: merge when they are green, and when one is red
             fix it on this branch or close the pull request.
