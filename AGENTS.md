@@ -2,6 +2,17 @@
 
 Monorepo: TanStack Start frontend + Hono API backend on Cloudflare Workers.
 
+## This repository is a template
+
+auditmos/saas-on-cf is a GitHub template that new projects start from. It is not an application. While `origin` points to it:
+
+- **Never deploy it, and never recommend, offer or plan a deployment**, to staging or production, not even as a next step or as an untested item. The deploy scripts and environments are for the projects made from it.
+- Keep the placeholder names, domains and resource IDs. Never ask for real ones, or for secrets.
+- Never run `init-project` in this checkout, because it renames the template. Test it in a temporary copy.
+- Judge a change by what every new project will inherit, and verify it with the local checks and CI.
+
+In a project made from the template, `origin` is another repository: ignore this section, or delete it.
+
 ## Packages
 
 | Package | Purpose |
