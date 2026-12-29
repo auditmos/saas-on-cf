@@ -9,3 +9,9 @@ allowBuilds:
   sharp: true
   simple-git-hooks: true
   workerd: true
+
+# drizzle-kit still pulls in the deprecated @esbuild-kit/core-utils, whose
+# esbuild ~0.18.20 lets any website read the dev server (GHSA-67mh-4wv8-2f99).
+# Remove once drizzle-kit drops @esbuild-kit/esm-loader.
+overrides:
+  "@esbuild-kit/core-utils>esbuild": ^0.25.4
