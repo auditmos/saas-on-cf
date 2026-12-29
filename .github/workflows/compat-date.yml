@@ -1,8 +1,7 @@
 name: Compat date
 
-# The same job in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
-# astro-on-cf). Only the Node version source and the CI workflow's file name
-# differ: change one, change the others.
+# The same file in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+# astro-on-cf): change one, change the others.
 
 on:
   schedule:
@@ -53,7 +52,7 @@ jobs:
 
       # On every run: the script caps the date at the newest one the oldest
       # installed workerd supports, so it reads node_modules before it decides.
-      - name: Install
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       # Sets the date of every cloudflare.config.ts, and nothing else: the Worker

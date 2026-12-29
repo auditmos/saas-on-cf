@@ -40,6 +40,15 @@ describe("Node version pin", () => {
 			`engines.node must constrain to the major in .node-version (${major})`,
 		).toContain(major as string);
 	});
+
+	// taze 21 bumps `.node-version` alongside dependencies. It never touches
+	// `engines`, so a bump splits the pin, and the weekly bot runs deps:update
+	// unattended. Node moves on purpose, not as a side effect.
+	it.each(["deps:update", "deps:major:update"])("is left alone by %s", (script) => {
+		const { scripts } = JSON.parse(read("package.json")) as { scripts?: Record<string, string> };
+
+		expect(scripts?.[script]).toMatch(/^taze\b.*\s--no-node-version\b/);
+	});
 });
 
 const workflowDir = resolve(repoRoot, ".github/workflows");

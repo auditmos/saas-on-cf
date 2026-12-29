@@ -1,0 +1,62 @@
+name: Deps report
+
+# The same file in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+# astro-on-cf): change one, change the others.
+#
+# The weekly "Deps update" job takes minor and patch releases only. This one
+# lists the major upgrades it leaves behind in a single issue and changes
+# nothing in the tree: taking a major stays a person's decision.
+
+on:
+  schedule:
+    # Off the top of the hour, where GitHub delays scheduled runs the most.
+    - cron: "17 5 1 * *" # 1st of the month 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: deps-report
+  cancel-in-progress: false
+
+env:
+  # Future-proof: opt into Node 24 for JS actions before GH forces it (2026-06-02 default, 2026-09-16 hard cutoff)
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # `prepare` installs the git hooks in the runner too. They are a local safety net
+  # and must not fire on an automated push.
+  SKIP_SIMPLE_GIT_HOOKS: "1"
+
+jobs:
+  report:
+    name: Report major upgrades
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      # pnpm compares the installed versions with the registry's.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Opens the issue, rewrites it when the list changes and closes it when the
+      # list is empty. An unchanged list is a no-op. A scan that fails fails the
+      # run and leaves the issue alone.
+      - name: Report major upgrades
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: pnpm exec tsx scripts/deps-report.ts

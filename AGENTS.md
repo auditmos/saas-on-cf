@@ -47,9 +47,9 @@ pnpm run knip                     # unused files, exports and dependencies
 
 ## Commits and releases
 
-A pull request runs `.github/workflows/ci.yml`: data-ops build, lint, types, the bundle budgets, tests with the coverage thresholds, and knip. The two bots that open pull requests start the same workflow on their branch.
+A pull request runs `.github/workflows/ci.yml`, one job named `Checks`, in this order: the peer-dependency check (`pnpm peers check`), data-ops build, lint, types, tests with the coverage thresholds, knip, and the bundle budgets. The two bots that open pull requests start the same workflow on their branch.
 
-Commits follow Conventional Commits. A push to `main` runs `.github/workflows/release.yml`: lint, types, the bundle budgets, tests and knip, then semantic-release (`.releaserc.json`), which cuts a release for a `feat:`, `fix:`, `perf:`, `revert:` or `refactor:` commit and none for `docs:`, `chore:`, `build:` or `test:`. The git hooks run `lint:ci` before a commit and `types` and `knip` before a push.
+Commits follow Conventional Commits. A push to `main` runs `.github/workflows/release.yml`: it calls `ci.yml`, so the same checks run there as `CI / Checks`, then semantic-release (`.releaserc.json`), which cuts a release for a `feat:`, `fix:`, `perf:`, `revert:` or `refactor:` commit and none for `docs:`, `chore:`, `build:` or `test:`. The git hooks run `lint:ci` before a commit and `types` and `knip` before a push.
 
 ## Verification
 

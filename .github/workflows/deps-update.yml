@@ -1,8 +1,7 @@
 name: Deps update
 
-# The same job in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
-# astro-on-cf). Only the Node version source and the CI workflow's file name
-# differ: change one, change the others.
+# The same file in all four templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+# astro-on-cf): change one, change the others.
 
 on:
   schedule:
@@ -45,7 +44,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
 
-      - name: Install (sanity check current state)
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Update deps

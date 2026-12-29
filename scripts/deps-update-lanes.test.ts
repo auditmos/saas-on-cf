@@ -94,25 +94,29 @@ describe("weekly job", () => {
 	});
 });
 
-describe("major and pre-1.0 report lane", () => {
-	const workflow = read(".github/workflows/deps-major-report.yml");
+// Majors only: an update outside the caret range of the installed version, so
+// a pre-1.0 minor counts. The same job runs in all four templates.
+describe("monthly major report lane", () => {
+	const workflow = read(".github/workflows/deps-report.yml");
 
-	it("runs on a schedule", () => {
-		expect(workflow).toMatch(/schedule:\s*\n\s*- cron:/);
+	it("is scheduled monthly, off the top of the hour", () => {
+		// GitHub delays scheduled runs the most at minute 0.
+		const cron = /- cron: "(\S+) \S+ (\d+) \* \*"/.exec(workflow);
+		expect(cron, "one day of the month, every month").not.toBeNull();
+		expect(cron?.[1]).not.toBe("0");
 	});
 
-	it("runs a script that reaches the report module", () => {
-		const invoked = /run:\s*pnpm run ([\w:-]+)/.exec(workflow)?.[1];
-		expect(invoked, "the report job must invoke a package script").toBeDefined();
+	it("runs the report script, the one `pnpm deps:report` runs", () => {
+		expect(workflow).toMatch(/^\s*run:\s*pnpm exec tsx scripts\/deps-report\.ts\s*$/m);
 
 		const { scripts = {} } = JSON.parse(read("package.json")) as {
 			scripts?: Record<string, string>;
 		};
-		expect(scripts[invoked as string]).toContain("scripts/major-update-report.ts");
+		expect(scripts["deps:report"]).toBe("tsx scripts/deps-report.ts");
 	});
 
 	it("can write issues", () => {
-		expect(workflow).toMatch(/issues:\s*write/);
+		expect(workflow).toMatch(/^\s*issues:\s*write/m);
 	});
 
 	it("opens no pull request — the upgrade decision stays human", () => {

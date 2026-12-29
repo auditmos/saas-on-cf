@@ -1,5 +1,8 @@
 name: Release
 
+# The same file in tstack-on-cf, saas-on-cf and astro-on-cf; hono-on-cf adds the
+# steps that start its deploys. Change one, change the others.
+
 on:
   push:
     branches: [main]
@@ -16,16 +19,22 @@ concurrency:
 env:
   # Future-proof: opt into Node 24 for JS actions before GH forces it (2026-06-02 default, 2026-09-16 hard cutoff)
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  # `pnpm install` runs `prepare` -> simple-git-hooks, which installs the pre-push
-  # hook into the CI runner, where it then fires on every automated push
-  # (create-pull-request, semantic-release) and can reject the push over checks
-  # CI has already run. Hooks are a local dev net; the explicit steps below are
-  # the CI contract, and they report per-step instead of failing inside a push.
+  # `prepare` installs the git hooks in the runner too. They are a local safety net
+  # and must not fire on an automated push.
   SKIP_SIMPLE_GIT_HOOKS: "1"
 
 jobs:
+  # The checks a pull request gets, from the same file: nothing is released
+  # that a pull request would not have been allowed to merge.
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   release:
     name: Release
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -47,29 +56,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint
-        run: pnpm run lint:ci
-
-      - name: Type check
-        run: pnpm run types
-
-      # Tests import @repo/data-ops from dist/, which is not committed.
-      - name: Build data-ops
-        run: pnpm run build:data-ops
-
-      - name: Check frontend bundle budgets
-        run: pnpm run bundle:check
-
-      - name: Test, with coverage thresholds
-        run: pnpm run test:coverage
-
-      - name: Knip
-        run: pnpm run knip
-
       # Runs semantic-release. Conventional Commits → version bump:
       #   feat:                                            → minor
       #   fix: / perf: / revert: / refactor:               → patch
-      #   BREAKING CHANGE: footer (or `!` after type)      → major
+      #   BREAKING CHANGE: footer                          → major
+      #     (a `!` after the type is not read: `feat!:` alone releases nothing)
       #   docs: / chore: / ci: / style: / test: / build:   → no release
       # Full rule set in .releaserc.json (commit-analyzer plugin).
       - name: Release

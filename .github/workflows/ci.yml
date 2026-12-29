@@ -2,28 +2,37 @@ name: CI
 
 on:
   pull_request:
-  # GitHub starts no `pull_request` run for a PR opened with GITHUB_TOKEN, so
-  # deps-update.yml and compat-date.yml start this one on their branch. Its check
-  # lands on the same commit, and so on the PR.
+  # Reachable via `gh workflow run ci.yml --ref <branch>`. A GITHUB_TOKEN-created
+  # pull request does get a `pull_request` run, but GitHub parks it in
+  # `action_required` until someone clicks approve. workflow_dispatch is an
+  # explicit exception to that gate, so the bot workflows use it to get the same
+  # checks executed without waiting on a human.
   workflow_dispatch:
+  # release.yml calls this file, so a merge and a release pass one list of checks.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  # `github.workflow` is the caller's name when release.yml calls this file, so a
+  # release's checks never share a group with a CI run on the same ref.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A push to main is a release: its checks always finish.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
-  # The git hooks are a local net; the steps below are the CI contract.
+  # Future-proof: opt into Node 24 for JS actions before GH forces it (2026-06-02 default, 2026-09-16 hard cutoff)
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # `prepare` installs the git hooks in the runner too. They are a local safety net
+  # and must not fire on an automated push.
   SKIP_SIMPLE_GIT_HOOKS: "1"
 
 jobs:
-  # One job: its name is the one check a branch rule has to require.
-  verify:
-    name: verify
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -36,13 +45,20 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
+          # An exact version, not `lts/*` — a moving alias silently changes the
+          # runtime under a green build. Bump deliberately.
           node-version-file: .node-version
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # First: everything after it may read @repo/data-ops from dist/, which is not committed.
+      # pnpm skips its peer check when installing from a lockfile, so an unmet
+      # peer installs cleanly and only surfaces as a broken build.
+      - name: Peer dependencies
+        run: pnpm peers check
+
+      # Everything after it may read @repo/data-ops from dist/, which is not committed.
       - name: Build data-ops
         run: pnpm run build:data-ops
 
@@ -52,11 +68,12 @@ jobs:
       - name: Type check
         run: pnpm run types
 
-      - name: Check frontend bundle budgets
-        run: pnpm run bundle:check
-
-      - name: Test, with coverage thresholds
+      # Enforces the coverage thresholds in vitest.config.ts.
+      - name: Test
         run: pnpm run test:coverage
 
       - name: Knip
         run: pnpm run knip
+
+      - name: Bundle budget
+        run: pnpm run bundle:check
