@@ -1,7 +1,7 @@
 name: Release
 
-# The same file in tstack-on-cf, saas-on-cf and astro-on-cf; hono-on-cf adds the
-# steps that start its deploys. Change one, change the others.
+# The same file in tstack-on-cf, saas-on-cf, astro-on-cf, effect-on-cf and
+# hono-on-cf. Change one, change the others.
 
 on:
   push:
