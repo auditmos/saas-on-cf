@@ -34,6 +34,66 @@ describe("weekly minor-and-patch lane", () => {
 	});
 });
 
+// The weekly job checks nothing itself. A check that failed there ended the job
+// before the pull request existed, so the bump reached nobody. The pull request
+// always opens, and CI runs on its branch, where a failure is a red check on a
+// diff. The same job runs in all four templates.
+describe("weekly job", () => {
+	const workflow = read(".github/workflows/deps-update.yml");
+	const commands = workflow
+		.split("\n")
+		.map((line) => /^\s*run:\s+(.+?)\s*$/.exec(line)?.[1])
+		.filter((command): command is string => command !== undefined);
+	const openPr = workflow.indexOf("uses: peter-evans/create-pull-request@");
+
+	it("bumps, resolves the lockfile, then syncs what follows the bumped packages", () => {
+		expect(commands.slice(0, 4)).toEqual([
+			"pnpm install --frozen-lockfile",
+			"pnpm run deps:update",
+			"pnpm install --no-frozen-lockfile",
+			"pnpm run --if-present deps:sync",
+		]);
+	});
+
+	it("runs no check that could stop the pull request from opening", () => {
+		expect(openPr).toBeGreaterThan(0);
+		expect(workflow.slice(0, openPr)).not.toMatch(
+			/run:\s*pnpm run (lint:ci|types|build:data-ops|bundle:check|test|test:coverage|knip)\s*$/m,
+		);
+	});
+
+	it("opens the pull request as github-actions[bot], so CODEOWNERS requests the review", () => {
+		// A personal token would make its owner the author, and GitHub requests
+		// no review from the author: that request is the email.
+		expect(workflow).toMatch(/^\s*token: \$\{\{ secrets\.GITHUB_TOKEN \}\}\s*$/m);
+		expect(workflow).not.toMatch(/secrets\.(?!GITHUB_TOKEN\b)\w+/);
+		expect(read(".github/CODEOWNERS")).toMatch(/^\*\s+@\S+/m);
+	});
+
+	it("starts CI on its branch once the pull request is open", () => {
+		// GitHub parks the `pull_request` run of a GITHUB_TOKEN pull request
+		// until someone approves it. A dispatched run needs no approval.
+		expect(workflow.indexOf("gh workflow run ci.yml --ref chore/deps-update")).toBeGreaterThan(
+			openPr,
+		);
+		expect(workflow).toMatch(/^\s*actions:\s*write/m);
+		expect(read(".github/workflows/ci.yml")).toMatch(/^\s*workflow_dispatch:/m);
+	});
+
+	it("comments on a pull request it updated, so the owner hears of it again", () => {
+		expect(workflow).toMatch(
+			/if: steps\.pr\.outputs\.pull-request-operation == 'updated'\n(?:.*\n)*?\s*run: gh pr comment "\$PR_NUMBER"/,
+		);
+	});
+
+	it("is scheduled weekly, off the top of the hour", () => {
+		// GitHub delays scheduled runs the most at minute 0.
+		const cron = /- cron: "(\S+) \S+ \* \* 1"/.exec(workflow);
+		expect(cron).not.toBeNull();
+		expect(cron?.[1]).not.toBe("0");
+	});
+});
+
 describe("major and pre-1.0 report lane", () => {
 	const workflow = read(".github/workflows/deps-major-report.yml");
 
