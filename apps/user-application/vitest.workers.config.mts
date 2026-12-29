@@ -11,12 +11,18 @@
  * Bindings are declared inline rather than read from `cloudflare.config.ts`:
  * the deployed config points `entrypoint` at the TanStack Start server entry,
  * which only builds through the Vite plugin, and points DATA_SERVICE at a
- * Worker that is not deployed during a test run.
+ * Worker that is not deployed during a test run. The compatibility date and
+ * flags are read from it: they are the runtime's behaviour, and a copy here
+ * would stay behind when the weekly job bumps the date.
  */
 
 import { resolve } from "node:path";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+import workerConfig from "./cloudflare.config.ts";
+
+/** The dev Worker, as `cf dev` runs it. */
+const { worker } = workerConfig({ mode: "development", isPreview: false });
 
 /** Echoes the request it received so tests can assert what crossed the binding. */
 async function echoUpstream(request: Request): Promise<Response> {
@@ -40,8 +46,8 @@ export default defineConfig({
 	plugins: [
 		cloudflareTest({
 			miniflare: {
-				compatibilityDate: "2026-05-25",
-				compatibilityFlags: ["nodejs_compat"],
+				compatibilityDate: worker.compatibilityDate,
+				compatibilityFlags: worker.compatibilityFlags,
 				bindings: { CLOUDFLARE_ENV: "dev" },
 				serviceBindings: { DATA_SERVICE: echoUpstream },
 				// Hand-copied from the dev environment's bindings in cloudflare.config.ts.
