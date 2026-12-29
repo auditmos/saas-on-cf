@@ -89,7 +89,7 @@ export default defineConfig(({ mode }) => {
 		worker: {
 			name: portless.workerName(`${projectName}-ua-${environment}`),
 			entrypoint: "./src/server.ts",
-			compatibilityDate: "2026-11-17",
+			compatibilityDate: "2026-12-16",
 			compatibilityFlags: ["nodejs_compat"],
 			// Each Worker gets its own hostname; a custom domain creates its DNS record and certificate.
 			domains: settings.domains.length > 0 ? settings.domains : undefined,
