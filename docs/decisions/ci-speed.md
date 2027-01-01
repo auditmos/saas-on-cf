@@ -28,7 +28,7 @@ How the tested tree is known: a `pull_request` run checks out the pull request m
 
 Equal trees mean equal files, lockfile and workflow, so a second run could only repeat the first. Anything that cannot be proven runs every check, and so does a failure of `Plan`.
 
-A run names its tree itself, by the `ci.yml` of its own merge. A run of the same commit into a branch with a weaker `ci.yml` could name any tree. So a run counts only when it can be no other pull request's: the base never changed, no `pull_request` run on the commit is older than the pull request, no run is of another branch, and no other pull request from the branch was open meanwhile. A reused branch is fine when its earlier pull requests were closed before.
+A run names its tree itself, by the `ci.yml` of its own merge. A run of the same commit into a branch with a weaker `ci.yml` could name any tree. So a run counts only when it can be no other pull request's: the base never changed, no `pull_request` run on the commit is older than the pull request, no run is of another branch, and no other pull request from the branch is open, has the same commit or changed since this one opened. A label can start a run on a closed pull request too.
 
 ## Trade-offs accepted
 
