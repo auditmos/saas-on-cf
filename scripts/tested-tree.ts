@@ -7,8 +7,12 @@
  * the git tree it checked out. For a pull request that is its merge with main as
  * it was then, so a main that moved in between gives another tree.
  *
+ * A run writes that name itself, by the ci.yml of its own merge. So it counts only
+ * when it can be no other pull request's: one from the same commit into a branch
+ * with a weaker ci.yml could otherwise vouch for any tree.
+ *
  * Anything else answers "run the checks": a direct push, a pull request from a
- * fork, a run that is red or still going, an API error.
+ * fork, a run that is red, cancelled or still going, an API error.
  *
  * The same file in all five templates (tstack-on-cf, hono-on-cf, saas-on-cf,
  * astro-on-cf, effect-on-cf): change one, change the others.
@@ -26,6 +30,8 @@ import { pathToFileURL } from "node:url";
 /** More than this would be a second page: not looked at, so not trusted. */
 const PER_PAGE = 100;
 const SHA = /^[0-9a-f]{40,64}$/;
+/** The pull request had another base, whose ci.yml its run may have used. */
+const BASE_MOVED = ["base_ref_changed", "automatic_base_change_succeeded", "base_ref_force_pushed"];
 const TESTED_TREE = /^Tested tree ([0-9a-f]{40,64})$/;
 
 export interface Push {
@@ -48,7 +54,7 @@ interface Pull {
 	merged_at: string | null;
 	merge_commit_sha: string | null;
 	base: { ref: string; repo: { id: number } };
-	head: { sha: string; repo: { id: number } | null };
+	head: { sha: string; ref: string; repo: { id: number; owner: { login: string } } | null };
 }
 
 interface Run {
@@ -56,6 +62,8 @@ interface Run {
 	event: string;
 	status: string | null;
 	conclusion: string | null;
+	head_branch: string | null;
+	head_repository: { id: number } | null;
 }
 
 interface Job {
@@ -80,12 +88,32 @@ function treeOf(jobs: Job[]): string | undefined {
 	return trees.length === 1 ? trees[0] : undefined;
 }
 
+/** Why a CI run on the pull request's last commit may be another one's, if it may. */
+async function doubtAbout(pull: Pull, runs: Run[], get: GetJson): Promise<string | undefined> {
+	const { number, head } = pull;
+	const events = (await get(`issues/${number}/events?per_page=${PER_PAGE}`)) as { event: string }[];
+	if (events.length >= PER_PAGE || events.some(({ event }) => BASE_MOVED.includes(event))) {
+		return `the base of #${number} may have changed`;
+	}
+	const foreign = runs.find(
+		(run) => run.head_branch !== head.ref || run.head_repository?.id !== head.repo?.id,
+	);
+	if (foreign) return `run ${foreign.id} is of another branch than #${number}`;
+
+	// Newest first: one that had this commit was touched after the commit was made.
+	const from = encodeURIComponent(`${head.repo?.owner.login}:${head.ref}`);
+	const siblings = (await get(
+		`pulls?state=all&head=${from}&sort=updated&direction=desc&per_page=${PER_PAGE}`,
+	)) as Pull[];
+	const twin = siblings.find((each) => each.number !== number && each.head.sha === head.sha);
+	return twin && `#${twin.number} has the same commit as #${number}`;
+}
+
 /** What the CI runs of a merged pull request say about `tree`, all of them together. */
 async function readRuns(pr: string, runs: Run[], tree: string, get: GetJson): Promise<Verdict> {
 	let green: number | undefined;
 	for (const { id, event, status, conclusion } of runs) {
 		if (status !== "completed") return checks(`run ${id} of ${pr} has not finished`);
-		if (conclusion === "cancelled") continue;
 		const { jobs, total_count } = (await get(`actions/runs/${id}/jobs?per_page=${PER_PAGE}`)) as {
 			jobs: Job[];
 			total_count: number;
@@ -117,7 +145,8 @@ async function decide({ commit, tree, branch }: Push, get: GetJson): Promise<Ver
 		`actions/workflows/ci.yml/runs?head_sha=${pull.head.sha}&per_page=${PER_PAGE}`,
 	)) as { workflow_runs: Run[]; total_count: number };
 	if (total_count !== workflow_runs.length) return checks(`${pr} has too many CI runs to read`);
-	return readRuns(pr, workflow_runs, tree, get);
+	const doubt = await doubtAbout(pull, workflow_runs, get);
+	return doubt ? checks(doubt) : readRuns(pr, workflow_runs, tree, get);
 }
 
 /** Never rejects: what cannot be read has not been shown to be tested. */

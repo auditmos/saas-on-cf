@@ -24,13 +24,15 @@ const PULL = {
 	merged_at: "2027-01-01T10:00:00Z" as string | null,
 	merge_commit_sha: COMMIT,
 	base: { ref: "main", repo: { id: 1 } },
-	head: { sha: HEAD, repo: { id: 1 } as { id: number } | null },
+	head: { sha: HEAD, ref: "feature", repo: { id: 1, owner: { login: "acme" } } },
 };
 const RUN = {
 	id: 1,
 	event: "pull_request",
 	status: "completed",
 	conclusion: "success" as string | null,
+	head_branch: "feature",
+	head_repository: { id: 1 },
 };
 type Job = { conclusion: string | null; steps?: { name: string; conclusion: string | null }[] };
 
@@ -50,6 +52,9 @@ interface Api {
 	/** Jobs by run id. */
 	jobs?: Record<number, Job[]>;
 	jobCount?: number;
+	events?: string[];
+	/** Every pull request from the same branch. */
+	siblings?: unknown[];
 }
 
 /** GitHub's answers for a merged pull request whose CI passed on the merged tree, but for `api`. */
@@ -60,6 +65,10 @@ function github(api: Api = {}): GetJson {
 		if (path.startsWith(`actions/workflows/ci.yml/runs?head_sha=${HEAD}&`)) {
 			return { workflow_runs: runs, total_count: runCount };
 		}
+		if (path.startsWith("issues/7/events?")) {
+			return (api.events ?? ["head_ref_force_pushed", "merged"]).map((event) => ({ event }));
+		}
+		if (path.startsWith("pulls?state=all&head=acme%3Afeature&")) return api.siblings ?? [PULL];
 		const id = /^actions\/runs\/(\d+)\/jobs\?/.exec(path)?.[1];
 		if (!id) throw new Error(`unexpected GET ${path}`);
 		const found = jobs[Number(id)] ?? [];
@@ -78,8 +87,8 @@ describe("the checks are skipped", () => {
 	it.each<[string, Api]>([
 		["the run was dispatched, as the bots do", { runs: [{ ...RUN, event: "workflow_dispatch" }] }],
 		[
-			"another run was cancelled",
-			{ runs: [{ ...RUN, id: 2, conclusion: "cancelled" }, RUN], jobs: { 1: GREEN, 2: GREEN } },
+			"the branch had an earlier pull request, of another commit",
+			{ siblings: [PULL, { ...PULL, number: 6, head: { ...PULL.head, sha: OTHER_TREE } }] },
 		],
 		[
 			"another run never got approval, so it has no jobs",
@@ -99,8 +108,11 @@ describe("the checks are skipped", () => {
 });
 
 describe("every check runs", () => {
-	const fork = { ...PULL, head: { sha: HEAD, repo: { id: 2 } } };
-	const failed = { ...RUN, id: 2, conclusion: "failure" };
+	const fork = { ...PULL, head: { ...PULL.head, repo: { id: 2, owner: { login: "eve" } } } };
+	const second = (conclusion: string): Api => ({
+		runs: [RUN, { ...RUN, id: 2, conclusion }],
+		jobs: { 1: GREEN, 2: GREEN },
+	});
 
 	it.each<[string, Api]>([
 		["the commit was pushed to main directly", { pulls: [] }],
@@ -112,13 +124,23 @@ describe("every check runs", () => {
 		],
 		["two pull requests claim the commit", { pulls: [PULL, PULL] }],
 		["the pull request is from a fork", { pulls: [fork] }],
-		["the fork is gone", { pulls: [{ ...PULL, head: { sha: HEAD, repo: null } }] }],
+		["the fork is gone", { pulls: [{ ...PULL, head: { ...PULL.head, repo: null } }] }],
 		["CI never ran", { runs: [] }],
 		["CI is still running", { runs: [RUN, { ...RUN, status: "in_progress", conclusion: null }] }],
 		["CI failed", { runs: [{ ...RUN, conclusion: "failure" }] }],
 		["CI timed out", { runs: [{ ...RUN, conclusion: "timed_out" }] }],
-		["CI passed once and failed once", { runs: [RUN, failed], jobs: { 1: GREEN, 2: GREEN } }],
-		["every CI run was cancelled", { runs: [{ ...RUN, conclusion: "cancelled" }] }],
+		["CI passed once and failed once", second("failure")],
+		["CI passed once and was cancelled once", second("cancelled")],
+		["the pull request had another base", { events: ["base_ref_changed"] }],
+		["its base branch was deleted", { events: ["automatic_base_change_succeeded"] }],
+		["its base was rewritten", { events: ["base_ref_force_pushed"] }],
+		["there are more events than one page", { events: Array(100).fill("labeled") }],
+		["a run is of another branch with the commit", { runs: [{ ...RUN, head_branch: "side" }] }],
+		["a run is of a fork's branch", { runs: [{ ...RUN, head_repository: { id: 2 } }] }],
+		[
+			"another pull request had the same commit, closed or not",
+			{ siblings: [PULL, { ...PULL, number: 8, merged_at: null }] },
+		],
 		["the run came from a push", { runs: [{ ...RUN, event: "push" }] }],
 		["there are more runs than one page", { runCount: 101 }],
 		["there are more jobs than one page", { jobCount: 101 }],
@@ -138,7 +160,7 @@ describe("every check runs", () => {
 		expect((await testedTree({ ...PUSH, ...part }, github())).tested).toBe(false);
 	});
 
-	it.each(["commits/", "actions/workflows/", "actions/runs/"])(
+	it.each(["commits/", "actions/workflows/", "issues/", "pulls?", "actions/runs/"])(
 		"when GET %s fails",
 		async (prefix) => {
 			const get = github();

@@ -6,7 +6,7 @@
 
 - `.github/workflows/ci.yml` runs two jobs side by side, `Static checks` and `Tests`. The tests stay in one job.
 - `.github/workflows/release.yml` skips `ci.yml` when a green run of the merged pull request tested exactly the git tree now on `main`. Its `Plan` job decides, with `scripts/tested-tree.ts`.
-- Every check runs after a direct push, for a fork's pull request, when `main` moved on, when a run of the pull request is red or unfinished, and when GitHub cannot be asked.
+- Every check runs after a direct push, for a fork's pull request, when `main` moved on, when a CI run on the pull request's last commit is red, cancelled or unfinished, when such a run could be another pull request's, and when GitHub cannot be asked.
 - `release.yml`, `scripts/tested-tree.ts` and `scripts/tested-tree.test.ts` are the same files in all five templates. `scripts/ci-workflow.test.ts` is this repository's own: it guards that `ci.yml` runs every check once, none of them conditionally.
 
 ## Context
@@ -27,6 +27,8 @@ How the tested tree is known: a `pull_request` run checks out the pull request m
 ## Reasoning
 
 Equal trees mean equal files, lockfile and workflow, so a second run could only repeat the first. Anything that cannot be proven runs every check, and so does a failure of `Plan`.
+
+A run names its tree itself, by the `ci.yml` of its own merge. A run of the same commit into a branch with a weaker `ci.yml` could name any tree. So a run counts only when it can be no other pull request's: the base never changed, CI ran the commit for no other branch, and no other pull request from the branch had it.
 
 ## Trade-offs accepted
 
