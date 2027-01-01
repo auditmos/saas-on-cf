@@ -51,6 +51,9 @@ export type GetJson = (path: string) => Promise<unknown>;
 
 interface Pull {
 	number: number;
+	created_at: string;
+	updated_at: string;
+	closed_at: string | null;
 	merged_at: string | null;
 	merge_commit_sha: string | null;
 	base: { ref: string; repo: { id: number } };
@@ -62,6 +65,7 @@ interface Run {
 	event: string;
 	status: string | null;
 	conclusion: string | null;
+	created_at: string;
 	head_branch: string | null;
 	head_repository: { id: number } | null;
 }
@@ -90,7 +94,7 @@ function treeOf(jobs: Job[]): string | undefined {
 
 /** Why a CI run on the pull request's last commit may be another one's, if it may. */
 async function doubtAbout(pull: Pull, runs: Run[], get: GetJson): Promise<string | undefined> {
-	const { number, head } = pull;
+	const { number, head, created_at } = pull;
 	const events = (await get(`issues/${number}/events?per_page=${PER_PAGE}`)) as { event: string }[];
 	if (events.length >= PER_PAGE || events.some(({ event }) => BASE_MOVED.includes(event))) {
 		return `the base of #${number} may have changed`;
@@ -100,13 +104,23 @@ async function doubtAbout(pull: Pull, runs: Run[], get: GetJson): Promise<string
 	);
 	if (foreign) return `run ${foreign.id} is of another branch than #${number}`;
 
-	// Newest first: one that had this commit was touched after the commit was made.
+	// Times are ISO 8601 in UTC, so they compare as text.
+	const older = runs.find((run) => run.event === "pull_request" && run.created_at < created_at);
+	if (older) return `run ${older.id} is older than #${number}`;
+
+	// With no other pull request open from this branch since, every run is this one's.
 	const from = encodeURIComponent(`${head.repo?.owner.login}:${head.ref}`);
 	const siblings = (await get(
 		`pulls?state=all&head=${from}&sort=updated&direction=desc&per_page=${PER_PAGE}`,
 	)) as Pull[];
-	const twin = siblings.find((each) => each.number !== number && each.head.sha === head.sha);
-	return twin && `#${twin.number} has the same commit as #${number}`;
+	const beside = siblings.find(
+		(each) => each.number !== number && (!each.closed_at || each.closed_at >= created_at),
+	);
+	if (beside) return `#${beside.number} was open from the same branch as #${number}`;
+	const last = siblings[PER_PAGE - 1];
+	return last && last.updated_at >= created_at
+		? `#${number} has too many pull requests beside it to read`
+		: undefined;
 }
 
 /** What the CI runs of a merged pull request say about `tree`, all of them together. */

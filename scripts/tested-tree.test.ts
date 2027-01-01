@@ -21,16 +21,27 @@ const PUSH = { commit: COMMIT, tree: TREE, branch: "main" };
 
 const PULL = {
 	number: 7,
+	created_at: "2027-01-01T09:00:00Z",
+	updated_at: "2027-01-01T10:00:00Z",
+	closed_at: "2027-01-01T10:00:00Z" as string | null,
 	merged_at: "2027-01-01T10:00:00Z" as string | null,
 	merge_commit_sha: COMMIT,
 	base: { ref: "main", repo: { id: 1 } },
 	head: { sha: HEAD, ref: "feature", repo: { id: 1, owner: { login: "acme" } } },
+};
+/** A pull request from the same branch, closed before this one opened. */
+const EARLIER = {
+	...PULL,
+	number: 6,
+	updated_at: "2027-01-01T08:00:00Z",
+	closed_at: "2027-01-01T08:00:00Z",
 };
 const RUN = {
 	id: 1,
 	event: "pull_request",
 	status: "completed",
 	conclusion: "success" as string | null,
+	created_at: "2027-01-01T09:00:00Z",
 	head_branch: "feature",
 	head_repository: { id: 1 },
 };
@@ -87,9 +98,11 @@ describe("the checks are skipped", () => {
 	it.each<[string, Api]>([
 		["the run was dispatched, as the bots do", { runs: [{ ...RUN, event: "workflow_dispatch" }] }],
 		[
-			"the branch had an earlier pull request, of another commit",
-			{ siblings: [PULL, { ...PULL, number: 6, head: { ...PULL.head, sha: OTHER_TREE } }] },
+			"the run was dispatched before the pull request opened",
+			{ runs: [{ ...RUN, event: "workflow_dispatch", created_at: "2027-01-01T08:00:00Z" }] },
 		],
+		["the branch had a pull request before", { siblings: [PULL, EARLIER] }],
+		["it had a hundred of them, all before", { siblings: [PULL, ...Array(99).fill(EARLIER)] }],
 		[
 			"another run never got approval, so it has no jobs",
 			{ runs: [{ ...RUN, id: 2, conclusion: "failure" }, RUN] },
@@ -138,8 +151,20 @@ describe("every check runs", () => {
 		["a run is of another branch with the commit", { runs: [{ ...RUN, head_branch: "side" }] }],
 		["a run is of a fork's branch", { runs: [{ ...RUN, head_repository: { id: 2 } }] }],
 		[
-			"another pull request had the same commit, closed or not",
-			{ siblings: [PULL, { ...PULL, number: 8, merged_at: null }] },
+			"a run is older than the pull request",
+			{ runs: [RUN, { ...RUN, id: 2, created_at: "2027-01-01T08:59:59Z" }] },
+		],
+		[
+			"another pull request is open from the branch",
+			{ siblings: [PULL, { ...EARLIER, closed_at: null }] },
+		],
+		[
+			"another one was closed while this one was open",
+			{ siblings: [PULL, { ...EARLIER, closed_at: "2027-01-01T09:30:00Z" }] },
+		],
+		[
+			"more pull requests changed meanwhile than one page holds",
+			{ siblings: Array(100).fill({ ...EARLIER, updated_at: "2027-01-01T09:30:00Z" }) },
 		],
 		["the run came from a push", { runs: [{ ...RUN, event: "push" }] }],
 		["there are more runs than one page", { runCount: 101 }],
