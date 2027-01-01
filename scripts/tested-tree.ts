@@ -108,19 +108,18 @@ async function doubtAbout(pull: Pull, runs: Run[], get: GetJson): Promise<string
 	const older = runs.find((run) => run.event === "pull_request" && run.created_at < created_at);
 	if (older) return `run ${older.id} is older than #${number}`;
 
-	// With no other pull request open from this branch since, every run is this one's.
+	// No other pull request can have added a run since: a label starts one on a closed
+	// one too. Latest change first, so what a second page would hold is older.
 	const from = encodeURIComponent(`${head.repo?.owner.login}:${head.ref}`);
 	const siblings = (await get(
 		`pulls?state=all&head=${from}&sort=updated&direction=desc&per_page=${PER_PAGE}`,
 	)) as Pull[];
 	const beside = siblings.find(
-		(each) => each.number !== number && (!each.closed_at || each.closed_at >= created_at),
+		(each) =>
+			each.number !== number &&
+			(each.head.sha === head.sha || !each.closed_at || each.updated_at >= created_at),
 	);
-	if (beside) return `#${beside.number} was open from the same branch as #${number}`;
-	const last = siblings[PER_PAGE - 1];
-	return last && last.updated_at >= created_at
-		? `#${number} has too many pull requests beside it to read`
-		: undefined;
+	return beside && `a run may be of #${beside.number}, from the same branch as #${number}`;
 }
 
 /** What the CI runs of a merged pull request say about `tree`, all of them together. */

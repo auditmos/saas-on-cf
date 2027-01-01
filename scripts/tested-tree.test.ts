@@ -33,6 +33,7 @@ const PULL = {
 const EARLIER = {
 	...PULL,
 	number: 6,
+	head: { ...PULL.head, sha: OTHER_TREE },
 	updated_at: "2027-01-01T08:00:00Z",
 	closed_at: "2027-01-01T08:00:00Z",
 };
@@ -159,9 +160,10 @@ describe("every check runs", () => {
 			{ siblings: [PULL, { ...EARLIER, closed_at: null }] },
 		],
 		[
-			"another one was closed while this one was open",
-			{ siblings: [PULL, { ...EARLIER, closed_at: "2027-01-01T09:30:00Z" }] },
+			"an earlier one changed while this one was open",
+			{ siblings: [PULL, { ...EARLIER, updated_at: "2027-01-01T09:30:00Z" }] },
 		],
+		["an earlier one had the same commit", { siblings: [PULL, { ...EARLIER, head: PULL.head }] }],
 		[
 			"more pull requests changed meanwhile than one page holds",
 			{ siblings: Array(100).fill({ ...EARLIER, updated_at: "2027-01-01T09:30:00Z" }) },
