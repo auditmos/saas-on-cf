@@ -28,9 +28,12 @@ env:
   # and must not fire on an automated push.
   SKIP_SIMPLE_GIT_HOOKS: "1"
 
+# Two jobs side by side: the tests take as long as everything else twice over.
+# Both must pass. The tests stay in one job because splitting them is not faster:
+# docs/decisions/ci-speed.md has the measurements.
 jobs:
-  checks:
-    name: Checks
+  static:
+    name: Static checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -58,7 +61,7 @@ jobs:
       - name: Peer dependencies
         run: pnpm peers check
 
-      # Everything after it may read @repo/data-ops from dist/, which is not committed.
+      # The bundle reads @repo/data-ops from dist/, which is not committed.
       - name: Build data-ops
         run: pnpm run build:data-ops
 
@@ -68,12 +71,50 @@ jobs:
       - name: Type check
         run: pnpm run types
 
-      # Enforces the coverage thresholds in vitest.config.ts.
-      - name: Test
-        run: pnpm run test:coverage
-
       - name: Knip
         run: pnpm run knip
 
       - name: Bundle budget
         run: pnpm run bundle:check
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          # An exact version, not `lts/*` — a moving alias silently changes the
+          # runtime under a green build. Bump deliberately.
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The tests read @repo/data-ops from dist/, which is not committed.
+      - name: Build data-ops
+        run: pnpm run build:data-ops
+
+      # Enforces the coverage thresholds in vitest.config.ts.
+      - name: Test
+        run: pnpm run test:coverage
+
+      # The tree is the pull request merged into main as it was when this run
+      # started. scripts/reuse-checks.mts reads it from the name of the next step:
+      # change one, change the other.
+      - name: Read the tested tree
+        id: tree
+        run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      - name: Tested tree ${{ steps.tree.outputs.sha }}
+        run: echo "A push of this tree to main reuses this run."

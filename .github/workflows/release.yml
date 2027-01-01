@@ -24,17 +24,52 @@ env:
   SKIP_SIMPLE_GIT_HOOKS: "1"
 
 jobs:
+  # Says whether the merged pull request's own run already tested this exact git
+  # tree. Any doubt, or this job failing, runs every check again.
+  reuse:
+    name: Reuse the pull request's checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      reuse: ${{ steps.decide.outputs.reuse }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          # Nothing is installed here.
+          package-manager-cache: false
+
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/reuse-checks.mts
+
   # The checks a pull request gets, from the same file: nothing is released
   # that a pull request would not have been allowed to merge.
   ci:
     name: CI
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 
   release:
     name: Release
-    needs: ci
+    needs: [reuse, ci]
+    # `ci` is skipped only when its checks are reused; a skip for any other reason releases nothing.
+    if: ${{ !cancelled() && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.reuse.outputs.reuse == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

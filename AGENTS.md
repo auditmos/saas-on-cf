@@ -58,9 +58,11 @@ pnpm run knip                     # unused files, exports and dependencies
 
 ## Commits and releases
 
-A pull request runs `.github/workflows/ci.yml`, one job named `Checks`, in this order: the peer-dependency check (`pnpm peers check`), data-ops build, lint, types, tests with the coverage thresholds, knip, and the bundle budgets. The two bots that open pull requests start the same workflow on their branch.
+A pull request runs `.github/workflows/ci.yml`, two jobs side by side. `Static checks`: the peer-dependency check (`pnpm peers check`), data-ops build, lint, types, knip and the bundle budgets. `Tests`: data-ops build and the tests with the coverage thresholds. The two bots that open pull requests start the same workflow on their branch.
 
-Commits follow Conventional Commits. A push to `main` runs `.github/workflows/release.yml`: it calls `ci.yml`, so the same checks run there as `CI / Checks`, then semantic-release (`.releaserc.json`), which cuts a release for a `feat:`, `fix:`, `perf:`, `revert:` or `refactor:` commit and none for `docs:`, `chore:`, `build:` or `test:`. The git hooks run `lint:ci` before a commit and `types` and `knip` before a push.
+Commits follow Conventional Commits. A push to `main` runs `.github/workflows/release.yml`: it calls `ci.yml`, so the same checks run there as `CI / Static checks` and `CI / Tests`, then semantic-release (`.releaserc.json`), which cuts a release for a `feat:`, `fix:`, `perf:`, `revert:` or `refactor:` commit and none for `docs:`, `chore:`, `build:` or `test:`. The git hooks run `lint:ci` before a commit and `types` and `knip` before a push.
+
+`release.yml` skips `ci.yml` in one case: a green run of the merged pull request, from this repository, tested exactly the git tree now on `main`. `scripts/reuse-checks.mts` decides it, reading the tree from the name of the run's last step (`Tested tree <sha>`, written by `ci.yml`). A direct push, a fork's pull request, a `main` that moved on, a red run beside the green one or a failed API call all run every check. Never skip them on anything weaker, such as a green pull request alone. Why, and why the tests are not split across jobs: `docs/decisions/ci-speed.md`.
 
 ## Verification
 
