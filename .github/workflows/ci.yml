@@ -109,12 +109,12 @@ jobs:
       - name: Test
         run: pnpm run test:coverage
 
-      # The tree is the pull request merged into main as it was when this run
-      # started. scripts/reuse-checks.mts reads it from the name of the next step:
+      # release.yml skips the checks of a push whose files this run tested, and
+      # scripts/tested-tree.ts reads the tree from the name of the next step:
       # change one, change the other.
       - name: Read the tested tree
         id: tree
         run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
 
       - name: Tested tree ${{ steps.tree.outputs.sha }}
-        run: echo "A push of this tree to main reuses this run."
+        run: echo "A push of this tree to main skips these checks."

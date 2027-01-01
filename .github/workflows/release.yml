@@ -24,10 +24,11 @@ env:
   SKIP_SIMPLE_GIT_HOOKS: "1"
 
 jobs:
-  # Says whether the merged pull request's own run already tested this exact git
-  # tree. Any doubt, or this job failing, runs every check again.
-  reuse:
-    name: Reuse the pull request's checks
+  # Did the merged pull request's CI pass on exactly these files? Any doubt, and a
+  # failure of this job, runs every check. Installs nothing: the script runs on the
+  # runner's own Node.js.
+  plan:
+    name: Plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -35,41 +36,34 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      reuse: ${{ steps.decide.outputs.reuse }}
+      tested: ${{ steps.plan.outputs.tested }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          # Nothing is installed here.
-          package-manager-cache: false
-
-      - name: Decide
-        id: decide
+      - name: Look for a green run on this tree
+        id: plan
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/reuse-checks.mts
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/tested-tree.ts
 
   # The checks a pull request gets, from the same file: nothing is released
   # that a pull request would not have been allowed to merge.
   ci:
     name: CI
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    needs: plan
+    if: ${{ !cancelled() && !(needs.plan.result == 'success' && needs.plan.outputs.tested == 'true') }}
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 
+  # Skipped checks count only when the plan asked for the skip.
   release:
     name: Release
-    needs: [reuse, ci]
-    # `ci` is skipped only when its checks are reused; a skip for any other reason releases nothing.
-    if: ${{ !cancelled() && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.reuse.outputs.reuse == 'true')) }}
+    needs: [plan, ci]
+    if: ${{ !cancelled() && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.plan.result == 'success' && needs.plan.outputs.tested == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

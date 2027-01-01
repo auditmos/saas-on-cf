@@ -5,13 +5,15 @@
 ## Decision
 
 - `.github/workflows/ci.yml` runs two jobs side by side, `Static checks` and `Tests`. The tests stay in one job.
-- `.github/workflows/release.yml` skips `ci.yml` when a green run of the merged pull request tested exactly the git tree now on `main`. `scripts/reuse-checks.mts` decides; `scripts/reuse-checks.test.ts` covers it and the workflow lines it depends on.
+- `.github/workflows/release.yml` skips `ci.yml` when a green run of the merged pull request tested exactly the git tree now on `main`. Its `Plan` job decides, with `scripts/tested-tree.ts`.
+- Every check runs after a direct push, for a fork's pull request, when `main` moved on, when a run of the pull request is red or unfinished, and when GitHub cannot be asked.
+- `release.yml`, `scripts/tested-tree.ts` and `scripts/tested-tree.test.ts` are the same files in all five templates. `scripts/ci-workflow.test.ts` is this repository's own: it guards that `ci.yml` runs every check once, none of them conditionally.
 
 ## Context
 
 Measured on 2026-12-29, seven `Release` runs on `ubuntu-latest` (4 cores): the one `Checks` job took 72 to 103 s, and `Test` took 49 s of it (median). Every merge ran the whole job again, although the merged tree was often the one the pull request had tested.
 
-How the tested tree is known: a `pull_request` run checks out the pull request merged into `main` as it was then, and nothing GitHub stores afterwards names that tree. So the `Tests` job puts it in the name of its last step, and the jobs API returns it.
+How the tested tree is known: a `pull_request` run checks out the pull request merged into `main` as it was then, and nothing GitHub stores afterwards names that tree. So the `Tests` job puts it in the name of its last step, `Tested tree <sha>`, and the jobs API returns it.
 
 ## Alternatives considered
 
@@ -24,11 +26,11 @@ How the tested tree is known: a `pull_request` run checks out the pull request m
 
 ## Reasoning
 
-Equal trees mean equal files, lockfile and workflow, so a second run could only repeat the first. Anything that cannot be proven runs every check, and so does the decision job failing.
+Equal trees mean equal files, lockfile and workflow, so a second run could only repeat the first. Anything that cannot be proven runs every check, and so does a failure of `Plan`.
 
 ## Trade-offs accepted
 
-- A push that reuses nothing waits for the decision job first.
+- A direct push waits about 10 s for `Plan` before its checks start.
 - The checks are named `Static checks` and `Tests`, no longer `Checks`. A branch rule has to name both.
-- `release.yml` was the same file in all five templates. The others need `scripts/reuse-checks.mts`, its test and the `Tested tree` steps of `ci.yml` to take this version.
+- A change to one of the three shared files has to go into all five templates.
 - The repository deploys nothing from CI, so there was no unchanged part to skip, no health check and no rollback to keep.

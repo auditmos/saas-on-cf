@@ -1,0 +1,202 @@
+/**
+ * Guardrail: a push to main skips its checks only when a green run of its pull
+ * request tested the same git tree. Every other case, an error included, runs
+ * them all.
+ *
+ * The same file in all five templates (tstack-on-cf, hono-on-cf, saas-on-cf,
+ * astro-on-cf, effect-on-cf), but for the test runner that effect-on-cf imports:
+ * change one, change the others.
+ */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { type GetJson, testedTree } from "./tested-tree";
+
+const COMMIT = "a".repeat(40);
+const HEAD = "b".repeat(40);
+const TREE = "c".repeat(40);
+const OTHER_TREE = "d".repeat(40);
+const PUSH = { commit: COMMIT, tree: TREE, branch: "main" };
+
+const PULL = {
+	number: 7,
+	merged_at: "2027-01-01T10:00:00Z" as string | null,
+	merge_commit_sha: COMMIT,
+	base: { ref: "main", repo: { id: 1 } },
+	head: { sha: HEAD, repo: { id: 1 } as { id: number } | null },
+};
+const RUN = {
+	id: 1,
+	event: "pull_request",
+	status: "completed",
+	conclusion: "success" as string | null,
+};
+type Job = { conclusion: string | null; steps?: { name: string; conclusion: string | null }[] };
+
+const named = (tree: string, conclusion = "success"): Job => ({
+	conclusion: "success",
+	steps: [
+		{ name: "Test", conclusion: "success" },
+		{ name: `Tested tree ${tree}`, conclusion },
+	],
+});
+const GREEN: Job[] = [{ conclusion: "success" }, named(TREE)];
+
+interface Api {
+	pulls?: unknown;
+	runs?: (typeof RUN)[];
+	runCount?: number;
+	/** Jobs by run id. */
+	jobs?: Record<number, Job[]>;
+	jobCount?: number;
+}
+
+/** GitHub's answers for a merged pull request whose CI passed on the merged tree, but for `api`. */
+function github(api: Api = {}): GetJson {
+	const { pulls = [PULL], runs = [RUN], runCount = runs.length, jobs = { 1: GREEN } } = api;
+	return async (path) => {
+		if (path.startsWith(`commits/${COMMIT}/pulls?`)) return pulls;
+		if (path.startsWith(`actions/workflows/ci.yml/runs?head_sha=${HEAD}&`)) {
+			return { workflow_runs: runs, total_count: runCount };
+		}
+		const id = /^actions\/runs\/(\d+)\/jobs\?/.exec(path)?.[1];
+		if (!id) throw new Error(`unexpected GET ${path}`);
+		const found = jobs[Number(id)] ?? [];
+		return { jobs: found, total_count: api.jobCount ?? found.length };
+	};
+}
+
+describe("the checks are skipped", () => {
+	it("when the pull request's CI passed on the merged tree", async () => {
+		expect(await testedTree(PUSH, github())).toEqual({
+			tested: true,
+			reason: `run 1 of #7 passed on tree ${TREE}`,
+		});
+	});
+
+	it.each<[string, Api]>([
+		["the run was dispatched, as the bots do", { runs: [{ ...RUN, event: "workflow_dispatch" }] }],
+		[
+			"another run was cancelled",
+			{ runs: [{ ...RUN, id: 2, conclusion: "cancelled" }, RUN], jobs: { 1: GREEN, 2: GREEN } },
+		],
+		[
+			"another run never got approval, so it has no jobs",
+			{ runs: [{ ...RUN, id: 2, conclusion: "failure" }, RUN] },
+		],
+		[
+			"another green run tested another tree",
+			{ runs: [RUN, { ...RUN, id: 2 }], jobs: { 1: GREEN, 2: [named(OTHER_TREE)] } },
+		],
+		[
+			"a job does not run in this repository",
+			{ jobs: { 1: [{ conclusion: "skipped" }, ...GREEN] } },
+		],
+	])("when %s", async (_case, api) => {
+		expect((await testedTree(PUSH, github(api))).tested).toBe(true);
+	});
+});
+
+describe("every check runs", () => {
+	const fork = { ...PULL, head: { sha: HEAD, repo: { id: 2 } } };
+	const failed = { ...RUN, id: 2, conclusion: "failure" };
+
+	it.each<[string, Api]>([
+		["the commit was pushed to main directly", { pulls: [] }],
+		["the pull request is not merged", { pulls: [{ ...PULL, merged_at: null }] }],
+		["the commit is not the one the merge made", { pulls: [{ ...PULL, merge_commit_sha: HEAD }] }],
+		[
+			"the pull request went into another branch",
+			{ pulls: [{ ...PULL, base: { ...PULL.base, ref: "dev" } }] },
+		],
+		["two pull requests claim the commit", { pulls: [PULL, PULL] }],
+		["the pull request is from a fork", { pulls: [fork] }],
+		["the fork is gone", { pulls: [{ ...PULL, head: { sha: HEAD, repo: null } }] }],
+		["CI never ran", { runs: [] }],
+		["CI is still running", { runs: [RUN, { ...RUN, status: "in_progress", conclusion: null }] }],
+		["CI failed", { runs: [{ ...RUN, conclusion: "failure" }] }],
+		["CI timed out", { runs: [{ ...RUN, conclusion: "timed_out" }] }],
+		["CI passed once and failed once", { runs: [RUN, failed], jobs: { 1: GREEN, 2: GREEN } }],
+		["every CI run was cancelled", { runs: [{ ...RUN, conclusion: "cancelled" }] }],
+		["the run came from a push", { runs: [{ ...RUN, event: "push" }] }],
+		["there are more runs than one page", { runCount: 101 }],
+		["there are more jobs than one page", { jobCount: 101 }],
+		["CI tested another tree, as main moved", { jobs: { 1: [named(OTHER_TREE)] } }],
+		["the run names no tree", { jobs: { 1: [{ conclusion: "success" }] } }],
+		["the run names two trees", { jobs: { 1: [named(TREE), named(OTHER_TREE)] } }],
+		["the step with the tree did not run", { jobs: { 1: [named(TREE, "skipped")] } }],
+		["a job failed in a run called green", { jobs: { 1: [...GREEN, { conclusion: "failure" }] } }],
+		["an answer has another shape", { pulls: { message: "Not Found" } }],
+	])("when %s", async (_case, api) => {
+		const verdict = await testedTree(PUSH, github(api));
+		expect(verdict.tested).toBe(false);
+		expect(verdict.reason).not.toBe("");
+	});
+
+	it.each([{ commit: "" }, { tree: "" }])("when the push is not readable: %o", async (part) => {
+		expect((await testedTree({ ...PUSH, ...part }, github())).tested).toBe(false);
+	});
+
+	it.each(["commits/", "actions/workflows/", "actions/runs/"])(
+		"when GET %s fails",
+		async (prefix) => {
+			const get = github();
+			const failing: GetJson = async (path) => {
+				if (path.startsWith(prefix)) throw new Error("GET answered 503");
+				return get(path);
+			};
+			expect(await testedTree(PUSH, failing)).toEqual({
+				tested: false,
+				reason: "could not tell: GET answered 503",
+			});
+		},
+	);
+});
+
+const workflow = (name: string): string =>
+	readFileSync(join(import.meta.dirname, "..", ".github", "workflows", name), "utf8");
+const expression = (body: string): string => `\${{ ${body} }}`;
+
+describe("release.yml", () => {
+	const [, plan = "", ci = "", release = ""] = workflow("release.yml").split(
+		/^ {2}(?:plan|ci|release):\n/m,
+	);
+	const TESTED = "needs.plan.result == 'success' && needs.plan.outputs.tested == 'true'";
+
+	it("asks the script, with a token that cannot write", () => {
+		expect(plan).toContain("run: node scripts/tested-tree.ts\n");
+		expect(plan).toContain(
+			"permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n    outputs:",
+		);
+	});
+
+	it("runs the checks unless the script clearly says they passed", () => {
+		expect(ci).toContain("needs: plan\n");
+		expect(ci).toContain(`if: ${expression(`!cancelled() && !(${TESTED})`)}\n`);
+		expect(ci).toContain("uses: ./.github/workflows/ci.yml\n");
+	});
+
+	it("releases after green checks, or after a skip the script asked for", () => {
+		const skipped = `(needs.ci.result == 'skipped' && ${TESTED})`;
+		expect(release).toContain("needs: [plan, ci]\n");
+		expect(release).toContain(
+			`if: ${expression(`!cancelled() && (needs.ci.result == 'success' || ${skipped})`)}\n`,
+		);
+	});
+});
+
+describe("ci.yml", () => {
+	const ci = workflow("ci.yml");
+
+	it("names the tree it tested in one step, as the script reads it", () => {
+		expect(ci.match(/git rev-parse 'HEAD\^\{tree\}'/g)).toHaveLength(1);
+		expect(ci.match(/^ +- name: Tested tree \$\{\{ [\w.-]+ \}\}$/gm)).toHaveLength(1);
+	});
+
+	// A check that a pull request skipped would be missing from what the run vouches for.
+	it("leaves nothing out of a pull request's run", () => {
+		expect(ci).not.toMatch(/^ +(- )?if:.*github\.(event|ref|head_ref|base_ref|actor)/m);
+		expect(ci).not.toMatch(/^ +continue-on-error:/m);
+	});
+});
