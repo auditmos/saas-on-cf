@@ -18,22 +18,27 @@ const workflowsDir = resolve(repoRoot, ".github/workflows");
 const TEST_STEP = /^\s*run:\s*pnpm run test(?::coverage)?\s*$/m;
 const BUILD_STEP = /^\s*run:\s*pnpm run build:data-ops\s*$/m;
 
-const workflowsThatTest = readdirSync(workflowsDir)
+/** One entry per job: jobs run on separate machines, so a build in one is no use to another. */
+const jobsThatTest = readdirSync(workflowsDir)
 	.filter((file) => /\.ya?ml$/.test(file))
-	.map((file) => ({ file, text: readFileSync(resolve(workflowsDir, file), "utf8") }))
+	.flatMap((file) =>
+		readFileSync(resolve(workflowsDir, file), "utf8")
+			.split(/^(?= {2}[\w-]+:\n)/m)
+			.map((text) => ({ job: `${file} ${text.trim().split(":")[0]}`, text })),
+	)
 	.filter(({ text }) => TEST_STEP.test(text));
 
-describe("workflows that run the tests", () => {
+describe("jobs that run the tests", () => {
 	it("exist, so this guardrail is checking something", () => {
-		expect(workflowsThatTest.length).toBeGreaterThan(0);
+		expect(jobsThatTest.length).toBeGreaterThan(0);
 	});
 
-	for (const { file, text } of workflowsThatTest) {
-		it(`${file}: builds data-ops before the test step`, () => {
+	for (const { job, text } of jobsThatTest) {
+		it(`${job}: builds data-ops before the test step`, () => {
 			const build = BUILD_STEP.exec(text)?.index;
 			const test = TEST_STEP.exec(text)?.index ?? 0;
 
-			expect(build, `${file} runs the tests without \`pnpm run build:data-ops\``).toBeDefined();
+			expect(build, `${job} runs the tests without \`pnpm run build:data-ops\``).toBeDefined();
 			expect(build ?? Number.POSITIVE_INFINITY).toBeLessThan(test);
 		});
 	}
